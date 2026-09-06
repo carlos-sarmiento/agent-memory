@@ -35,12 +35,12 @@ They wait for the dead writer's observed lease timestamp to expire before
 opening the recovery process. Filesystem timestamp rounding is included in that
 wait; a fixed 2.2-second delay was insufficient on this filesystem.
 
-## Remaining extraction
+## Extraction inventory
 
-The implementation plan's complete source inventory remains authoritative.
-Dream phases, promotion, provenance, session ingestion, and their host
-adapters and tests still need extraction. Passing the search suites alone does
-not satisfy the full port gate.
+The implementation plan and vendor manifest identify the selected source scope.
+Search, dreaming phases, promotion, provenance, session ingestion, and controller
+adapters are imported. The complete phase and REM fixture adaptations are
+recorded below; live provider evidence remains a separate gate.
 
 ## Chunking and note boundary
 
@@ -262,7 +262,8 @@ New adapter integration tests persist segmented originals and explicit skips,
 relocate the Markdown checkout, project source lines and provenance, exercise
 80-entry ingestion caps across light/REM runs, and check deduplication and
 Unicode/secret handling. Detached-context and foreign-corpus calls fail. The
-larger original phase suite and the complete canonical controller gate remain.
+larger original phase suite and canonical controller now have coverage described
+below. Live-provider completion remains outstanding.
 
 ## Sweep controller and canonical writer provenance
 
