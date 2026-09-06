@@ -1,0 +1,44 @@
+import { mkdtemp, mkdir, rm, symlink, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { randomBytes } from 'node:crypto';
+import { stringify } from 'yaml';
+import { expect, it } from 'vitest';
+import { loadConfig, serviceConfigSchema } from '../src/config.js';
+
+it('loads explicit offline configuration and rejects shared credentials or physical path overlap', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'memory-config-'));
+  const configPath = join(root, 'service.yaml');
+  const tokenA = randomBytes(32).toString('base64url');
+  const config = { repository_root: join(root, 'repo'), cache_root: join(root, 'cache'), agents: { a: { token_file: join(root, 'a-token') } }, admin: { token_file: join(root, 'admin-token') }, dreaming: { enabled: false } };
+  try {
+    await writeFile(config.agents.a.token_file, tokenA + '\n');
+    await writeFile(config.admin.token_file, randomBytes(32).toString('hex'));
+    await writeFile(configPath, stringify(config));
+    const loaded = await loadConfig(configPath);
+    expect(loaded.config).toMatchObject({ bind: { host: '0.0.0.0', port: 8080 }, embeddings: { enabled: false }, dreaming: { frequency: '0 3 * * *', timezone: 'America/Chicago' }, git: { interval: '1h', push: true } });
+    expect(loaded.agents.a?.token).toBe(tokenA);
+    await writeFile(config.admin.token_file, tokenA);
+    await expect(loadConfig(configPath)).rejects.toThrow('unique');
+    await writeFile(config.admin.token_file, randomBytes(32).toString('hex'));
+    await mkdir(config.repository_root);
+    await symlink(config.repository_root, config.cache_root);
+    await expect(loadConfig(configPath)).rejects.toThrow('disjoint');
+    await rm(config.cache_root);
+    await writeFile(join(config.repository_root, 'secret'), tokenA);
+    config.agents.a.token_file = join(config.repository_root, 'secret');
+    await writeFile(configPath, stringify(config));
+    await expect(loadConfig(configPath)).rejects.toThrow('Credentials cannot');
+  } finally { await rm(root, { recursive: true, force: true }); }
+});
+
+it('requires complete enabled provider settings, strict outer keys, timezones and cron', () => {
+  const base = { repository_root: '/tmp/repo', cache_root: '/tmp/cache', agents: { a: { token_file: '/tmp/a' } }, admin: { token_file: '/tmp/admin' }, dreaming: { enabled: false } };
+  for (const delta of [
+    { dreaming: {} }, { embeddings: { enabled: true } }, { unknown: true },
+    { dreaming: { enabled: false, timezone: 'Invalid/Timezone' } },
+    { dreaming: { enabled: false, frequency: '* * * * * *' } },
+    { admin: { host: '0.0.0.0', token_file: '/tmp/admin' } },
+    { inference: { base_url: 'https://user:secret@example.test', token_file: '/tmp/token' } },
+  ]) expect(serviceConfigSchema.safeParse({ ...base, ...delta }).success).toBe(false);
+});

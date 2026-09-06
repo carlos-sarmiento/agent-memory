@@ -17,8 +17,10 @@
     "build": "tsc --build"
   },
   "dependencies": {
-    "@oripoto/memory-core": "workspace:*",
+    "@earendil-works/pi-ai": "0.84.4",
     "@oripoto/memory-client": "workspace:*",
+    "@oripoto/memory-core": "workspace:*",
+    "cron-parser": "5.4.0",
     "yaml": "^2.8.1",
     "zod": "^4.1.5"
   }

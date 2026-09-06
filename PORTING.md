@@ -296,3 +296,25 @@ Mutation evidence: removing only the append origin guard survived because the
 controller also enables the consolidation eligibility guard. Disabling both
 trust predicates admitted the tainted candidate; the actual controller assertion
 failed with two promotions instead of one. Both predicates were restored.
+
+## Service completion and sweep lifecycle
+
+The service completion adapter uses the specified pi-ai Responses `stream`
+entrypoint at version 0.84.4. Gateway catalog aliases match the bridge's mapping for
+model names, context capacity and output capacity. Since catalog models do not
+supply their tokenizers, context admission conservatively uses UTF-8 byte count
+plus framing and a 4,096-token output reservation. Provider failure is returned
+to the unchanged upstream deterministic/narrative fallback. No tools or retries
+are supplied; parent, phase and sweep cancellation signals are combined.
+
+The serial service runner invokes the copied controller on a fresh private
+workspace and canonical session snapshot. It discards conflicts and retries at
+60-second intervals for at most three attempts. A five-minute sweep deadline
+prevents publication, including after upstream catches an inference failure and
+constructs fallback output. Cancellation is checked inside the commit barrier.
+
+The service scheduler evaluates the configured cron in local wall time and
+resolves timezone transitions explicitly. A skipped time resolves to the first
+valid minute; repeated time resolves to its first occurrence. It persists each
+agent's selected UTC occurrence and completion in canonical scheduler Markdown,
+runs only the latest missed occurrence and continues after a failed agent.

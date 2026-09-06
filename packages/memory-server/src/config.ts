@@ -1,0 +1,78 @@
+import { readFile, realpath } from 'node:fs/promises';
+import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
+import { createHash } from 'node:crypto';
+import { parseDocument } from 'yaml';
+import { z } from 'zod';
+import { agentId } from '@oripoto/memory-client';
+import { CronExpressionParser } from 'cron-parser';
+
+const absolutePath = z.string().min(1).refine(isAbsolute, 'Path must be absolute');
+const timezone = z.string().refine(value => { try { new Intl.DateTimeFormat('en', { timeZone: value }); return true; } catch { return false; } }, 'Invalid timezone');
+const baseUrl = z.url().refine(value => { const url = new URL(value); return ['http:', 'https:'].includes(url.protocol) && !url.username && !url.password && !url.search && !url.hash; }, 'Invalid provider base URL');
+const port = z.number().int().min(1).max(65535);
+const duration = z.string().regex(/^[1-9][0-9]*(?:ms|s|m|h|d)$/);
+export function durationMs(value: string): number {
+  const match = /^([1-9][0-9]*)(ms|s|m|h|d)$/.exec(value);
+  if (!match) throw new Error('Invalid duration');
+  const result = Number(match[1]) * ({ ms: 1, s: 1000, m: 60000, h: 3600000, d: 86400000 }[match[2]!]!);
+  if (!Number.isSafeInteger(result) || result > 2147483647) throw new Error('Duration exceeds timer capacity');
+  return result;
+}
+export const serviceConfigSchema = z.strictObject({
+  bind: z.strictObject({ host: z.string().default('0.0.0.0'), port: port.default(8080) }).prefault({}),
+  repository_root: absolutePath,
+  cache_root: absolutePath,
+  agents: z.record(agentId, z.strictObject({ token_file: absolutePath, timezone: timezone.optional(), dream_model: z.string().trim().min(1).optional() })).refine(value => Object.keys(value).length > 0, 'At least one agent required'),
+  admin: z.strictObject({ host: z.literal('127.0.0.1').default('127.0.0.1'), port: port.default(8081), token_file: absolutePath }),
+  inference: z.strictObject({ base_url: baseUrl, token_file: absolutePath, model: z.string().trim().min(1).default('MainModel'), context_window: z.number().int().min(4097).default(32768) }).optional(),
+  embeddings: z.strictObject({ enabled: z.boolean().default(false), base_url: baseUrl.optional(), token_file: absolutePath.optional(), model: z.string().trim().min(1).optional() }).prefault({}),
+  dreaming: z.strictObject({ enabled: z.boolean().default(true), frequency: z.string().default('0 3 * * *'), timezone: timezone.default('America/Chicago'), upstream: z.record(z.string(), z.unknown()).default({}) }).prefault({}),
+  git: z.strictObject({ enabled: z.boolean().default(true), interval: duration.default('1h'), remote: z.string().regex(/^[a-zA-Z0-9][a-zA-Z0-9_.-]*$/).default('origin'), branch: z.string().min(1).default('main'), push: z.boolean().default(true) }).prefault({}),
+}).superRefine((value, ctx) => {
+  if (value.dreaming.enabled && !value.inference) ctx.addIssue({ code: 'custom', path: ['inference'], message: 'Dreaming requires explicit inference configuration' });
+  if (value.embeddings.enabled && (!value.embeddings.base_url || !value.embeddings.token_file || !value.embeddings.model)) ctx.addIssue({ code: 'custom', path: ['embeddings'], message: 'Enabled embeddings require URL, token file and model' });
+  try { durationMs(value.git.interval); } catch { ctx.addIssue({ code: 'custom', path: ['git', 'interval'], message: 'Invalid snapshot interval' }); }
+  try {
+    if (value.dreaming.frequency.trim().split(/\s+/).length !== 5) throw new Error();
+    CronExpressionParser.parse(value.dreaming.frequency, { tz: value.dreaming.timezone });
+  } catch { ctx.addIssue({ code: 'custom', path: ['dreaming', 'frequency'], message: 'Invalid five-field cron schedule' }); }
+});
+export type ServiceConfig = z.output<typeof serviceConfigSchema>;
+
+/** Resolve existing ancestors as well as the not-yet-created suffix. */
+async function physicalPath(path: string): Promise<string> {
+  try { return await realpath(path); } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'ENOENT' || dirname(path) === path) throw error;
+    return join(await physicalPath(dirname(path)), relative(dirname(path), path));
+  }
+}
+function inside(parent: string, child: string) { const rel = relative(parent, child); return !rel || (rel !== '..' && !rel.startsWith('..' + sep) && !isAbsolute(rel)); }
+async function token(path: string, namespaceCredential: boolean): Promise<string> {
+  const raw = await readFile(path, 'utf8');
+  const value = raw.replace(/\r?\n$/, '');
+  if (!value || /\s/.test(value) || value.length > 16384) throw new Error('Invalid credential file');
+  if (namespaceCredential) {
+    const bytes = /^[a-fA-F0-9]{64,}$/.test(value) && value.length % 2 === 0 ? Buffer.from(value, 'hex') : /^[A-Za-z0-9+/_-]+={0,2}$/.test(value) ? Buffer.from(value, 'base64') : Buffer.alloc(0);
+    if (bytes.length < 32) throw new Error('Namespace credentials must encode at least 32 random bytes');
+  }
+  return value;
+}
+export async function loadConfig(path: string) {
+  const document = parseDocument(await readFile(path, 'utf8'), { uniqueKeys: true });
+  if (document.errors.length) throw new Error('Invalid service YAML');
+  // Do not include Zod values or credential contents in startup errors.
+  const parsed = serviceConfigSchema.safeParse(document.toJS({ maxAliasCount: 100 }));
+  if (!parsed.success) throw new Error('Invalid service configuration: ' + parsed.error.issues.map(issue => `${issue.path.join('.')}: ${issue.message}`).join('; '));
+  const config = parsed.data;
+  config.repository_root = await physicalPath(resolve(config.repository_root));
+  config.cache_root = await physicalPath(resolve(config.cache_root));
+  if (inside(config.repository_root, config.cache_root) || inside(config.cache_root, config.repository_root)) throw new Error('Repository and cache roots must be disjoint');
+  const credentialPaths = [config.admin.token_file, ...Object.values(config.agents).map(agent => agent.token_file), config.inference?.token_file, config.embeddings.token_file].filter((value): value is string => value !== undefined);
+  for (const credentialPath of credentialPaths) if (inside(config.repository_root, await physicalPath(credentialPath))) throw new Error('Credentials cannot be stored inside the memory repository');
+  const agents: Record<string, { token: string; timezone: string; dream_model?: string }> = {};
+  const hashes = new Set<string>();
+  const unique = (value: string) => { const hash = createHash('sha256').update(value).digest('hex'); if (hashes.has(hash)) throw new Error('Agent and admin credentials must be unique'); hashes.add(hash); return value; };
+  const adminToken = unique(await token(config.admin.token_file, true));
+  for (const [id, agent] of Object.entries(config.agents)) agents[id] = { token: unique(await token(agent.token_file, true)), timezone: agent.timezone ?? config.dreaming.timezone, dream_model: agent.dream_model };
+  return { config, agents, adminToken, inferenceToken: config.inference ? await token(config.inference.token_file, false) : undefined, embeddingToken: config.embeddings.enabled ? await token(config.embeddings.token_file!, false) : undefined };
+}

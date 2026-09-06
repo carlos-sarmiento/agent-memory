@@ -91,9 +91,10 @@ export class MarkdownStore {
       return mutation.result;
     });
   }
-  async commitAgentSnapshot(agent: string, expected: Snapshot, changes: Changes): Promise<void> {
+  async commitAgentSnapshot(agent: string, expected: Snapshot, changes: Changes, signal?: AbortSignal): Promise<void> {
     const prefix = `agents/${agent}/`;
     await this.mutate(current => {
+      signal?.throwIfAborted();
       const before = new Map([...expected].filter(([path]) => path.startsWith(prefix)));
       const now = new Map([...current].filter(([path]) => path.startsWith(prefix)));
       if (before.size !== now.size || [...before].some(([path, value]) => now.get(path) !== value)) throw new MemoryError('conflict', 'Dream source changed before commit');
