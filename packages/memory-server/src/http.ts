@@ -1,12 +1,14 @@
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { createHash, timingSafeEqual } from 'node:crypto';
 import { z } from 'zod';
+import type { SessionRepository } from './sessions.js';
 import * as api from '@oripoto/memory-client';
 import { MemoryError, type NoteRepository, type SearchIndex, sha256 } from '@oripoto/memory-core';
 export interface AgentCredential { token: string; timezone?: string }
 export interface HttpOptions {
   notes: NoteRepository; index: SearchIndex; agents: Record<string,AgentCredential>;
   contextMaxChars?: number;
+  sessions?: SessionRepository;
   status?: (agent:string)=>Promise<unknown>;
   /** Optional lifecycle adapter; ingestion is added by the service controller. */
   additionalRoute?: (agent:string,request:IncomingMessage,path:string)=>Promise<unknown>;
@@ -60,12 +62,14 @@ export function createMemoryHttpServer(options:HttpOptions){
    if(path==='identity')value={agent_id:agent,api_version:1};
    else if(path==='agents')value={agents:tokens.map(value=>value.agent).sort()};
    else if(path==='context')value=context(options,agent);
+   else if(/^sessions\/[^/]+\/cursor$/.test(path)&&options.sessions){let id;try{id=decodeURIComponent(path.split('/')[1]!);}catch{throw new MemoryError('validation','Invalid encoded session ID');}value=options.sessions.cursor(agent,id);}
    else if(path==='status'&&options.status)value=await options.status(agent);
    else if(options.additionalRoute)value=await options.additionalRoute(agent,request,path);
    else throw new MemoryError('not_found','Unknown route');
   }else if(request.method==='POST'){
    if(!request.headers['content-type']?.startsWith('application/json'))throw new MemoryError('validation','Content-Type must be application/json');
    if(path==='search')value=await options.index.search(agent,api.searchRequest.parse(await body(request)),cancelled.signal);
+   else if(path==='sessions/events'&&options.sessions)value=await options.sessions.accept(agent,api.sessionEventsRequest.parse(await body(request)));
    else if(path==='get'){const input=api.getRequest.parse(await body(request));value=options.notes.get(own(input.agent),input.path,input);}
    else if(path==='write'){const input=api.writeRequest.parse(await body(request));value=await options.notes.write(agent,input,requestId(),{timezone:options.agents[agent]!.timezone});}
    else if(path==='delete'){const input=api.deleteRequest.parse(await body(request));value=await options.notes.delete(agent,input.path,input.expected_revision,requestId());}

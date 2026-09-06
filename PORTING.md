@@ -117,3 +117,24 @@ replacement, deletion, attribution checks and relocation are tested. Absolute
 scratch paths never enter durable identity. Files are copied into a private
 workspace by the future controller; only its validated diff may reach the
 transaction store. These adapters do not yet implement a complete dream sweep.
+
+## Original harness event transport
+
+The service transport stores source events and partial UTF-8-safe segments as
+canonical Markdown. A completed source prefix alone advances its durable cursor.
+Repeated identities must match metadata, source digest and segment text. Explicit
+skip records retain gaps for generated, non-message, non-text and oversized
+sources. This transports evidence; the upstream session-corpus ingestion algorithm
+still needs its adapter.
+
+The agent runtime's pinned session implementation appends with `seq = log.length`, so the
+contract now explicitly retains zero-based source sequences and uses `-1` for an
+empty cursor. This was verified in the existing installed agent-runtime session package;
+no dependency or code was changed in the original bridge checkout.
+
+Synthetic transport tests cover multipart restart/relocation, replay, digest and
+text conflicts, bounds, explicit skips and 100 concurrent out-of-order batches.
+Advancing past a partial event makes the contiguous-cursor assertion fail. The
+restored implementation and authenticated client session routes pass focused
+validation. Export filtering/provenance classification still belongs to the agent runtime
+plugin work; these tests do not replace live harness validation.

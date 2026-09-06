@@ -6,14 +6,17 @@ import { once } from 'node:events';
 import { expect,it } from 'vitest';
 import { MarkdownStore,NoteRepository,SearchIndex } from '@oripoto/memory-core';
 import { MemoryClient } from '@oripoto/memory-client';
+import { SessionRepository } from '../src/sessions.js';
 import { createMemoryHttpServer } from '../src/http.js';
 it('uses real HTTP authentication and shared client for default-self, explicit foreign reads, context and revision writes',async()=>{
  const root=await mkdtemp(join(tmpdir(),'memory-http-'));const store=await MarkdownStore.open(join(root,'repo'));const notes=new NoteRepository(store);const index=await SearchIndex.open(notes,['a','b'],join(root,'cache'));
  const agents={a:{token:randomBytes(32).toString('base64url')},b:{token:randomBytes(32).toString('base64url')}};
- const server=createMemoryHttpServer({notes,index,agents});server.listen(0,'127.0.0.1');await once(server,'listening');const baseUrl=`http://127.0.0.1:${(server.address() as {port:number}).port}`;
+ const server=createMemoryHttpServer({notes,index,agents,sessions:new SessionRepository(store)});server.listen(0,'127.0.0.1');await once(server,'listening');const baseUrl=`http://127.0.0.1:${(server.address() as {port:number}).port}`;
  const a=new MemoryClient({baseUrl,token:agents.a.token});const b=new MemoryClient({baseUrl,token:agents.b.token});
  try{
   expect(await a.identity()).toEqual({agent_id:'a',api_version:1});
+  expect(await a.sessionCursor('session / one')).toEqual({session_id:'session / one',acknowledged_seq:-1});
+  expect((await a.sessionEvents({session_id:'session / one',through_seq:0,events:[{seq:0,source_digest:'0'.repeat(64),skipped_reason:'generated'}]})).acknowledged_seq).toBe(0);
   const own=await a.write({operation:'create',path:'MEMORY.md',content:'- My orchard.'});
   const foreign=await b.write({operation:'create',path:'MEMORY.md',content:'- Foreign orchard.',tags:['foreign']});
   expect((await a.search({query:'orchard'})).matches.map(match=>match.agent_id)).toEqual(['a']);

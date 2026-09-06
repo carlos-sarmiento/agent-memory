@@ -31,3 +31,16 @@ export type DeleteRequest = z.input<typeof deleteRequest>;
 export type SearchResponse = z.output<typeof searchResponse>;
 export type GetResponse = z.output<typeof getResponse>;
 export type WriteResponse = z.output<typeof writeResponse>;
+export const sessionId = codePointString(256);
+const sequence = z.number().int().min(0).max(Number.MAX_SAFE_INTEGER);
+const sessionKind = z.enum(['interactive','cron','heartbeat','subagent','unknown']);
+const originClass = z.enum(['owner','agent','system','untrusted']);
+export const sessionTextEvent = z.strictObject({
+ seq:sequence,time:z.string().datetime(),role:z.enum(['user','assistant']),text:z.string().refine(value=>value.isWellFormed()&&Buffer.byteLength(value)<=65536,'Event segment exceeds 64 KiB or is invalid Unicode'),
+ source_digest:revision,source_message_id:z.string().max(256).nullable(),author_id:z.string().max(256).nullable(),origin_class:originClass,session_kind:sessionKind,
+ part_index:z.number().int().min(0).max(255),part_count:z.number().int().min(1).max(256),
+}).refine(value=>value.part_index<value.part_count,'Invalid segment index');
+export const sessionSkipEvent = z.strictObject({seq:sequence,source_digest:revision,skipped_reason:z.enum(['non_message','non_text','generated','oversized'])});
+export const sessionEventsRequest = z.strictObject({session_id:sessionId,through_seq:sequence,events:z.array(z.union([sessionTextEvent,sessionSkipEvent])).min(1).max(100)}).refine(value=>value.events.every(event=>event.seq<=value.through_seq),'Event exceeds submitted sequence').refine(value=>Buffer.byteLength(JSON.stringify(value))<=262144,'Event batch exceeds 256 KiB');
+export const sessionCursorResponse = z.strictObject({session_id:sessionId,acknowledged_seq:z.number().int().min(-1).max(Number.MAX_SAFE_INTEGER)});
+export type SessionEventsRequest=z.input<typeof sessionEventsRequest>;
