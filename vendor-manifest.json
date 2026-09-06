@@ -1,0 +1,240 @@
+{
+  "upstream": "https://github.com/openclaw/openclaw",
+  "revision": "7e46e5a923d4500eab540c152163c09d9980b432",
+  "files": [
+    {
+      "source": "extensions/memory-core/src/memory/hybrid.ts",
+      "destination": "packages/memory-core/src/upstream/memory/hybrid.ts",
+      "source_sha256": "5b1a72c59f0d1594ffcafb10d9a6bf62afcbe6114a57e0614222b9ab9ec707c3",
+      "port_sha256": "4f817058f6204bbcb40460b5982496c3e2f54767dd5f05449e22905cd6246861",
+      "changes": [
+        {
+          "from": "openclaw/plugin-sdk/memory-core-host-engine-storage",
+          "to": "../host/storage-types.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/string-coerce-runtime",
+          "to": "../host/string-coerce.js"
+        },
+        {
+          "from": "../test-helpers.js",
+          "to": "../../../tests/upstream-harness.js"
+        }
+      ]
+    },
+    {
+      "source": "extensions/memory-core/src/memory/hybrid.test.ts",
+      "destination": "packages/memory-core/src/upstream/memory/hybrid.test.ts",
+      "source_sha256": "8f35181c1ebf5a6cd729eb69d8672c7025e47e1f5e017393ad1ac3e2b1d2767d",
+      "port_sha256": "8f35181c1ebf5a6cd729eb69d8672c7025e47e1f5e017393ad1ac3e2b1d2767d",
+      "changes": [
+        {
+          "from": "openclaw/plugin-sdk/memory-core-host-engine-storage",
+          "to": "../host/storage-types.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/string-coerce-runtime",
+          "to": "../host/string-coerce.js"
+        },
+        {
+          "from": "../test-helpers.js",
+          "to": "../../../tests/upstream-harness.js"
+        }
+      ]
+    },
+    {
+      "source": "extensions/memory-core/src/memory/mmr.ts",
+      "destination": "packages/memory-core/src/upstream/memory/mmr.ts",
+      "source_sha256": "2d27f903c49467737e8188a3cf14c32e1236f12ec64c46e0dc59a8f160dc0418",
+      "port_sha256": "2d27f903c49467737e8188a3cf14c32e1236f12ec64c46e0dc59a8f160dc0418",
+      "changes": [
+        {
+          "from": "openclaw/plugin-sdk/memory-core-host-engine-storage",
+          "to": "../host/storage-types.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/string-coerce-runtime",
+          "to": "../host/string-coerce.js"
+        },
+        {
+          "from": "../test-helpers.js",
+          "to": "../../../tests/upstream-harness.js"
+        }
+      ]
+    },
+    {
+      "source": "extensions/memory-core/src/memory/mmr.test.ts",
+      "destination": "packages/memory-core/src/upstream/memory/mmr.test.ts",
+      "source_sha256": "80037e935d8489b24c665756965fb698f2965a9a8a13cc9c2e0acf22d69f853e",
+      "port_sha256": "80037e935d8489b24c665756965fb698f2965a9a8a13cc9c2e0acf22d69f853e",
+      "changes": [
+        {
+          "from": "openclaw/plugin-sdk/memory-core-host-engine-storage",
+          "to": "../host/storage-types.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/string-coerce-runtime",
+          "to": "../host/string-coerce.js"
+        },
+        {
+          "from": "../test-helpers.js",
+          "to": "../../../tests/upstream-harness.js"
+        }
+      ]
+    },
+    {
+      "source": "extensions/memory-core/src/memory/temporal-decay.ts",
+      "destination": "packages/memory-core/src/upstream/memory/temporal-decay.ts",
+      "source_sha256": "485261525abe651beacb6fa787be48f53dc44057f1614f40066f1f6123e1e8d8",
+      "port_sha256": "485261525abe651beacb6fa787be48f53dc44057f1614f40066f1f6123e1e8d8",
+      "changes": [
+        {
+          "from": "openclaw/plugin-sdk/memory-core-host-engine-storage",
+          "to": "../host/storage-types.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/string-coerce-runtime",
+          "to": "../host/string-coerce.js"
+        },
+        {
+          "from": "../test-helpers.js",
+          "to": "../../../tests/upstream-harness.js"
+        }
+      ]
+    },
+    {
+      "source": "extensions/memory-core/src/memory/temporal-decay.test.ts",
+      "destination": "packages/memory-core/src/upstream/memory/temporal-decay.test.ts",
+      "source_sha256": "0c7c5c5a56061ef1cfad6e00f482b187a32851fb8111fa640d018f552519aec6",
+      "port_sha256": "5ad4bc3dd1f7ed1c38f669d3af6c95b01bcc4ea80e6e2bde579a0c0b6b048b08",
+      "changes": [
+        {
+          "from": "openclaw/plugin-sdk/memory-core-host-engine-storage",
+          "to": "../host/storage-types.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/string-coerce-runtime",
+          "to": "../host/string-coerce.js"
+        },
+        {
+          "from": "../test-helpers.js",
+          "to": "../../../tests/upstream-harness.js"
+        }
+      ]
+    },
+    {
+      "source": "extensions/memory-core/src/memory/importance.ts",
+      "destination": "packages/memory-core/src/upstream/memory/importance.ts",
+      "source_sha256": "08207a80bfa95b939983cfa7551ae632a82816279bcbd5e41ce12ad804ceaad8",
+      "port_sha256": "08207a80bfa95b939983cfa7551ae632a82816279bcbd5e41ce12ad804ceaad8",
+      "changes": [
+        {
+          "from": "openclaw/plugin-sdk/memory-core-host-engine-storage",
+          "to": "../host/storage-types.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/string-coerce-runtime",
+          "to": "../host/string-coerce.js"
+        },
+        {
+          "from": "../test-helpers.js",
+          "to": "../../../tests/upstream-harness.js"
+        }
+      ]
+    },
+    {
+      "source": "extensions/memory-core/src/memory/project-ranking.ts",
+      "destination": "packages/memory-core/src/upstream/memory/project-ranking.ts",
+      "source_sha256": "51cd31cf399a8c16d34e005c382b6ca9f292f57ecb359eb85ebce88c9303c6c2",
+      "port_sha256": "cfd85b18dbe3aac1ee077d2640076a2839d4921b04b769d190b23e6cdff2f528",
+      "changes": [
+        {
+          "from": "openclaw/plugin-sdk/memory-core-host-engine-storage",
+          "to": "../host/storage-types.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/string-coerce-runtime",
+          "to": "../host/string-coerce.js"
+        },
+        {
+          "from": "../test-helpers.js",
+          "to": "../../../tests/upstream-harness.js"
+        }
+      ]
+    },
+    {
+      "source": "extensions/memory-core/src/memory/tokenize.ts",
+      "destination": "packages/memory-core/src/upstream/memory/tokenize.ts",
+      "source_sha256": "6176720c6d64685af226c65edc7436c2fc90141aa8fdc278da4544c1828ef370",
+      "port_sha256": "381ed2960e04194bddb2c9e5bf7f2a6be4afb956af6e94fbf6ccc6e11ea8cc54",
+      "changes": [
+        {
+          "from": "openclaw/plugin-sdk/memory-core-host-engine-storage",
+          "to": "../host/storage-types.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/string-coerce-runtime",
+          "to": "../host/string-coerce.js"
+        },
+        {
+          "from": "../test-helpers.js",
+          "to": "../../../tests/upstream-harness.js"
+        }
+      ]
+    },
+    {
+      "source": "packages/normalization-core/src/string-coerce.ts",
+      "destination": "packages/memory-core/src/upstream/normalization/string-coerce.ts",
+      "source_sha256": "8df47fcd91cd520eacfe003fe81cb941d3a2e868b88f8e1f6cbc246bd738613c",
+      "port_sha256": "8df47fcd91cd520eacfe003fe81cb941d3a2e868b88f8e1f6cbc246bd738613c",
+      "changes": []
+    },
+    {
+      "source": "packages/normalization-core/src/string-normalization.ts",
+      "destination": "packages/memory-core/src/upstream/normalization/string-normalization.ts",
+      "source_sha256": "f96debdddcceffb34d218f5f3901495feb4d19f934be7d16396ea4266d2d37eb",
+      "port_sha256": "f96debdddcceffb34d218f5f3901495feb4d19f934be7d16396ea4266d2d37eb",
+      "changes": []
+    },
+    {
+      "source": "packages/normalization-core/src/record-coerce.ts",
+      "destination": "packages/memory-core/src/upstream/normalization/record-coerce.ts",
+      "source_sha256": "a5f7df2bfb3218e403448d43491a79ad90a70ed496754e82cb2d424e770c4b28",
+      "port_sha256": "a5f7df2bfb3218e403448d43491a79ad90a70ed496754e82cb2d424e770c4b28",
+      "changes": []
+    },
+    {
+      "source": "packages/memory-host-sdk/src/host/curated-annotations.ts",
+      "destination": "packages/memory-core/src/upstream/host/curated-annotations.ts",
+      "source_sha256": "530a619b121437416e5f6510a4f0ad422d3d48e184aa6f4e39bc7cdfd1346d6b",
+      "port_sha256": "530a619b121437416e5f6510a4f0ad422d3d48e184aa6f4e39bc7cdfd1346d6b",
+      "changes": []
+    },
+    {
+      "source": "packages/memory-host-sdk/src/host/types.ts",
+      "destination": "packages/memory-core/src/upstream/host/types.ts",
+      "source_sha256": "370a716f3cf950ea1d0010c3e8f7d04fba8ad855fe44579cbb36a4553bd63096",
+      "port_sha256": "e230764330589690d9dec4966623cc4084cfc9f1b835cb80ac61a1f3e5bb073e",
+      "changes": [
+        {
+          "from": "@openclaw/normalization-core/record-coerce",
+          "to": "../normalization/record-coerce.js"
+        }
+      ]
+    },
+    {
+      "source": "LICENSE",
+      "destination": "LICENSE.openclaw",
+      "source_sha256": "73571b25326281d369087f469842c02444fe39faaecebda4d82ed21ff3a1c29d",
+      "port_sha256": "73571b25326281d369087f469842c02444fe39faaecebda4d82ed21ff3a1c29d",
+      "changes": []
+    },
+    {
+      "source": "LICENSE",
+      "destination": "packages/memory-core/LICENSE",
+      "source_sha256": "73571b25326281d369087f469842c02444fe39faaecebda4d82ed21ff3a1c29d",
+      "port_sha256": "73571b25326281d369087f469842c02444fe39faaecebda4d82ed21ff3a1c29d",
+      "changes": []
+    }
+  ]
+}

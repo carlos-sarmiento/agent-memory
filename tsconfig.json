@@ -1,0 +1,14 @@
+{
+  "files": [],
+  "references": [
+    {
+      "path": "packages/memory-client"
+    },
+    {
+      "path": "packages/memory-core"
+    },
+    {
+      "path": "packages/memory-server"
+    }
+  ]
+}

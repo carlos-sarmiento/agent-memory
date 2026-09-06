@@ -1,0 +1,25 @@
+{
+  "name": "@oripoto/memory-server",
+  "version": "2026.9.6",
+  "type": "module",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc --build"
+  },
+  "dependencies": {
+    "@oripoto/memory-core": "workspace:*",
+    "@oripoto/memory-client": "workspace:*",
+    "yaml": "^2.8.1",
+    "zod": "^4.1.5"
+  }
+}
