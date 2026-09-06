@@ -24,7 +24,15 @@ export async function safePath(root: string, relative: string, createParents = f
       if (info.isSymbolicLink() || (i < parts.length - 1 ? !info.isDirectory() : !info.isFile())) throw new MemoryError('forbidden', 'Memory paths must contain only regular files and directories');
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
-      if (i < parts.length - 1 && createParents) { await mkdir(current); await syncDirectory(dirname(current)); }
+      if (i < parts.length - 1 && createParents) {
+        try { await mkdir(current); }
+        catch (creationError) { if ((creationError as NodeJS.ErrnoException).code !== 'EEXIST') throw creationError; }
+        // Concurrent scratch-state writers can create this shared parent first.
+        // Recheck its type; EEXIST must never turn a link into an admitted path.
+        const created = await lstat(current);
+        if (created.isSymbolicLink() || !created.isDirectory()) throw new MemoryError('forbidden', 'Invalid memory parent directory');
+        await syncDirectory(dirname(current));
+      }
     }
   }
   return current;

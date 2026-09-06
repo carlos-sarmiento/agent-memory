@@ -95,3 +95,25 @@ The HTTP embedding adapter validates finite nonzero vectors, dimensions, indexed
 response order, bounded batches, explicit credentials, cancellation and cache
 identity. It rejects a changed embedding space instead of mixing vectors.
 Actual provider validation and durable recall recording remain outstanding.
+
+## Dreaming scoring and keyed state
+
+The first dreaming extraction copies concept vocabulary, budgets, score formulas,
+thresholds, metadata annotations, trust predicates, store normalization and time
+helpers. The host config file retains pinned parsers/defaults; agent discovery
+is excluded and its only consumed config member has a local structural type.
+The completion contract is extracted from the pinned runtime's parameter type.
+Controller/application re-exports are deferred until those modules are ported.
+
+The three original scoring calibration tests run against a Markdown-backed
+workspace harness. Their exact six-decimal score distribution remains unchanged.
+Changing the default threshold from 0.75 to 0.8 fails the promoted-candidate
+assertion; restoring it passes. Concept, budget and annotation suites add 49
+unchanged tests. There are now 160 upstream tests.
+
+The keyed-state host binds scratch directories to an explicit stable agent ID.
+Each original logical key and value is stored in canonical Markdown; namespace
+replacement, deletion, attribution checks and relocation are tested. Absolute
+scratch paths never enter durable identity. Files are copied into a private
+workspace by the future controller; only its validated diff may reach the
+transaction store. These adapters do not yet implement a complete dream sweep.

@@ -464,6 +464,601 @@
           "to": ""
         }
       ]
+    },
+    {
+      "source": "extensions/memory-core/src/concept-vocabulary.ts",
+      "destination": "packages/memory-core/src/upstream/concept-vocabulary.ts",
+      "source_sha256": "cad0e652f1f1ebadaa64f2e0c7c52d989cbdca8e8c7ead70f9ea7efa07a278ca",
+      "port_sha256": "4665adea95aa544f65d4ccb252eefabca6f6ef8bcc44da2df0117497299220b5",
+      "changes": [
+        {
+          "from": "openclaw/plugin-sdk/string-coerce-runtime",
+          "to": "./host/string-coerce.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/text-utility-runtime",
+          "to": "./host/text-utility.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/number-runtime",
+          "to": "./normalization/number-coercion.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/memory-core-host-runtime-files",
+          "to": "./host/types.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/memory-core-host-status",
+          "to": "./host/dreaming-config.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/memory-core-host-engine-curated",
+          "to": "./host/curated-annotations.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/expect-runtime",
+          "to": "./normalization/expect.js"
+        },
+        {
+          "from": "import(\"./dreaming-narrative.js\").DreamingCompletion",
+          "to": "import(\"./host/dreaming-completion.js\").DreamingCompletion"
+        }
+      ]
+    },
+    {
+      "source": "extensions/memory-core/src/concept-vocabulary.test.ts",
+      "destination": "packages/memory-core/src/upstream/concept-vocabulary.test.ts",
+      "source_sha256": "9799aa2a338cab9ae2161cc6e9c1c541cf80c57d447a947eab2774708d05e237",
+      "port_sha256": "9799aa2a338cab9ae2161cc6e9c1c541cf80c57d447a947eab2774708d05e237",
+      "changes": [
+        {
+          "from": "openclaw/plugin-sdk/string-coerce-runtime",
+          "to": "./host/string-coerce.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/text-utility-runtime",
+          "to": "./host/text-utility.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/number-runtime",
+          "to": "./normalization/number-coercion.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/memory-core-host-runtime-files",
+          "to": "./host/types.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/memory-core-host-status",
+          "to": "./host/dreaming-config.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/memory-core-host-engine-curated",
+          "to": "./host/curated-annotations.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/expect-runtime",
+          "to": "./normalization/expect.js"
+        },
+        {
+          "from": "import(\"./dreaming-narrative.js\").DreamingCompletion",
+          "to": "import(\"./host/dreaming-completion.js\").DreamingCompletion"
+        }
+      ]
+    },
+    {
+      "source": "extensions/memory-core/src/time.ts",
+      "destination": "packages/memory-core/src/upstream/time.ts",
+      "source_sha256": "3bdbf0427b95742be8fceae4107a2949ef184df196c75760eee132d06572fdcc",
+      "port_sha256": "3bdbf0427b95742be8fceae4107a2949ef184df196c75760eee132d06572fdcc",
+      "changes": [
+        {
+          "from": "openclaw/plugin-sdk/string-coerce-runtime",
+          "to": "./host/string-coerce.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/text-utility-runtime",
+          "to": "./host/text-utility.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/number-runtime",
+          "to": "./normalization/number-coercion.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/memory-core-host-runtime-files",
+          "to": "./host/types.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/memory-core-host-status",
+          "to": "./host/dreaming-config.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/memory-core-host-engine-curated",
+          "to": "./host/curated-annotations.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/expect-runtime",
+          "to": "./normalization/expect.js"
+        },
+        {
+          "from": "import(\"./dreaming-narrative.js\").DreamingCompletion",
+          "to": "import(\"./host/dreaming-completion.js\").DreamingCompletion"
+        }
+      ]
+    },
+    {
+      "source": "extensions/memory-core/src/memory-budget.ts",
+      "destination": "packages/memory-core/src/upstream/memory-budget.ts",
+      "source_sha256": "d24f7e90eeb3ac9f204de88bcaaea207fe0259a5dfb37a26005f63098e2cf334",
+      "port_sha256": "d24f7e90eeb3ac9f204de88bcaaea207fe0259a5dfb37a26005f63098e2cf334",
+      "changes": [
+        {
+          "from": "openclaw/plugin-sdk/string-coerce-runtime",
+          "to": "./host/string-coerce.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/text-utility-runtime",
+          "to": "./host/text-utility.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/number-runtime",
+          "to": "./normalization/number-coercion.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/memory-core-host-runtime-files",
+          "to": "./host/types.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/memory-core-host-status",
+          "to": "./host/dreaming-config.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/memory-core-host-engine-curated",
+          "to": "./host/curated-annotations.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/expect-runtime",
+          "to": "./normalization/expect.js"
+        },
+        {
+          "from": "import(\"./dreaming-narrative.js\").DreamingCompletion",
+          "to": "import(\"./host/dreaming-completion.js\").DreamingCompletion"
+        }
+      ]
+    },
+    {
+      "source": "extensions/memory-core/src/memory-budget.test.ts",
+      "destination": "packages/memory-core/src/upstream/memory-budget.test.ts",
+      "source_sha256": "a8836a26f944dbcfbb0c8cf9577cb5c94562def370e1be5201c116d1fa700cd0",
+      "port_sha256": "a8836a26f944dbcfbb0c8cf9577cb5c94562def370e1be5201c116d1fa700cd0",
+      "changes": [
+        {
+          "from": "openclaw/plugin-sdk/string-coerce-runtime",
+          "to": "./host/string-coerce.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/text-utility-runtime",
+          "to": "./host/text-utility.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/number-runtime",
+          "to": "./normalization/number-coercion.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/memory-core-host-runtime-files",
+          "to": "./host/types.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/memory-core-host-status",
+          "to": "./host/dreaming-config.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/memory-core-host-engine-curated",
+          "to": "./host/curated-annotations.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/expect-runtime",
+          "to": "./normalization/expect.js"
+        },
+        {
+          "from": "import(\"./dreaming-narrative.js\").DreamingCompletion",
+          "to": "import(\"./host/dreaming-completion.js\").DreamingCompletion"
+        }
+      ]
+    },
+    {
+      "source": "extensions/memory-core/src/short-term-promotion-types.ts",
+      "destination": "packages/memory-core/src/upstream/short-term-promotion-types.ts",
+      "source_sha256": "cf651b204d972da7f7b06392da3ca7404714bbff6360d9ea037e2e19b92e2e38",
+      "port_sha256": "96c5b1da852827a7d7eca7940954d1e391904f980d93084b276d2e08a847fae0",
+      "changes": [
+        {
+          "from": "openclaw/plugin-sdk/string-coerce-runtime",
+          "to": "./host/string-coerce.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/text-utility-runtime",
+          "to": "./host/text-utility.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/number-runtime",
+          "to": "./normalization/number-coercion.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/memory-core-host-runtime-files",
+          "to": "./host/types.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/memory-core-host-status",
+          "to": "./host/dreaming-config.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/memory-core-host-engine-curated",
+          "to": "./host/curated-annotations.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/expect-runtime",
+          "to": "./normalization/expect.js"
+        },
+        {
+          "from": "import(\"./dreaming-narrative.js\").DreamingCompletion",
+          "to": "import(\"./host/dreaming-completion.js\").DreamingCompletion"
+        }
+      ]
+    },
+    {
+      "source": "extensions/memory-core/src/short-term-promotion-utils.ts",
+      "destination": "packages/memory-core/src/upstream/short-term-promotion-utils.ts",
+      "source_sha256": "2f85e43008f5f1a5bab3073b1ede45a7b810ba3253713bd61d0713e4da805d8c",
+      "port_sha256": "fbe252f91011619e66c2ede701bdc0c140b5242cf317f575d062488d7f3a0b30",
+      "changes": [
+        {
+          "from": "openclaw/plugin-sdk/string-coerce-runtime",
+          "to": "./host/string-coerce.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/text-utility-runtime",
+          "to": "./host/text-utility.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/number-runtime",
+          "to": "./normalization/number-coercion.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/memory-core-host-runtime-files",
+          "to": "./host/types.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/memory-core-host-status",
+          "to": "./host/dreaming-config.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/memory-core-host-engine-curated",
+          "to": "./host/curated-annotations.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/expect-runtime",
+          "to": "./normalization/expect.js"
+        },
+        {
+          "from": "import(\"./dreaming-narrative.js\").DreamingCompletion",
+          "to": "import(\"./host/dreaming-completion.js\").DreamingCompletion"
+        }
+      ]
+    },
+    {
+      "source": "extensions/memory-core/src/short-term-promotion-store.ts",
+      "destination": "packages/memory-core/src/upstream/short-term-promotion-store.ts",
+      "source_sha256": "827bb89c669dcf07a55032a26cc81037aa842e4040dcc0e2d3ed441485848956",
+      "port_sha256": "dea1d2e09f53def89693a040d864ba7263b9098c5bc0c8117308148bf41cb928",
+      "changes": [
+        {
+          "from": "openclaw/plugin-sdk/string-coerce-runtime",
+          "to": "./host/string-coerce.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/text-utility-runtime",
+          "to": "./host/text-utility.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/number-runtime",
+          "to": "./normalization/number-coercion.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/memory-core-host-runtime-files",
+          "to": "./host/types.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/memory-core-host-status",
+          "to": "./host/dreaming-config.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/memory-core-host-engine-curated",
+          "to": "./host/curated-annotations.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/expect-runtime",
+          "to": "./normalization/expect.js"
+        },
+        {
+          "from": "import(\"./dreaming-narrative.js\").DreamingCompletion",
+          "to": "import(\"./host/dreaming-completion.js\").DreamingCompletion"
+        }
+      ]
+    },
+    {
+      "source": "extensions/memory-core/src/short-term-promotion-metadata.ts",
+      "destination": "packages/memory-core/src/upstream/short-term-promotion-metadata.ts",
+      "source_sha256": "8ee19a393e6ec8fb6370bf3f04d657ab78f053a715468aa772f0d7499b1da278",
+      "port_sha256": "f8f82b863bbbbe983f881d2d22f27c6b1c963509f85a9ca38b4f7e1b0a53fbae",
+      "changes": [
+        {
+          "from": "openclaw/plugin-sdk/string-coerce-runtime",
+          "to": "./host/string-coerce.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/text-utility-runtime",
+          "to": "./host/text-utility.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/number-runtime",
+          "to": "./normalization/number-coercion.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/memory-core-host-runtime-files",
+          "to": "./host/types.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/memory-core-host-status",
+          "to": "./host/dreaming-config.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/memory-core-host-engine-curated",
+          "to": "./host/curated-annotations.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/expect-runtime",
+          "to": "./normalization/expect.js"
+        },
+        {
+          "from": "import(\"./dreaming-narrative.js\").DreamingCompletion",
+          "to": "import(\"./host/dreaming-completion.js\").DreamingCompletion"
+        }
+      ]
+    },
+    {
+      "source": "extensions/memory-core/src/short-term-promotion-metadata.test.ts",
+      "destination": "packages/memory-core/src/upstream/short-term-promotion-metadata.test.ts",
+      "source_sha256": "51e8609770f5997196f42d1ceac009ed9ebd343a950afec6e66bac37de9b7c6c",
+      "port_sha256": "51e8609770f5997196f42d1ceac009ed9ebd343a950afec6e66bac37de9b7c6c",
+      "changes": [
+        {
+          "from": "openclaw/plugin-sdk/string-coerce-runtime",
+          "to": "./host/string-coerce.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/text-utility-runtime",
+          "to": "./host/text-utility.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/number-runtime",
+          "to": "./normalization/number-coercion.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/memory-core-host-runtime-files",
+          "to": "./host/types.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/memory-core-host-status",
+          "to": "./host/dreaming-config.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/memory-core-host-engine-curated",
+          "to": "./host/curated-annotations.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/expect-runtime",
+          "to": "./normalization/expect.js"
+        },
+        {
+          "from": "import(\"./dreaming-narrative.js\").DreamingCompletion",
+          "to": "import(\"./host/dreaming-completion.js\").DreamingCompletion"
+        }
+      ]
+    },
+    {
+      "source": "extensions/memory-core/src/dreaming-consolidation-candidates.ts",
+      "destination": "packages/memory-core/src/upstream/dreaming-consolidation-candidates.ts",
+      "source_sha256": "d85ccfe5295655ab8e6ea343f8d3640a06c10fd879536088ad42d4cd48493394",
+      "port_sha256": "d85ccfe5295655ab8e6ea343f8d3640a06c10fd879536088ad42d4cd48493394",
+      "changes": [
+        {
+          "from": "openclaw/plugin-sdk/string-coerce-runtime",
+          "to": "./host/string-coerce.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/text-utility-runtime",
+          "to": "./host/text-utility.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/number-runtime",
+          "to": "./normalization/number-coercion.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/memory-core-host-runtime-files",
+          "to": "./host/types.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/memory-core-host-status",
+          "to": "./host/dreaming-config.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/memory-core-host-engine-curated",
+          "to": "./host/curated-annotations.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/expect-runtime",
+          "to": "./normalization/expect.js"
+        },
+        {
+          "from": "import(\"./dreaming-narrative.js\").DreamingCompletion",
+          "to": "import(\"./host/dreaming-completion.js\").DreamingCompletion"
+        }
+      ]
+    },
+    {
+      "source": "extensions/memory-core/src/short-term-promotion.ts",
+      "destination": "packages/memory-core/src/upstream/short-term-promotion.ts",
+      "source_sha256": "1980171449bfbc95557042dab5640f5bd745946d4fdbd05d8bc0557b16cd2a60",
+      "port_sha256": "dbc3dbe6d5c641574306ca14929e45d18a66846f164042917f0a286ad26017a7",
+      "changes": [
+        {
+          "from": "openclaw/plugin-sdk/string-coerce-runtime",
+          "to": "./host/string-coerce.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/text-utility-runtime",
+          "to": "./host/text-utility.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/number-runtime",
+          "to": "./normalization/number-coercion.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/memory-core-host-runtime-files",
+          "to": "./host/types.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/memory-core-host-status",
+          "to": "./host/dreaming-config.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/memory-core-host-engine-curated",
+          "to": "./host/curated-annotations.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/expect-runtime",
+          "to": "./normalization/expect.js"
+        },
+        {
+          "from": "import(\"./dreaming-narrative.js\").DreamingCompletion",
+          "to": "import(\"./host/dreaming-completion.js\").DreamingCompletion"
+        }
+      ],
+      "extraction": "TypeScript AST; selected host-independent declarations"
+    },
+    {
+      "source": "extensions/memory-core/src/dreaming-state.ts",
+      "destination": "packages/memory-core/src/upstream/host/dreaming-namespaces.ts",
+      "source_sha256": "7dc21bb29dcc8623dca05e75b6ebf474ae55b1bb58a1c8b5783adc9fd19e7ead",
+      "port_sha256": "076a251b36e678f13697873d2add6d6edc2f954c4e43789640fb29cd61553936",
+      "changes": [],
+      "extraction": "TypeScript AST; selected host-independent declarations"
+    },
+    {
+      "source": "packages/normalization-core/src/number-coercion.ts",
+      "destination": "packages/memory-core/src/upstream/normalization/number-coercion.ts",
+      "source_sha256": "41ebc6521f2a60ee20fb27d7b153d16f649f25d157c1202c109db32383f04806",
+      "port_sha256": "41ebc6521f2a60ee20fb27d7b153d16f649f25d157c1202c109db32383f04806",
+      "changes": []
+    },
+    {
+      "source": "packages/normalization-core/src/boolean-coercion.ts",
+      "destination": "packages/memory-core/src/upstream/normalization/boolean-coercion.ts",
+      "source_sha256": "80e0ae20af6854c84ca9cb970be7668dbfb6364e091457ad5e05b2fb2f0cfc06",
+      "port_sha256": "80e0ae20af6854c84ca9cb970be7668dbfb6364e091457ad5e05b2fb2f0cfc06",
+      "changes": []
+    },
+    {
+      "source": "src/shared/regexp.ts",
+      "destination": "packages/memory-core/src/upstream/normalization/regexp.ts",
+      "source_sha256": "bafc7ca866952c3df452c25ca0c6ef30756ff2c9f44463ad76da30857aeab35e",
+      "port_sha256": "bafc7ca866952c3df452c25ca0c6ef30756ff2c9f44463ad76da30857aeab35e",
+      "changes": []
+    },
+    {
+      "source": "src/memory-host-sdk/dreaming.ts",
+      "destination": "packages/memory-core/src/upstream/host/dreaming-config.ts",
+      "source_sha256": "fd0d371b9aa129a0737099923055c8e91db268af448db234a87a75ba16f9bd8d",
+      "port_sha256": "80a93a1db9edc051d2b775a421a6efacd319452f84307cb32629c10b84519e52",
+      "changes": [
+        {
+          "from": "@openclaw/normalization-core/",
+          "to": "../normalization/"
+        },
+        {
+          "from": "from \"../normalization/boolean-coercion\"",
+          "to": "from \"../normalization/boolean-coercion.js\""
+        },
+        {
+          "from": "from \"../normalization/number-coercion\"",
+          "to": "from \"../normalization/number-coercion.js\""
+        },
+        {
+          "from": "from \"../normalization/record-coerce\"",
+          "to": "from \"../normalization/record-coerce.js\""
+        },
+        {
+          "from": "from \"../normalization/string-coerce\"",
+          "to": "from \"../normalization/string-coerce.js\""
+        },
+        {
+          "from": "OpenClawConfig",
+          "to": "DreamingHostConfig"
+        }
+      ],
+      "extraction": "TypeScript AST; selected host-independent declarations"
+    },
+    {
+      "source": "src/plugins/runtime/types.ts",
+      "destination": "packages/memory-core/src/upstream/host/dreaming-completion.ts",
+      "source_sha256": "502766bf6f0015f39f84e233bee3629f3267010c7c4a82e18fa4a177a33df514",
+      "port_sha256": "17135d905a6ff6521f5409dc205cb8820bdd9e364284d6b33177a8f7d6349792",
+      "changes": [],
+      "extraction": "TypeScript AST; selected host-independent declarations"
+    },
+    {
+      "source": "extensions/memory-core/src/short-term-promotion-scoring.test.ts",
+      "destination": "packages/memory-core/src/upstream/short-term-promotion-scoring.test.ts",
+      "source_sha256": "fdd6a212e3896d7a93b1609fcb5a859303875a6538a8cfd336d9a7c18df06be7",
+      "port_sha256": "29ed2f43f9e04f08f0dcd316e6a52b822ce9181366b0e23288d5029573ada0bb",
+      "changes": [
+        {
+          "from": "openclaw/plugin-sdk/string-coerce-runtime",
+          "to": "./host/string-coerce.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/text-utility-runtime",
+          "to": "./host/text-utility.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/number-runtime",
+          "to": "./normalization/number-coercion.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/memory-core-host-runtime-files",
+          "to": "./host/types.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/memory-core-host-status",
+          "to": "./host/dreaming-config.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/memory-core-host-engine-curated",
+          "to": "./host/curated-annotations.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/expect-runtime",
+          "to": "./normalization/expect.js"
+        },
+        {
+          "from": "import(\"./dreaming-narrative.js\").DreamingCompletion",
+          "to": "import(\"./host/dreaming-completion.js\").DreamingCompletion"
+        },
+        {
+          "from": "./test-helpers.js",
+          "to": "../../tests/dreaming-harness.js"
+        }
+      ]
     }
   ]
 }
