@@ -1,3 +1,4 @@
+import { settleDreamWrites } from "../dreaming/settle-writes.js";
 import { asNullableRecord } from "./host/string-coerce.js";
 import {
   SHORT_TERM_META_NAMESPACE,
@@ -53,7 +54,7 @@ async function writeShortTermStore(
   kind: keyof typeof SHORT_TERM_STORE_NAMESPACES,
   store: ShortTermRecallStore | ShortTermPhaseSignalStore,
 ): Promise<void> {
-  await Promise.all([
+  await settleDreamWrites([
     writeMemoryCoreWorkspaceEntries({
       namespace: SHORT_TERM_STORE_NAMESPACES[kind],
       workspaceDir,

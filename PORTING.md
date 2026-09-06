@@ -198,3 +198,18 @@ SQLite register call. It does not weaken the conflict assertions. The test-only
 apply wrapper supplies the bound agent (`main`) rather than OpenClaw's separate
 test runtime identity. Disabling the candidate trust filter fails the original
 hard-exclusion assertion; the source was restored before the full check.
+
+## Promotion repair and phase statistics
+
+The complete 93-case upstream promotion suite now passes with all assertions
+retained. Its SQLite read/write fault fixtures now inject equivalent failures
+at Markdown read/atomic-write boundaries. Its explicit symlink writer fixture
+binds the test alias only for the copied low-level writer; service ingress still
+rejects unbound aliases and canonical paths reject symlinks.
+
+Phase statistics, repair/audit routines, daily/session ingestion state codecs,
+dreaming Markdown blocks and shared helpers are copied. Twelve original Markdown
+and seven shared-helper assertions pass. Promotion's concurrent write batches
+now await all sibling settlements before throwing an error: otherwise the
+Markdown adapter could release its workspace lock while a sibling still writes.
+The original repair retry assertion exposed this race and passes after the fix.

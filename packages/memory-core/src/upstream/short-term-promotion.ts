@@ -1,7 +1,6 @@
+// Stable public surface for short-term promotion behavior.
 import { expectDefined } from "./normalization/expect.js";
-
 import { readPhaseSignalStore, readStore } from "./short-term-promotion-store.js";
-
 import {
   DEFAULT_PROMOTION_MIN_RECALL_COUNT,
   DEFAULT_PROMOTION_MIN_SCORE,
@@ -10,7 +9,6 @@ import {
   type RankShortTermPromotionOptions,
   type ShortTermPhaseSignalEntry,
 } from "./short-term-promotion-types.js";
-
 import {
   calculateRecencyComponent,
   clampScore,
@@ -23,17 +21,12 @@ import {
   toFiniteScore,
   totalSignalCountForEntry,
 } from "./short-term-promotion-utils.js";
-
 import { resolveMemoryCoreNowMs, resolveMemoryCoreTimestamp } from "./time.js";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
-
 const DEFAULT_RECENCY_HALF_LIFE_DAYS = 14;
-
 const PHASE_SIGNAL_LIGHT_BOOST_MAX = 0.06;
-
 const PHASE_SIGNAL_REM_BOOST_MAX = 0.09;
-
 const PHASE_SIGNAL_HALF_LIFE_DAYS = 14;
 
 function calculateConsolidationComponent(recallDays: string[]): number {
@@ -61,7 +54,6 @@ function calculateConsolidationComponent(recallDays: string[]): number {
 function calculateConceptualComponent(conceptTags: string[]): number {
   return clampScore(conceptTags.length / 6);
 }
-
 function calculatePhaseSignalAgeDays(lastSeenAt: string | undefined, nowMs: number): number | null {
   if (!lastSeenAt) {
     return null;
@@ -97,7 +89,6 @@ function calculatePhaseSignalBoost(
       PHASE_SIGNAL_REM_BOOST_MAX * remStrength * remRecency,
   );
 }
-
 export async function rankShortTermPromotionCandidates(
   options: RankShortTermPromotionOptions,
 ): Promise<PromotionCandidate[]> {
@@ -256,12 +247,24 @@ export {
   type ShortTermDreamingStatsEntry,
   type ShortTermRecallEntry,
 } from "./short-term-promotion-types.js";
-
+export {
+  filterFreshLightDreamingEntries,
+  loadShortTermPromotionDreamingStats,
+  readLightStagedKeys,
+  recordDreamingPhaseSignals,
+  recordRemConsideredPhaseSignals,
+} from "./short-term-promotion-stats.js";
 export {
   filterLiveShortTermRecallEntries,
   readShortTermRecallEntries,
   recordGroundedShortTermCandidates,
   recordShortTermRecalls,
 } from "./short-term-promotion-record.js";
-
 export { applyShortTermPromotions } from "./short-term-promotion-apply.js";
+export {
+  auditShortTermPromotionArtifacts,
+  removeGroundedShortTermCandidates,
+  repairShortTermPromotionArtifacts,
+  resolveShortTermRecallLockPath,
+  resolveShortTermRecallStorePath,
+} from "./short-term-promotion-artifacts.js";

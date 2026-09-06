@@ -16,6 +16,9 @@ function copy(from,to,replacements=[],select){
  manifest.files.push({source:from,destination:to,source_sha256:hash(original),port_sha256:hash(text),changes:replacements.map(([from,to])=>({from,to})),...(select?{extraction:'TypeScript AST; selected host-independent declarations'}:{})});
 }
 const replacements=[
+ ['await Promise.all([\n    writeMemoryCoreWorkspaceEntries', 'await settleDreamWrites([\n    writeMemoryCoreWorkspaceEntries'],
+ ['await Promise.all([\n        writeStore', 'await settleDreamWrites([\n        writeStore'],
+
  ['openclaw/plugin-sdk/string-coerce-runtime','./host/string-coerce.js'],
  ['openclaw/plugin-sdk/text-utility-runtime','./host/text-utility.js'],
  ['openclaw/plugin-sdk/number-runtime','./normalization/number-coercion.js'],
@@ -33,10 +36,10 @@ const replacements=[
  ['import("./dreaming-narrative.js").DreamingCompletion','import("./host/dreaming-completion.js").DreamingCompletion'],
 ];
 for(const name of ['concept-vocabulary','time','memory-budget','short-term-promotion-types','short-term-promotion-utils','short-term-promotion-store','short-term-promotion-metadata','dreaming-consolidation-candidates']){
- copy(core+name+'.ts',`${root}/${name}.ts`,replacements);
+ copy(core+name+'.ts',`${root}/${name}.ts`,name==='short-term-promotion-store'?[...replacements,['import { asNullableRecord }','import { settleDreamWrites } from \"../dreaming/settle-writes.js\";\nimport { asNullableRecord }']]:replacements);
  if(existsSync(resolve(source,core+name+'.test.ts')))copy(core+name+'.test.ts',`${root}/${name}.test.ts`,replacements);
 }
-copy(core+'short-term-promotion.ts',`${root}/short-term-promotion.ts`,replacements,node=>!ts.isExportDeclaration(node)||node.moduleSpecifier?.getText().includes('short-term-promotion-types')||node.moduleSpecifier?.getText().includes('short-term-promotion-record')||node.moduleSpecifier?.getText().includes('short-term-promotion-apply'));
+copy(core+'short-term-promotion.ts',`${root}/short-term-promotion.ts`,replacements);
 copy(core+'dreaming-state.ts',`${root}/host/dreaming-namespaces.ts`,[],node=>ts.isVariableStatement(node)&&node.modifiers?.some(mod=>mod.kind===ts.SyntaxKind.ExportKeyword));
 for(const name of ['number-coercion','boolean-coercion'])copy(`packages/normalization-core/src/${name}.ts`,`${root}/normalization/${name}.ts`);
 copy('src/shared/regexp.ts',`${root}/normalization/regexp.ts`);
@@ -168,6 +171,44 @@ copy(core+'dreaming-consolidation.test.ts',`${root}/dreaming-consolidation.test.
       }
     });`],
  ['await configureMemoryCoreDreamingStateForTests();','writeSpy.mockRestore();'],
+]);
+
+for(const name of ['short-term-promotion-stats','short-term-promotion-artifacts','dreaming-shared','dreaming-events','dreaming-ingestion-state','dreaming-markdown']) {
+ copy(core+name+'.ts',`${root}/${name}.ts`,[...replacements,['openclaw/plugin-sdk/memory-host-events','./host/events.js'],...(name==='short-term-promotion-artifacts'?[['import {\n  deriveConceptTags,','import { settleDreamWrites } from \"../dreaming/settle-writes.js\";\nimport {\n  deriveConceptTags,']]:[])]);
+ if(existsSync(resolve(source,core+name+'.test.ts')))copy(core+name+'.test.ts',`${root}/${name}.test.ts`,[...replacements,['./test-helpers.js','../../tests/dreaming-harness.js'],['openclaw/plugin-sdk/memory-host-events','./host/events.js']]);
+}
+
+const promotionTests=readFileSync(resolve(source,core+'short-term-promotion.test.ts'),'utf8');
+const injectionBlocks=[...promotionTests.matchAll(/    const env = \{ \.\.\.process\.env \};\n    configureMemoryCoreDreamingState\([\s\S]*?\n    \}\);/g)].map(match=>match[0]);
+copy(core+'short-term-promotion.test.ts',`${root}/short-term-promotion.test.ts`,[...replacements,
+ ['@openclaw/normalization-core','./normalization/expect.js'],
+ ['openclaw/plugin-sdk/extension-shared','./host/deferred.js'],
+ ['openclaw/plugin-sdk/memory-host-events','./host/events.js'],
+ ['openclaw/plugin-sdk/memory-core-host-runtime-core','./host/memory-artifact-provenance.js'],
+ ['import { createPluginStateKeyedStoreForTests } from "openclaw/plugin-sdk/plugin-state-test-runtime";', 'import * as state from "../dreaming/state.js";\nimport * as atomic from "../storage/atomic.js";'],
+ ['import { listMemoryArtifactProvenance } from "./host/memory-artifact-provenance.js";', 'import * as artifactProvenance from "./host/memory-artifact-provenance.js";'],
+ ['vi.mocked(listMemoryArtifactProvenance)', 'vi.spyOn(artifactProvenance, "listMemoryArtifactProvenance")'],
+ ['  let fixtureRoot = "";', '  const aliasReleases: Array<() => void> = [];\n  let fixtureRoot = "";'],
+ ['    vi.restoreAllMocks();', '    vi.restoreAllMocks();\n    for (const release of aliasReleases.splice(0)) release();'],
+ ['await fs.symlink(workspaceDir, workspaceAlias);', 'await fs.symlink(workspaceDir, workspaceAlias);\n          aliasReleases.push(state.bindDreamWorkspace(workspaceAlias, "main"));'],
+ ['  configureMemoryCoreDreamingState,\n',''],
+ ['  configureMemoryCoreDreamingStateForTests,\n',''],
+ ['  resetMemoryCoreDreamingStateForTests,\n',''],
+ ['./test-helpers.js','../../tests/dreaming-harness.js'],
+ ['    await configureMemoryCoreDreamingStateForTests();\n',''],
+ ['    resetMemoryCoreDreamingStateForTests();\n',''],
+ ['    await run(workspaceDir);', '    const release = state.bindDreamWorkspace(workspaceDir, "main");\n    try { await run(workspaceDir); } finally { release(); }'],
+ ...injectionBlocks.map(block=>[block,block.includes('phase state unavailable')?`    const originalRead = state.readMemoryCoreWorkspaceEntries;
+    const faultSpy = vi.spyOn(state, "readMemoryCoreWorkspaceEntries").mockImplementation(async (params) => {
+      if (params.namespace === SHORT_TERM_PHASE_SIGNAL_NAMESPACE) throw new Error("phase state unavailable");
+      return originalRead(params);
+    });`:`    const originalWrite = atomic.atomicWrite;
+    const faultSpy = vi.spyOn(atomic, "atomicWrite").mockImplementation(async (...args) => {
+      if (args[0].includes("/" + SHORT_TERM_RECALL_NAMESPACE + "/")) throw new Error("recall write unavailable");
+      await originalWrite(...args);
+    });`]),
+ // The setup call is removed above; each fault finally restores only its spy.
+ ['    } finally {\n      }','    } finally {\n      faultSpy.mockRestore();\n    }'],
 ]);
 
 writeFileSync('vendor-manifest.json',JSON.stringify(manifest,null,2)+'\n');
