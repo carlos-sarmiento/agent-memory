@@ -250,3 +250,21 @@ relocate the Markdown checkout, project source lines and provenance, exercise
 80-entry ingestion caps across light/REM runs, and check deduplication and
 Unicode/secret handling. Detached-context and foreign-corpus calls fail. The
 larger original phase suite and the complete canonical controller gate remain.
+
+## Sweep controller and canonical writer provenance
+
+The live sweep function is extracted from `dreaming.ts`, retaining phase order,
+repair, ranking, application, report and diary behavior. Roster/trigger ownership
+is replaced by one bound agent. The sweep accepts one supplied timestamp and
+returns counters for service status. Narratives settle synchronously before the
+future canonical commit; service cron cannot leave detached scratch writers.
+A synthetic controller fixture exercises three days and distinct queries,
+qualifying and tainted evidence, promotion, fallback diary and duplicate replay.
+
+The artifact provenance transition is extracted from the original store-update
+callback and shared by the ported recorder and canonical note transactions.
+Note content and its quarantine hash now commit atomically. Reads downgrade
+missing, quarantined or mismatched provenance to untrusted; an API append cannot
+silently trust an external edit. The regression test performs authorized writes,
+a byte change outside the note writer, and a subsequent authorized append.
+The same original reservation/rollback tests still pass.

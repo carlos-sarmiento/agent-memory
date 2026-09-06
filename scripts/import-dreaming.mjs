@@ -115,11 +115,28 @@ copy(core+'memory-entry-origins.ts',`${root}/host/origin-reservation.ts`,[
 ],node=>ts.isFunctionDeclaration(node)&&node.name?.text==='reserveMemoryEntryOrigins');
 copy(core+'dreaming-consolidation-projects.test.ts',`${root}/dreaming-consolidation-projects.test.ts`,[['./test-helpers.js','../../tests/dreaming-harness.js']]);
 
+const artifactSource=readFileSync(resolve(source,'src/memory/memory-artifact-provenance.ts'),'utf8');
+const artifactAst=ts.createSourceFile('artifact.ts',artifactSource,ts.ScriptTarget.Latest,true);
+let artifactUpdate;
+function findArtifactUpdate(node){if(ts.isCallExpression(node)&&node.expression.getText(artifactAst)==='store.update')artifactUpdate=node.arguments[1];ts.forEachChild(node,findArtifactUpdate);}
+findArtifactUpdate(artifactAst);
+if(!artifactUpdate||!ts.isArrowFunction(artifactUpdate)||!ts.isBlock(artifactUpdate.body))throw new Error('Missing upstream artifact transition');
+const transitionStatements=artifactUpdate.body.statements;
+const transitionReturn=transitionStatements.at(-1);
+if(!ts.isReturnStatement(transitionReturn)||!transitionReturn.expression)throw new Error('Missing artifact transition return');
+const artifactDeriver=`export function deriveStoredArtifactProvenance(current: StoredMemoryArtifactProvenance | undefined, address: MemoryArtifactAddress, params: Parameters<typeof recordMemoryArtifactWriteProvenance>[0], reservationId: string): { previous: StoredMemoryArtifactProvenance | undefined; next: StoredMemoryArtifactProvenance } {
+ let previous: StoredMemoryArtifactProvenance | undefined;
+ ${transitionStatements.slice(0,-1).map(statement=>statement.getText(artifactAst)).join('\n')}
+ return { previous, next: ${transitionReturn.expression.getText(artifactAst)} };
+}\n`;
 copy('src/memory/memory-artifact-provenance.ts',`${root}/host/memory-artifact-provenance.ts`,[
  ['import { realpathSync } from "node:fs";', 'import { normalizeMemoryCoreWorkspaceKey as normalizeWorkspaceKey } from "../../dreaming/state.js";'],
  ['import path from "node:path";', ''],
  ['import { isMissingPathError } from "../infra/errors.js";', ''],
  ['import { createCorePluginStateSyncKeyedStore } from "../plugin-state/plugin-state-store.js";', 'import { createArtifactStore } from "../../dreaming/artifact-store.js";'],
+ ['function normalizeStoredProvenance(', 'export function normalizeStoredProvenance('],
+ ['function openStore()', artifactDeriver+'\nfunction openStore()'],
+ [artifactUpdate.getText(artifactAst), '(current) => { const transition = deriveStoredArtifactProvenance(current, address, params, reservationId); previous = transition.previous; return transition.next; }'],
  ['function openStore()', 'function openStore(workspaceDir: string)'],
  ['createCorePluginStateSyncKeyedStore<StoredMemoryArtifactProvenance>({', 'createArtifactStore<StoredMemoryArtifactProvenance>({ workspaceDir,'],
  ['= openStore();', '= openStore(params.workspaceDir);'],
@@ -266,5 +283,31 @@ copy('src/infra/map-size.ts',`${root}/host/map-size.ts`);
 copy('packages/net-policy/src/redact-sensitive-url.ts',`${root}/host/redact-sensitive-url.ts`,redactionImports);
 copy('packages/acp-core/src/structured-auth-redaction.ts',`${root}/host/structured-auth-redaction.ts`);
 copy('src/security/safe-regex.test.ts',`${root}/host/safe-regex.test.ts`,redactionImports);
+
+const controllerSource=readFileSync(resolve(source,core+'dreaming.ts'),'utf8');
+const roster=controllerSource.slice(controllerSource.indexOf('  const fallbackWorkspaceDir = normalizeOptionalString(params.workspaceDir);'),controllerSource.indexOf('  if (params.config.limit === 0)'));
+copy(core+'dreaming.ts',`${root}/dreaming-controller.ts`,[
+ ['async function runShortTermDreamingPromotionIfTriggered','export async function runShortTermDreamingPromotionIfTriggered'],
+ ['  cleanedBody: string;', '  cleanedBody: string;\n  nowMs?: number;\n  pluginConfig?: Record<string, unknown>;'],
+ ['OpenClawPluginApi["runtime"]["subagent"]','DreamingCompletion'],
+ ['Promise<{ handled: true; reason: string } | undefined>', 'Promise<{ handled: true; reason: string; candidates?: number; applied?: number; failed?: number; degraded?: number } | undefined>'],
+ [roster,`  if (!params.workspaceDir || !params.agentId) throw new Error("A bound agent workspace is required");
+  if (normalizeMemoryCoreWorkspaceKey(params.workspaceDir) !== params.agentId) throw new Error("Dream owner mismatch");
+  const workspaces = [{ agentId: params.agentId, agentIds: [params.agentId], workspaceDir: params.workspaceDir }];
+`],
+ ['const pluginConfig = params.cfg ? resolveMemoryDreamingPluginConfig(params.cfg) : undefined;', 'const pluginConfig = params.pluginConfig;'],
+ ['const detachNarratives = params.trigger === "cron";', 'const detachNarratives = false; // All effects must settle before the canonical commit.'],
+ ['const sweepNowMs = Date.now();', 'const sweepNowMs = params.nowMs ?? Date.now();'],
+ ['    handled: true,\n    reason:', '    handled: true,\n    candidates: totalCandidates, applied: totalApplied, failed: failedWorkspaces, degraded: degradedNarratives,\n    reason:'],
+ ['function formatRepairSummary', `import { normalizeMemoryCoreWorkspaceKey } from "../dreaming/state.js";
+import { includesSystemEventToken, formatErrorMessage } from "./dreaming-shared.js";
+import { appendFailedDreamingEvent } from "./dreaming-events.js";
+import { MEMORY_DREAMING_SYSTEM_EVENT_TEXT as DREAMING_SYSTEM_EVENT_TEXT, resolveMemoryDeepDreamingConfig, type DreamingHostConfig as OpenClawConfig } from "./host/dreaming-config.js";
+import type { DreamingCompletion } from "./host/dreaming-completion.js";
+import type { NarrativePhaseData } from "./dreaming-narrative.js";
+type ShortTermPromotionDreamingConfig = ReturnType<typeof resolveMemoryDeepDreamingConfig>;
+type Logger = { info(message: string): void; warn(message: string): void; error(message: string): void };
+function formatRepairSummary`],
+],node=>ts.isFunctionDeclaration(node)&&['formatRepairSummary','runShortTermDreamingPromotionIfTriggered'].includes(node.name?.text));
 
 writeFileSync('vendor-manifest.json',JSON.stringify(manifest,null,2)+'\n');

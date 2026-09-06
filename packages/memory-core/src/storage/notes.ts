@@ -1,3 +1,4 @@
+import { canonicalArtifactProvenanceChange,effectiveArtifactProvenance } from '../dreaming/canonical-provenance.js';
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import { MemoryError } from '../errors.js';
@@ -85,6 +86,7 @@ export class NoteRepository {
       if (JSON.stringify(normalizeTags(metadata.tags)) !== JSON.stringify(metadata.tags)) throw new MemoryError('storage', 'Note tags are not normalized');
     }
     if (metadata.agent_id !== agent) throw new MemoryError('storage', 'Note agent attribution does not match its namespace');
+    metadata={...metadata,provenance:effectiveArtifactProvenance({agent,path,parserView:plainArtifact?content:parts.parserView,provenance:metadata.provenance,snapshot})};
     const contentHash = sha256(content);
     return { agent, path, metadata, content, body: plainArtifact ? content : parts.body, parserView: plainArtifact ? content : parts.parserView,
       revision: metadataBytes === undefined ? contentHash : sha256(JSON.stringify([contentHash, sha256(metadataBytes)])), entries };
@@ -147,6 +149,9 @@ export class NoteRepository {
         changes.set(fullPath, body);
         changes.set(sidecar(agent, path), encodeRecord(agent, 'artifact', path, { ...metadata, entries }));
       } else changes.set(fullPath, renderMarkdown(metadata, body));
+      const nextContent=changes.get(fullPath)!;
+      const artifactChange=canonicalArtifactProvenanceChange({agent,path,before:previous?.parserView??'',after:path==='MEMORY.md'?nextContent:parseMarkdown(nextContent).parserView,provenance:origin,snapshot});
+      if(artifactChange)changes.set(...artifactChange);
       if (Buffer.byteLength(changes.get(fullPath)!) > 1048576) throw new MemoryError('too_large', 'Resulting note exceeds 1 MiB');
       const next = new Map(snapshot); for (const [key, content] of changes) { if (content === null) next.delete(key); else next.set(key, content); }
       const saved = this.read(agent, path, next);

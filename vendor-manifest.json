@@ -2472,7 +2472,7 @@
       "source": "src/memory/memory-artifact-provenance.ts",
       "destination": "packages/memory-core/src/upstream/host/memory-artifact-provenance.ts",
       "source_sha256": "c0aa7f0922a4e587e9b68d1d37f3c39c786b1cf4a29c89fa45e42c2bb9ee16d3",
-      "port_sha256": "21391737a155508154fb19a5fdeb17ff8169c107a6b62d2300ada6b833eb50a2",
+      "port_sha256": "a0cf73ddff1ec91056b37948997a78757cddbda3bceac66e5f28962bc0320a0a",
       "changes": [
         {
           "from": "import { realpathSync } from \"node:fs\";",
@@ -2489,6 +2489,18 @@
         {
           "from": "import { createCorePluginStateSyncKeyedStore } from \"../plugin-state/plugin-state-store.js\";",
           "to": "import { createArtifactStore } from \"../../dreaming/artifact-store.js\";"
+        },
+        {
+          "from": "function normalizeStoredProvenance(",
+          "to": "export function normalizeStoredProvenance("
+        },
+        {
+          "from": "function openStore()",
+          "to": "export function deriveStoredArtifactProvenance(current: StoredMemoryArtifactProvenance | undefined, address: MemoryArtifactAddress, params: Parameters<typeof recordMemoryArtifactWriteProvenance>[0], reservationId: string): { previous: StoredMemoryArtifactProvenance | undefined; next: StoredMemoryArtifactProvenance } {\n let previous: StoredMemoryArtifactProvenance | undefined;\n previous = normalizeStoredProvenance(current, address);\nconst originClass =\n      params.originClass === \"agent\" &&\n      (!previous ||\n        (previous.originClass === \"agent\" && previous.fileHash === sha256(params.contentBefore)))\n        ? \"agent\"\n        : \"untrusted\";\n return { previous, next: {\n      version: 1,\n      workspaceKey: address.workspaceKey,\n      relativePath: address.relativePath,\n      fileHash: sha256(params.contentAfter),\n      originClass,\n      observedAt: params.observedAt,\n      ...(params.sessionId ? { sessionId: params.sessionId } : {}),\n      ...(params.sessionKey ? { sessionKey: params.sessionKey } : {}),\n      reservationId,\n    } };\n}\n\nfunction openStore()"
+        },
+        {
+          "from": "(current) => {\n    previous = normalizeStoredProvenance(current, address);\n    const originClass =\n      params.originClass === \"agent\" &&\n      (!previous ||\n        (previous.originClass === \"agent\" && previous.fileHash === sha256(params.contentBefore)))\n        ? \"agent\"\n        : \"untrusted\";\n    return {\n      version: 1,\n      workspaceKey: address.workspaceKey,\n      relativePath: address.relativePath,\n      fileHash: sha256(params.contentAfter),\n      originClass,\n      observedAt: params.observedAt,\n      ...(params.sessionId ? { sessionId: params.sessionId } : {}),\n      ...(params.sessionKey ? { sessionKey: params.sessionKey } : {}),\n      reservationId,\n    };\n  }",
+          "to": "(current) => { const transition = deriveStoredArtifactProvenance(current, address, params, reservationId); previous = transition.previous; return transition.next; }"
         },
         {
           "from": "function openStore()",
@@ -4434,6 +4446,55 @@
           "to": "../normalization/regexp.js"
         }
       ]
+    },
+    {
+      "source": "extensions/memory-core/src/dreaming.ts",
+      "destination": "packages/memory-core/src/upstream/dreaming-controller.ts",
+      "source_sha256": "b7d1b9b7602e62b4562fc89a6ec4237e76b1f84067e1a4a1b92e78d24b708b0b",
+      "port_sha256": "9c6d0adfab1ad91944d4e5213919f5b4f86786539a351692d6ce7dafd28d0306",
+      "changes": [
+        {
+          "from": "async function runShortTermDreamingPromotionIfTriggered",
+          "to": "export async function runShortTermDreamingPromotionIfTriggered"
+        },
+        {
+          "from": "  cleanedBody: string;",
+          "to": "  cleanedBody: string;\n  nowMs?: number;\n  pluginConfig?: Record<string, unknown>;"
+        },
+        {
+          "from": "OpenClawPluginApi[\"runtime\"][\"subagent\"]",
+          "to": "DreamingCompletion"
+        },
+        {
+          "from": "Promise<{ handled: true; reason: string } | undefined>",
+          "to": "Promise<{ handled: true; reason: string; candidates?: number; applied?: number; failed?: number; degraded?: number } | undefined>"
+        },
+        {
+          "from": "  const fallbackWorkspaceDir = normalizeOptionalString(params.workspaceDir);\n  // Each completion uses its workspace owner's model and credentials. The triggering\n  // agent owns whatever the roster cannot attribute.\n  const triggerAgentId = normalizeLowercaseStringOrEmpty(params.agentId);\n  const seenWorkspaces = new Set<string>();\n  const workspaces: Array<{ agentId?: string; agentIds: readonly string[]; workspaceDir: string }> =\n    [];\n  const addWorkspace = (\n    workspaceDir: string,\n    agentId: string,\n    agentIds: readonly string[] = [agentId],\n  ): void => {\n    if (!workspaceDir || seenWorkspaces.has(workspaceDir)) {\n      return;\n    }\n    seenWorkspaces.add(workspaceDir);\n    workspaces.push({ ...(agentId ? { agentId } : {}), agentIds, workspaceDir });\n  };\n  // The triggering agent wins its own workspace; otherwise sort so a workspace shared by\n  // several agents always resolves the same owner across sweeps.\n  const resolveWorkspaceOwnerAgentId = (agentIds: readonly string[]): string => {\n    if (triggerAgentId && agentIds.includes(triggerAgentId)) {\n      return triggerAgentId;\n    }\n    return agentIds.toSorted()[0] ?? triggerAgentId;\n  };\n  if (params.cfg) {\n    for (const entry of resolveMemoryDreamingWorkspaces(params.cfg, {\n      primaryWorkspaceDir: fallbackWorkspaceDir,\n      // Attribute the hook's own workspace to the agent whose turn triggered the sweep;\n      // the host falls back to the roster default agent when the turn has no id.\n      ...(triggerAgentId ? { primaryAgentId: triggerAgentId } : {}),\n    })) {\n      addWorkspace(\n        entry.workspaceDir,\n        resolveWorkspaceOwnerAgentId(entry.agentIds),\n        entry.agentIds,\n      );\n    }\n  }\n  if (workspaces.length === 0 && fallbackWorkspaceDir) {\n    addWorkspace(fallbackWorkspaceDir, triggerAgentId);\n  }\n  if (workspaces.length === 0) {\n    params.logger.warn(\n      \"memory-core: dreaming promotion skipped because no memory workspace is available.\",\n    );\n    return { handled: true, reason: \"memory-core: short-term dreaming missing workspace\" };\n  }\n",
+          "to": "  if (!params.workspaceDir || !params.agentId) throw new Error(\"A bound agent workspace is required\");\n  if (normalizeMemoryCoreWorkspaceKey(params.workspaceDir) !== params.agentId) throw new Error(\"Dream owner mismatch\");\n  const workspaces = [{ agentId: params.agentId, agentIds: [params.agentId], workspaceDir: params.workspaceDir }];\n"
+        },
+        {
+          "from": "const pluginConfig = params.cfg ? resolveMemoryDreamingPluginConfig(params.cfg) : undefined;",
+          "to": "const pluginConfig = params.pluginConfig;"
+        },
+        {
+          "from": "const detachNarratives = params.trigger === \"cron\";",
+          "to": "const detachNarratives = false; // All effects must settle before the canonical commit."
+        },
+        {
+          "from": "const sweepNowMs = Date.now();",
+          "to": "const sweepNowMs = params.nowMs ?? Date.now();"
+        },
+        {
+          "from": "    handled: true,\n    reason:",
+          "to": "    handled: true,\n    candidates: totalCandidates, applied: totalApplied, failed: failedWorkspaces, degraded: degradedNarratives,\n    reason:"
+        },
+        {
+          "from": "function formatRepairSummary",
+          "to": "import { normalizeMemoryCoreWorkspaceKey } from \"../dreaming/state.js\";\nimport { includesSystemEventToken, formatErrorMessage } from \"./dreaming-shared.js\";\nimport { appendFailedDreamingEvent } from \"./dreaming-events.js\";\nimport { MEMORY_DREAMING_SYSTEM_EVENT_TEXT as DREAMING_SYSTEM_EVENT_TEXT, resolveMemoryDeepDreamingConfig, type DreamingHostConfig as OpenClawConfig } from \"./host/dreaming-config.js\";\nimport type { DreamingCompletion } from \"./host/dreaming-completion.js\";\nimport type { NarrativePhaseData } from \"./dreaming-narrative.js\";\ntype ShortTermPromotionDreamingConfig = ReturnType<typeof resolveMemoryDeepDreamingConfig>;\ntype Logger = { info(message: string): void; warn(message: string): void; error(message: string): void };\nfunction formatRepairSummary"
+        }
+      ],
+      "extraction": "TypeScript AST; selected host-independent declarations"
     }
   ]
 }

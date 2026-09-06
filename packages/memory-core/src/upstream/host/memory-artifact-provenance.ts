@@ -78,6 +78,28 @@ function resolveAddress(params: {
   };
 }
 
+export function deriveStoredArtifactProvenance(current: StoredMemoryArtifactProvenance | undefined, address: MemoryArtifactAddress, params: Parameters<typeof recordMemoryArtifactWriteProvenance>[0], reservationId: string): { previous: StoredMemoryArtifactProvenance | undefined; next: StoredMemoryArtifactProvenance } {
+ let previous: StoredMemoryArtifactProvenance | undefined;
+ previous = normalizeStoredProvenance(current, address);
+const originClass =
+      params.originClass === "agent" &&
+      (!previous ||
+        (previous.originClass === "agent" && previous.fileHash === sha256(params.contentBefore)))
+        ? "agent"
+        : "untrusted";
+ return { previous, next: {
+      version: 1,
+      workspaceKey: address.workspaceKey,
+      relativePath: address.relativePath,
+      fileHash: sha256(params.contentAfter),
+      originClass,
+      observedAt: params.observedAt,
+      ...(params.sessionId ? { sessionId: params.sessionId } : {}),
+      ...(params.sessionKey ? { sessionKey: params.sessionKey } : {}),
+      reservationId,
+    } };
+}
+
 function openStore(workspaceDir: string) {
   return createArtifactStore<StoredMemoryArtifactProvenance>({ workspaceDir,
     ownerId: MEMORY_ARTIFACT_PROVENANCE_OWNER_ID,
@@ -87,7 +109,7 @@ function openStore(workspaceDir: string) {
   });
 }
 
-function normalizeStoredProvenance(
+export function normalizeStoredProvenance(
   value: StoredMemoryArtifactProvenance | undefined,
   address: MemoryArtifactAddress,
 ): StoredMemoryArtifactProvenance | undefined {
@@ -133,26 +155,7 @@ export async function recordMemoryArtifactWriteProvenance(params: {
   const store = openStore(params.workspaceDir);
   const reservationId = randomUUID();
   let previous: StoredMemoryArtifactProvenance | undefined;
-  await store.update(address.storeKey, (current) => {
-    previous = normalizeStoredProvenance(current, address);
-    const originClass =
-      params.originClass === "agent" &&
-      (!previous ||
-        (previous.originClass === "agent" && previous.fileHash === sha256(params.contentBefore)))
-        ? "agent"
-        : "untrusted";
-    return {
-      version: 1,
-      workspaceKey: address.workspaceKey,
-      relativePath: address.relativePath,
-      fileHash: sha256(params.contentAfter),
-      originClass,
-      observedAt: params.observedAt,
-      ...(params.sessionId ? { sessionId: params.sessionId } : {}),
-      ...(params.sessionKey ? { sessionKey: params.sessionKey } : {}),
-      reservationId,
-    };
-  });
+  await store.update(address.storeKey, (current) => { const transition = deriveStoredArtifactProvenance(current, address, params, reservationId); previous = transition.previous; return transition.next; });
 
   return async () => {
     const rollbackStore = openStore(params.workspaceDir);
