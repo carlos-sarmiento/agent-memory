@@ -28,6 +28,8 @@ export class MemoryClient {
   delete(input: schema.DeleteRequest, options?: CallOptions) { return this.call('delete', schema.deleteRequest.parse(input), schema.deleteResponse, options); }
   sessionEvents(input: schema.SessionEventsRequest, options?: CallOptions) { return this.call('sessions/events', schema.sessionEventsRequest.parse(input), schema.sessionCursorResponse, options); }
   sessionCursor(id: string, options?: CallOptions) { return this.call(`sessions/${encodeURIComponent(schema.sessionId.parse(id))}/cursor`, undefined, schema.sessionCursorResponse, options); }
+  flushCheckpoint(id: string, options?: CallOptions) { return this.call(`sessions/${encodeURIComponent(schema.sessionId.parse(id))}/flush`, undefined, schema.flushCheckpointResponse, options); }
+  saveFlushCheckpoint(input: z.input<typeof schema.flushCheckpointRequest>, options?: CallOptions) { return this.call('sessions/flush', schema.flushCheckpointRequest.parse(input), schema.flushCheckpointResponse, options); }
   private async body(response: Response): Promise<unknown> {
     const reader = response.body?.getReader(); if (!reader) throw new MemoryClientError('invalid_response', 'Empty memory response', response.status, false);
     const chunks: Uint8Array[] = []; let length = 0;

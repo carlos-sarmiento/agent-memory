@@ -51,6 +51,7 @@ export function createMemoryHttpServer(options:HttpOptions){
    else if(path==='agents')value={agents:tokens.map(value=>value.agent).sort()};
    else if(path==='context')value=buildContext({notes:options.notes,agent,timezone:options.agents[agent]!.timezone,maxChars:options.contextMaxChars});
    else if(/^sessions\/[^/]+\/cursor$/.test(path)&&options.sessions){let id;try{id=decodeURIComponent(path.split('/')[1]!);}catch{throw new MemoryError('validation','Invalid encoded session ID');}value=options.sessions.cursor(agent,id);}
+   else if(/^sessions\/[^/]+\/flush$/.test(path)&&options.sessions){let id;try{id=decodeURIComponent(path.split('/')[1]!);}catch{throw new MemoryError('validation','Invalid encoded session ID');}value=options.sessions.flushCheckpoint(agent,id,options.agents[agent]!.timezone);}
    else if(path==='status'&&options.status)value=await options.status(agent);
    else if(options.additionalRoute)value=await options.additionalRoute(agent,request,path);
    else throw new MemoryError('not_found','Unknown route');
@@ -58,6 +59,7 @@ export function createMemoryHttpServer(options:HttpOptions){
    if(!request.headers['content-type']?.startsWith('application/json'))throw new MemoryError('validation','Content-Type must be application/json');
    if(path==='search')value=await options.index.search(agent,api.searchRequest.parse(await body(request)),cancelled.signal,requestId());
    else if(path==='sessions/events'&&options.sessions)value=await options.sessions.accept(agent,api.sessionEventsRequest.parse(await body(request)));
+   else if(path==='sessions/flush'&&options.sessions)value=await options.sessions.saveFlushCheckpoint(agent,api.flushCheckpointRequest.parse(await body(request)),options.agents[agent]!.timezone);
    else if(path==='get'){const input=api.getRequest.parse(await body(request));value=options.notes.get(own(input.agent),input.path,input);}
    else if(path==='write'){const input=api.writeRequest.parse(await body(request));value=await options.notes.write(agent,input,requestId(),{timezone:options.agents[agent]!.timezone});}
    else if(path==='delete'){const input=api.deleteRequest.parse(await body(request));value=await options.notes.delete(agent,input.path,input.expected_revision,requestId());}

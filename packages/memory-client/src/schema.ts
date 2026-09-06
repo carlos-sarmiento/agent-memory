@@ -44,3 +44,5 @@ export const sessionSkipEvent = z.strictObject({seq:sequence,source_digest:revis
 export const sessionEventsRequest = z.strictObject({session_id:sessionId,through_seq:sequence,events:z.array(z.union([sessionTextEvent,sessionSkipEvent])).min(1).max(100)}).refine(value=>value.events.every(event=>event.seq<=value.through_seq),'Event exceeds submitted sequence').refine(value=>Buffer.byteLength(JSON.stringify(value))<=262144,'Event batch exceeds 256 KiB');
 export const sessionCursorResponse = z.strictObject({session_id:sessionId,acknowledged_seq:z.number().int().min(-1).max(Number.MAX_SAFE_INTEGER)});
 export type SessionEventsRequest=z.input<typeof sessionEventsRequest>;
+export const flushCheckpointRequest = z.strictObject({session_id:sessionId,through_seq:sequence});
+export const flushCheckpointResponse = z.strictObject({session_id:sessionId,flushed_seq:z.number().int().min(-1).max(Number.MAX_SAFE_INTEGER),daily_path:z.string().regex(/^memory\/\d{4}-\d{2}-\d{2}\.md$/)});
