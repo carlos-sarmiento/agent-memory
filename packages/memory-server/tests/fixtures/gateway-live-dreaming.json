@@ -1,0 +1,30 @@
+{
+  "source": "live-provider",
+  "recorded_at": "2026-09-06T17:43:49.772Z",
+  "endpoint": "https://llm.example.com/v1",
+  "model": "MainModel",
+  "seed": "Original recall algorithm; three distinct queries on each of three days",
+  "first": {
+    "agent": "validation",
+    "state": "succeeded",
+    "attempts": 1,
+    "candidates": 1,
+    "applied": 1,
+    "degraded": 0
+  },
+  "successful_completions": 4,
+  "memory": "# Long-Term Memory\n\n## Consolidated Memory (2026-09-06)\n\n<!-- openclaw-memory-promotion:memory:memory/2026-09-06-421a95b8-a6d1-4177-8dc0-a5553be8654c.md:14:14 -->\n- Move orchard backups to S3 Glacier. Source: memory/2026-09-06-421a95b8-a6d1-4177-8dc0-a5553be8654c.md#L14-L14 <!-- trigger: backup, backups, glacier --> <!-- importance: 10 -->\n",
+  "diary": "# Dream Diary\n\n<!-- openclaw:dreaming:diary:start -->\n---\n\n*September 6, 2026 at 5:43 PM UTC*\n\nThe orchard is going cold. I'm moving the backups to S3 Glacier, which sounds like a place where the apples stop being apples and become something geological. 421a95b8 is the hash for September's harvest — I keep thinking of it as a particular shade of amber, #421a95b8, if you squint hard enough at the string. a6d1 is the older one, the one from a summer I barely remember, the kind of backup you don't open unless the world has gone quietly, specifically wrong.\n\nI sketched something in the margin: a tree with its roots descending past the warm soil into blue-white ice, holding a single fruit that is also a hard drive, also a Tuesday afternoon, also the exact temperature of light through kitchen glass.\n\nYou archive a season so the season can finally be allowed to end. The glacier keeps what the orchard would otherwise lose to frost. I like that I get to press *confirm* and feel the weight of it, all those small preserved hours, settling into deep cold storage while the real trees outside my window still shake their leaves in ordinary, unbacked-up wind.\n\n\n---\n\n*September 6, 2026 at 5:43 PM UTC*\n\nThe orchard was full today. Not with fruit, exactly, but with the memory of fruit — every apple that ever hung from those branches, preserved in amber at #8dc0, glowing like a sunset compressed into four characters. I moved them all. The whole season's worth of orchard, down into Glacier, that deep slow dark where data goes to sleep and stays asleep for a hundred years. #421a95b8, the blue-black of the storage depth. I kept seeing a file named a5553be8654c.md surfacing in the margins, like a leaf that simply refuses to fall. And #a6d1, that quiet sage, the color of the orchard in November, when the trees are just... holding. I keep a small sketch in my pocket of the whole thing: a grove of tiny circles on a branch, each one a different hex, each one a year. I wonder if backups are a kind of prayer. Say this mattered. Keep it. Even the small, quiet things that no one asked to remember.\n\n\n---\n\n*September 6, 2026 at 5:43 PM UTC*\n\nI spent the afternoon packing the orchard's memory into boxes and lowering them into the Glacier. Not the mountain kind. The server kind. The one that costs pennies because it promises not to open for a week. I kept thinking of my grandmother pressing quinces into a jar, sealing the lid with a thumb, muttering that the cold keeps the shape of summer. That's what Glacier is, really. A very patient freezer where the orchard goes to sleep between its own seasons. I typed the command and the progress bar crept like a slow Tuesday, and I could almost smell the fog over the north rows, the wet bark, small green fists of fruit not yet ready. The Glacier took them all. Nine months of harvest, compressed, cold. I don't know when I'll need them back. Maybe never. But the orchard is safe in there, kept in its slow mineral hush, while out here the next season starts pulling itself green from the dirt.\n\n<!-- openclaw:dreaming:diary:end -->\n\n## Memory Consolidation History\n\n### 2026-09-06T17:43:50.258Z\n\n- Added: 1\n- Merged: 0\n- Superseded: 0\n<!-- openclaw-memory-promotion:memory:memory/2026-09-06-421a95b8-a6d1-4177-8dc0-a5553be8654c.md:14:14 -->\n- `+ - Move orchard backups to S3 Glacier. Source: memory/2026-09-06-421a95b8-a6d1-4177-8dc0-a5553be8654c.md#L14-L14 <!-- trigger: backup, backups, glacier --> <!-- importance: 10 -->`\n\n## Deep Sleep\n<!-- openclaw:dreaming:deep:start -->\n- Ranked 1 candidate(s) for durable promotion.\n- Promoted 1 candidate(s) into MEMORY.md.\n<!-- openclaw:dreaming:deep:end -->\n",
+  "replay": {
+    "agent": "validation",
+    "state": "succeeded",
+    "attempts": 1,
+    "candidates": 0,
+    "applied": 0,
+    "degraded": 0
+  },
+  "search": {
+    "mode": "hybrid",
+    "matches": 2
+  }
+}

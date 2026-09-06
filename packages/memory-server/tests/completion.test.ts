@@ -56,3 +56,16 @@ it('maps both catalog formats and all bridge capacity aliases with the explicit 
   expect(models.get('a')).toMatchObject({ contextWindow: 64000, maxTokens: 8192, baseUrl: 'https://llm-gateway.example/v1' });
   expect(models.get('b')?.contextWindow).toBe(32768);
 });
+
+it('replays the actual MainModel Responses capture through the production adapter', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const capture = JSON.parse(await readFile(new URL('./fixtures/gateway-live-response.json', import.meta.url), 'utf8'));
+  expect(capture.source).toBe('live-provider'); expect(capture.embedding_dimensions).toBe(4096);
+  const exchange = capture.exchanges[0]; expect(exchange.status).toBe(200);
+  expect(exchange.request.tools ?? []).toEqual([]);
+  const adapter = new GatewayCompletion({ baseUrl: 'https://recorded.invalid/v1', token: 'fixture-token', model: capture.completion_model, contextWindow: 32768, agents: { validation: {} }, fetch: async input => {
+    if (new URL(String(input)).pathname.endsWith('/models')) return Response.json({ data: [{ id: capture.completion_model, context_window: 32768 }] });
+    return new Response(exchange.body, { status: exchange.status, headers: { 'content-type': 'text/event-stream' } });
+  } });
+  expect(await adapter.complete({ agentId: 'validation', message: exchange.request.input[0].content[0].text })).toEqual({ text: capture.completion_text });
+});
