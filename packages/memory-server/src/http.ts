@@ -9,6 +9,7 @@ export interface AgentCredential { token: string; timezone?: string }
 export interface HttpOptions {
   notes: NoteRepository; index: SearchIndex; agents: Record<string,AgentCredential>;
   contextMaxChars?: number;
+  ready?: () => boolean;
   sessions?: SessionRepository;
   status?: (agent:string)=>Promise<unknown>;
   /** Optional lifecycle adapter; ingestion is added by the service controller. */
@@ -34,10 +35,11 @@ export function createMemoryHttpServer(options:HttpOptions){
  const server=createServer((request,response)=>{void(async()=>{
   const url=new URL(request.url??'/','http://memory.local');
   if(url.search)throw new MemoryError('validation','Query parameters are not supported');
-  if(request.method==='GET'&&(url.pathname==='/health'||url.pathname==='/ready')){encode(response,200,{ready:true});return;}
+  if(request.method==='GET'&&(url.pathname==='/health'||url.pathname==='/ready')){const ready=options.ready?.()??true;encode(response,url.pathname==='/ready'&&!ready?503:200,{ready});return;}
   const authorization=request.headers.authorization??'';const supplied=digest(authorization.startsWith('Bearer ')?authorization.slice(7):'');
   let agent:string|undefined;for(const token of tokens)if(timingSafeEqual(supplied,token.hash))agent=token.agent;
   if(!agent)throw new MemoryError('authentication','Invalid memory credential');
+  if(options.ready&&!options.ready())throw new MemoryError('not_ready','Memory service is not ready');
   if(!url.pathname.startsWith('/v1/'))throw new MemoryError('not_found','Unknown route');
   const path=url.pathname.slice(4);let value:unknown;
   const cancelled=new AbortController();request.on('aborted',()=>cancelled.abort());response.on('close',()=>{if(!response.writableEnded)cancelled.abort();});

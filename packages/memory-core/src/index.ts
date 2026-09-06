@@ -13,3 +13,5 @@ export { DreamWorkspace } from './dreaming/workspace.js';
 export { runShortTermDreamingPromotionIfTriggered } from './upstream/dreaming-controller.js';
 export { resolveMemoryDreamingConfig, resolveMemoryDeepDreamingConfig, MEMORY_DREAMING_SYSTEM_EVENT_TEXT } from './upstream/host/dreaming-config.js';
 export { withConsolidationSources } from './dreaming/consolidation-sources.js';
+export { HttpEmbeddings } from './search/embeddings.js';
+export { importMarkdown } from './storage/import.js';

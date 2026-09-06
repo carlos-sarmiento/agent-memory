@@ -22,13 +22,14 @@ export function buildContext(params: { notes: NoteRepository; agent: string; tim
   const total = Math.min(12000, Math.max(0, Math.floor(params.maxChars ?? 12000)));
   const curatedBudget = Math.min(8000, total);
   const snapshot = params.notes.store.snapshot();
+  const documents = new Map(params.notes.list(params.agent, snapshot).documents.map(note => [note.path, note]));
   const revisions: unknown[] = [];
   let truncated = false;
   const render = (paths: string[], budget: number) => {
     let text = '';
     for (const path of paths) {
-      if (!snapshot.has(`agents/${params.agent}/${path}`)) continue;
-      const note = params.notes.read(params.agent, path, snapshot);
+      const note = documents.get(path);
+      if (!note) continue;
       const body = trustedBody(note);
       revisions.push([path, note.revision, sha256(body)]);
       if (body) text += `\n[Memory from ${params.agent}: ${path}; revision ${note.revision}]\n${body}\n`;

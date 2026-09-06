@@ -1,0 +1,82 @@
+import { lstat, mkdir, rm } from 'node:fs/promises';
+import { join } from 'node:path';
+import type { Server } from 'node:http';
+import { MarkdownStore, NoteRepository, SearchIndex, HttpEmbeddings, createSearchRecallRecorder } from '@oripoto/memory-core';
+import { loadConfig, durationMs } from './config.js';
+import { createMemoryHttpServer } from './http.js';
+import { SessionRepository } from './sessions.js';
+import { AdminJobs, createAdminServer } from './admin.js';
+import { GatewayCompletion } from './completion.js';
+import { DreamRunner } from './dreaming.js';
+import { DreamScheduler } from './scheduler.js';
+import { GitSnapshots } from './git.js';
+
+async function listen(server: Server, port: number, host: string) {
+  await new Promise<void>((resolve, reject) => { server.once('error', reject); server.listen(port, host, () => { server.off('error', reject); resolve(); }); });
+}
+async function closeServer(server?: Server) {
+  if (!server?.listening) return;
+  await new Promise<void>(resolve => {
+    const timer = setTimeout(() => { server.closeAllConnections(); resolve(); }, 10000);
+    server.close(() => { clearTimeout(timer); resolve(); }); server.closeIdleConnections();
+  });
+}
+export async function startService(loaded: Awaited<ReturnType<typeof loadConfig>>) {
+  const { config, agents } = loaded;
+  const store = await MarkdownStore.open(config.repository_root);
+  const notes = new NoteRepository(store); const sessions = new SessionRepository(store);
+  let index: SearchIndex | undefined; let snapshots: GitSnapshots | undefined;
+  let runner: DreamRunner | undefined; let scheduler: DreamScheduler | undefined;
+  let jobs: AdminJobs | undefined; let http: Server | undefined; let admin: Server | undefined;
+  let reconcileTimer: NodeJS.Timeout | undefined; let reconciling: Promise<unknown> | undefined;
+  let ready = false; let reconcileError: string | null = null; let closing: Promise<void> | undefined;
+  const cancellation = new AbortController();
+  const healthy = () => { if (!ready || !index?.status().ready) return false; try { store.snapshot(); return true; } catch { return false; } };
+  const status = () => ({ ready: healthy(), index: index?.status() ?? null, dreaming: Object.fromEntries(Object.keys(agents).map(agent => [agent, runner?.status(agent) ?? { enabled: false }])), scheduler: scheduler?.status() ?? null, snapshots: snapshots?.status() ?? { enabled: false }, reconciliation: { last_error: reconcileError, diagnostics: [...store.diagnostics(), ...Object.keys(agents).flatMap(agent => notes.list(agent).diagnostics.map(value => ({ agent, ...value })))] } });
+  const reconcile = () => {
+    if (reconciling) return reconciling;
+    const task = (async () => { await store.refresh(); await index!.reindex({ signal: cancellation.signal }); reconcileError = null; })()
+      .catch(() => { reconcileError = 'Memory reconciliation failed'; }).finally(() => { reconciling = undefined; });
+    reconciling = task; return task;
+  };
+  const close = () => {
+    if (closing) return closing;
+    ready = false; cancellation.abort(); if (reconcileTimer) clearInterval(reconcileTimer); scheduler?.stop(); jobs?.stop();
+    closing = (async () => {
+      await Promise.allSettled([runner?.close(), closeServer(http), closeServer(admin)]);
+      await Promise.allSettled([scheduler?.settled(), jobs?.settled(), snapshots?.close(), reconciling]);
+      await index?.close(); await store.close();
+    })(); return closing;
+  };
+  try {
+    const scratchRoot = join(config.cache_root, 'dream-scratch');
+    await mkdir(config.cache_root, { recursive: true });
+    try { if ((await lstat(scratchRoot)).isSymbolicLink()) throw new Error('Scratch root cannot be a symlink'); } catch (error) { if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error; }
+    await rm(scratchRoot, { recursive: true, force: true }); await mkdir(scratchRoot, { recursive: true });
+    if (config.git.enabled) { snapshots = new GitSnapshots(store, { ...config.git, intervalMs: durationMs(config.git.interval) }); await snapshots.initialize(); }
+    const embeddings = config.embeddings.enabled ? new HttpEmbeddings({ baseUrl: config.embeddings.base_url!, token: loaded.embeddingToken!, model: config.embeddings.model! }) : undefined;
+    index = await SearchIndex.open(notes, Object.keys(agents), config.cache_root, embeddings);
+    index.setRecallRecorder(createSearchRecallRecorder({ store, scratchRoot, timezone: agent => agents[agent]!.timezone }));
+    // Provider availability never blocks readiness: establish the FTS projection first.
+    await index.reindex({ keywordOnly: true });
+    jobs = new AdminJobs(store); await jobs.recover();
+    if (config.dreaming.enabled) {
+      const inference = config.inference!;
+      const completion = new GatewayCompletion({ baseUrl: inference.base_url, token: loaded.inferenceToken!, model: inference.model, contextWindow: inference.context_window, agents });
+      runner = new DreamRunner({ store, sessions, scratchRoot, agents, upstream: config.dreaming.upstream, complete: (request, signal) => completion.complete(request, signal), logger: { info() {}, warn() {}, error() {} } });
+      scheduler = new DreamScheduler({ store, agents, frequency: config.dreaming.frequency, timezone: config.dreaming.timezone, run: agent => runner!.run(agent) });
+    }
+    http = createMemoryHttpServer({ notes, index, agents, sessions, ready: healthy, status: async agent => ({ agent_id: agent, ready: healthy(), index: index!.status(), dreaming: runner?.status(agent) ?? { enabled: false }, ingestion: { sessions: sessions.corpus(agent).length }, snapshots: snapshots?.status() ?? { enabled: false } }) });
+    admin = createAdminServer({ token: loaded.adminToken, agents: Object.keys(agents), jobs, notes, ready: healthy, status,
+      reindex: async () => { await store.refresh(); return index!.reindex({ force: true, signal: cancellation.signal }); },
+      dream: async agent => { if (!runner) throw new Error('Dreaming disabled'); return runner.run(agent); },
+      snapshot: async () => { if (!snapshots) throw new Error('Git snapshots disabled'); return snapshots.snapshot(); },
+    });
+    await listen(http, config.bind.port, config.bind.host); await listen(admin, config.admin.port, config.admin.host);
+    ready = true;
+    reconcileTimer = setInterval(() => { void reconcile(); }, 60000); reconcileTimer.unref();
+    snapshots?.start(); scheduler?.start();
+    if (embeddings) void reconcile();
+    return { http, admin, store, notes, index, status, close };
+  } catch (error) { await close(); throw error; }
+}

@@ -48,11 +48,13 @@ export class SearchIndex {
     return this.agents.flatMap(agent=>this.notes.list(agent,snapshot).documents);
   }
   private revision(documents: ReturnType<SearchIndex['documents']>) { return sha256(JSON.stringify([this.embeddings?.identity ?? '',documents.map(doc=>[doc.agent,doc.path,doc.revision,doc.metadata.provenance])])); }
-  private async reconcile(signal?: AbortSignal) {
+  private async reconcile(signal?: AbortSignal, keywordOnly = false) {
+    signal?.throwIfAborted();
     const docs = this.documents(); const generation=this.revision(docs);
-    if (generation===this.generation && !this.degradation) return;
+    if (generation===this.generation && (!this.degradation || keywordOnly)) return;
     const chunks=projectDocuments(docs); this.degradation=undefined;
-    if (this.embeddings) {
+    if (this.embeddings && keywordOnly) this.degradation='Semantic projection pending';
+    if (this.embeddings && !keywordOnly) {
       try {
         const vectors=await this.embeddings.embed(chunks.map(chunk=>chunk.text),signal);
         if (vectors.length!==chunks.length) throw new Error('Embedding count mismatch');
@@ -63,8 +65,18 @@ export class SearchIndex {
         }
       } catch (error) { signal?.throwIfAborted();this.degradation=String(error);for(const chunk of chunks) delete chunk.vector; }
     }
+    signal?.throwIfAborted();
     await this.call('replace',{chunks,generation,model:this.embeddings?.identity ?? ''});
     this.generation=generation;this.chunks=new Map(chunks.map(chunk=>[chunk.id,chunk]));
+  }
+  status() { return { ready: !!this.generation && !this.fault && !this.closed, generation: this.generation, chunks: this.chunks.size, mode: this.embeddings && !this.degradation ? 'hybrid' : 'keyword', degradation: this.degradation ?? null, recall_errors: this.recallErrors }; }
+  async reindex(options: { signal?: AbortSignal; keywordOnly?: boolean; force?: boolean } = {}) {
+    return this.serial.run(async () => {
+      options.signal?.throwIfAborted();
+      if (options.force) this.generation = '';
+      await this.reconcile(options.signal, options.keywordOnly);
+      return this.status();
+    });
   }
   async search(caller: string, input: SearchInput, signal?: AbortSignal, requestId?: string) {
     if (!this.agents.includes(caller)) throw new MemoryError('validation','Unknown caller agent');
