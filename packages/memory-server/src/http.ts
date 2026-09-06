@@ -1,4 +1,5 @@
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
+import { handleMemoryMcp } from './mcp.js';
 import { buildContext } from './context.js';
 import { createHash, timingSafeEqual } from 'node:crypto';
 import { z } from 'zod';
@@ -9,6 +10,7 @@ export interface AgentCredential { token: string; timezone?: string }
 export interface HttpOptions {
   notes: NoteRepository; index: SearchIndex; agents: Record<string,AgentCredential>;
   contextMaxChars?: number;
+  mcp?: { enabled: boolean; allowed_origins: string[] };
   ready?: () => boolean;
   sessions?: SessionRepository;
   status?: (agent:string)=>Promise<unknown>;
@@ -40,6 +42,14 @@ export function createMemoryHttpServer(options:HttpOptions){
   let agent:string|undefined;for(const token of tokens)if(timingSafeEqual(supplied,token.hash))agent=token.agent;
   if(!agent)throw new MemoryError('authentication','Invalid memory credential');
   if(options.ready&&!options.ready())throw new MemoryError('not_ready','Memory service is not ready');
+  if(url.pathname==='/mcp' && options.mcp?.enabled){
+   const origin=request.headers.origin;
+   if(origin !== undefined && !options.mcp.allowed_origins.includes(origin)){encode(response,403,{error:{code:'authorization',message:'Origin is not allowed',retryable:false}});return;}
+   if(request.method!=='POST'){response.setHeader('Allow','POST');encode(response,405,{error:{code:'validation',message:'Stateless MCP accepts POST only',retryable:false}});return;}
+   if(!request.headers['content-type']?.startsWith('application/json'))throw new MemoryError('validation','Content-Type must be application/json');
+   response.setHeader('Cache-Control','no-store');
+   await handleMemoryMcp(options,agent,request,response,await body(request));return;
+  }
   if(!url.pathname.startsWith('/v1/'))throw new MemoryError('not_found','Unknown route');
   const path=url.pathname.slice(4);let value:unknown;
   const cancelled=new AbortController();request.on('aborted',()=>cancelled.abort());response.on('close',()=>{if(!response.writableEnded)cancelled.abort();});
@@ -68,7 +78,8 @@ export function createMemoryHttpServer(options:HttpOptions){
   }else throw new MemoryError('validation','Unsupported HTTP method');
   encode(response,200,value);
  })().catch(error=>{
-  if(response.destroyed)return;
+  if(response.destroyed||response.writableEnded)return;
+  if(response.headersSent){response.destroy();return;}
   if(error instanceof z.ZodError){encode(response,400,{error:{code:'validation',message:'Request does not match the API schema',retryable:false}});return;}
   if(error instanceof MemoryError){encode(response,error.status,{error:{code:error.code,message:error.message,retryable:error.status===429||error.status===503}});return;}
   encode(response,500,{error:{code:'storage',message:'Memory operation failed',retryable:false}});

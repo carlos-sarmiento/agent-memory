@@ -29,6 +29,8 @@ with tempfile.TemporaryDirectory(prefix='memory-container-') as directory:
         target.chmod(0o444)
     (config / 'memory.yaml').write_text('''repository_root: /var/lib/memory/repository
 cache_root: /var/cache/memory/projection
+mcp:
+  enabled: true
 agents:
   validation:
     token_file: /config/agent-token
@@ -63,6 +65,8 @@ git:
         script = r'''
 import {readFile} from 'node:fs/promises';
 import assert from 'node:assert/strict';
+import {Client} from '@modelcontextprotocol/sdk/client/index.js';
+import {StreamableHTTPClientTransport} from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 const token=await readFile('/config/agent-token','utf8');
 const admin=await readFile('/config/admin-token','utf8');
 async function call(path,body,operator=false){
@@ -73,6 +77,16 @@ assert.equal(process.getuid(),EXPECTED_UID);assert.equal(process.getgid(),EXPECT
 const write=await call('/v1/write',{operation:'create',content:'Container orchard evidence.'});
 const search=await call('/v1/search',{query:'orchard',min_score:0});
 assert(search.matches.some(hit=>hit.path===write.path));
+const mcp=new Client({name:'container-validation',version:'1.0.0'});
+try {
+ await mcp.connect(new StreamableHTTPClientTransport(new URL('http://127.0.0.1:8080/mcp'),{requestInit:{headers:{authorization:`Bearer ${token}`}}}));
+ const tools=await mcp.listTools();assert(tools.tools.some(tool=>tool.name==='memory_write'));
+ const saved=await mcp.callTool({name:'memory_write',arguments:{operation:'create',content:'MCP container orchard memory.',request_id:'container-mcp-write'}});
+ assert(!saved.isError);assert.equal(saved.structuredContent.agent_id,'validation');
+ const found=await mcp.callTool({name:'memory_search',arguments:{query:'orchard',min_score:0}});
+ assert(!found.isError);assert(found.structuredContent.matches.some(hit=>hit.path===saved.structuredContent.path));
+ assert((await call('/v1/get',{path:saved.structuredContent.path})).text.includes('MCP container orchard'));
+} finally {await mcp.close();}
 const job=await call('/admin/snapshot',{},true);
 for(let i=0;i<100;i++){
  const result=await call(`/admin/jobs/${job.job_id}`,undefined,true);
@@ -81,7 +95,7 @@ for(let i=0;i<100;i++){
  await new Promise(resolve=>setTimeout(resolve,100));
 }
 assert((await readFile(`/var/lib/memory/repository/agents/validation/${write.path}`,'utf8')).includes('Container orchard evidence.'));
-console.log(JSON.stringify({uid:process.getuid(),gid:process.getgid(),write:true,search:true,snapshot:true}));
+console.log(JSON.stringify({uid:process.getuid(),gid:process.getgid(),write:true,search:true,mcp:true,snapshot:true}));
 '''.replace('EXPECTED_UID', str(uid)).replace('EXPECTED_GID', str(gid))
         print(docker('exec', '-i', name, 'node', '--input-type=module', input=script))
         docker('stop', '--time', '15', name)

@@ -9,6 +9,10 @@ import { CronExpressionParser } from 'cron-parser';
 const absolutePath = z.string().min(1).refine(isAbsolute, 'Path must be absolute');
 const timezone = z.string().refine(value => { try { new Intl.DateTimeFormat('en', { timeZone: value }); return true; } catch { return false; } }, 'Invalid timezone');
 const baseUrl = z.url().refine(value => { const url = new URL(value); return ['http:', 'https:'].includes(url.protocol) && !url.username && !url.password && !url.search && !url.hash; }, 'Invalid provider base URL');
+const origin = z.string().refine(value => {
+  const url = URL.parse(value);
+  return url !== null && ['http:', 'https:'].includes(url.protocol) && url.origin === value;
+}, 'Use an exact HTTP(S) origin');
 const port = z.number().int().min(1).max(65535);
 const duration = z.string().regex(/^[1-9][0-9]*(?:ms|s|m|h|d)$/);
 export function durationMs(value: string): number {
@@ -20,6 +24,10 @@ export function durationMs(value: string): number {
 }
 export const serviceConfigSchema = z.strictObject({
   bind: z.strictObject({ host: z.string().default('0.0.0.0'), port: port.default(8080) }).prefault({}),
+  mcp: z.strictObject({
+    enabled: z.boolean().default(false),
+    allowed_origins: z.array(origin).default([]),
+  }).prefault({}),
   repository_root: absolutePath,
   cache_root: absolutePath,
   agents: z.record(agentId, z.strictObject({ token_file: absolutePath, timezone: timezone.optional(), dream_model: z.string().trim().min(1).optional() })).refine(value => Object.keys(value).length > 0, 'At least one agent required'),

@@ -66,7 +66,7 @@ export async function startService(loaded: Awaited<ReturnType<typeof loadConfig>
       runner = new DreamRunner({ store, sessions, scratchRoot, agents, upstream: config.dreaming.upstream, complete: (request, signal) => completion.complete(request, signal), logger: { info() {}, warn() {}, error() {} } });
       scheduler = new DreamScheduler({ store, agents, frequency: config.dreaming.frequency, timezone: config.dreaming.timezone, run: agent => runner!.run(agent) });
     }
-    http = createMemoryHttpServer({ notes, index, agents, sessions, ready: healthy, status: async agent => ({ agent_id: agent, ready: healthy(), index: index!.status(), dreaming: runner?.status(agent) ?? { enabled: false }, ingestion: { sessions: sessions.corpus(agent).length }, snapshots: snapshots?.status() ?? { enabled: false } }) });
+    http = createMemoryHttpServer({ notes, index, agents, sessions, mcp: config.mcp, ready: healthy, status: async agent => ({ agent_id: agent, ready: healthy(), index: index!.status(), dreaming: runner?.status(agent) ?? { enabled: false }, ingestion: { sessions: sessions.corpus(agent).length }, snapshots: snapshots?.status() ?? { enabled: false } }) });
     admin = createAdminServer({ token: loaded.adminToken, agents: Object.keys(agents), jobs, notes, ready: healthy, status,
       reindex: async () => { await store.refresh(); return index!.reindex({ force: true, signal: cancellation.signal }); },
       dream: async agent => { if (!runner) throw new Error('Dreaming disabled'); return runner.run(agent); },

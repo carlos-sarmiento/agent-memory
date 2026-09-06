@@ -16,7 +16,7 @@ it('loads explicit offline configuration and rejects shared credentials or physi
     await writeFile(config.admin.token_file, randomBytes(32).toString('hex'));
     await writeFile(configPath, stringify(config));
     const loaded = await loadConfig(configPath);
-    expect(loaded.config).toMatchObject({ bind: { host: '0.0.0.0', port: 8080 }, embeddings: { enabled: false }, dreaming: { frequency: '0 3 * * *', timezone: 'America/Chicago' }, git: { interval: '1h', push: true } });
+    expect(loaded.config).toMatchObject({ bind: { host: '0.0.0.0', port: 8080 }, mcp: { enabled: false, allowed_origins: [] }, embeddings: { enabled: false }, dreaming: { frequency: '0 3 * * *', timezone: 'America/Chicago' }, git: { interval: '1h', push: true } });
     expect(loaded.agents.a?.token).toBe(tokenA);
     await writeFile(config.admin.token_file, tokenA);
     await expect(loadConfig(configPath)).rejects.toThrow('unique');
@@ -35,6 +35,9 @@ it('loads explicit offline configuration and rejects shared credentials or physi
 it('requires complete enabled provider settings, strict outer keys, timezones and cron', () => {
   const base = { repository_root: '/tmp/repo', cache_root: '/tmp/cache', agents: { a: { token_file: '/tmp/a' } }, admin: { token_file: '/tmp/admin' }, dreaming: { enabled: false } };
   for (const delta of [
+    { mcp: { allowed_origins: ['https://example.test/path'] } },
+    { mcp: { allowed_origins: ['file://example.test'] } },
+    { mcp: { allowed_origins: ['*'] } },
     { dreaming: {} }, { embeddings: { enabled: true } }, { unknown: true },
     { dreaming: { enabled: false, timezone: 'Invalid/Timezone' } },
     { dreaming: { enabled: false, frequency: '* * * * * *' } },
