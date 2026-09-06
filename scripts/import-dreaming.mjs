@@ -36,7 +36,7 @@ for(const name of ['concept-vocabulary','time','memory-budget','short-term-promo
  copy(core+name+'.ts',`${root}/${name}.ts`,replacements);
  if(existsSync(resolve(source,core+name+'.test.ts')))copy(core+name+'.test.ts',`${root}/${name}.test.ts`,replacements);
 }
-copy(core+'short-term-promotion.ts',`${root}/short-term-promotion.ts`,replacements,node=>!ts.isExportDeclaration(node)||node.moduleSpecifier?.getText().includes('short-term-promotion-types')||node.moduleSpecifier?.getText().includes('short-term-promotion-record'));
+copy(core+'short-term-promotion.ts',`${root}/short-term-promotion.ts`,replacements,node=>!ts.isExportDeclaration(node)||node.moduleSpecifier?.getText().includes('short-term-promotion-types')||node.moduleSpecifier?.getText().includes('short-term-promotion-record')||node.moduleSpecifier?.getText().includes('short-term-promotion-apply'));
 copy(core+'dreaming-state.ts',`${root}/host/dreaming-namespaces.ts`,[],node=>ts.isVariableStatement(node)&&node.modifiers?.some(mod=>mod.kind===ts.SyntaxKind.ExportKeyword));
 for(const name of ['number-coercion','boolean-coercion'])copy(`packages/normalization-core/src/${name}.ts`,`${root}/normalization/${name}.ts`);
 copy('src/shared/regexp.ts',`${root}/normalization/regexp.ts`);
@@ -111,5 +111,63 @@ copy(core+'memory-entry-origins.ts',`${root}/host/origin-reservation.ts`,[
  ['export function reserveMemoryEntryOrigins', 'import { listMemoryEntryOrigins, recordMemoryEntryOrigins, deleteMemoryEntryOrigins } from "../../dreaming/origins.js";\nexport function reserveMemoryEntryOrigins'],
 ],node=>ts.isFunctionDeclaration(node)&&node.name?.text==='reserveMemoryEntryOrigins');
 copy(core+'dreaming-consolidation-projects.test.ts',`${root}/dreaming-consolidation-projects.test.ts`,[['./test-helpers.js','../../tests/dreaming-harness.js']]);
+
+copy('src/memory/memory-artifact-provenance.ts',`${root}/host/memory-artifact-provenance.ts`,[
+ ['import { realpathSync } from "node:fs";', 'import { normalizeMemoryCoreWorkspaceKey as normalizeWorkspaceKey } from "../../dreaming/state.js";'],
+ ['import path from "node:path";', ''],
+ ['import { isMissingPathError } from "../infra/errors.js";', ''],
+ ['import { createCorePluginStateSyncKeyedStore } from "../plugin-state/plugin-state-store.js";', 'import { createArtifactStore } from "../../dreaming/artifact-store.js";'],
+ ['function openStore()', 'function openStore(workspaceDir: string)'],
+ ['createCorePluginStateSyncKeyedStore<StoredMemoryArtifactProvenance>({', 'createArtifactStore<StoredMemoryArtifactProvenance>({ workspaceDir,'],
+ ['= openStore();', '= openStore(params.workspaceDir);'],
+ ['  store.update(', '  await store.update('],
+ ['      rollbackStore.update(', '      await rollbackStore.update('],
+ ['    rollbackStore.deleteIf(', '    await rollbackStore.deleteIf('],
+ ['  openStore().deleteIf(', '  await openStore(params.workspaceDir).deleteIf('],
+ ['normalizeStoredProvenance(openStore().lookup(address.storeKey), address)', 'normalizeStoredProvenance(await openStore(params.workspaceDir).lookup(address.storeKey), address)'],
+ ['return openStore()\n    .entries()', 'return (await openStore(params.workspaceDir).entries())'],
+],node=>!(ts.isFunctionDeclaration(node)&&node.name?.text==='normalizeWorkspaceKey'));
+copy('src/plugin-sdk/file-lock.ts',`${root}/host/file-lock.ts`,[
+ ['../infra/fs-safe-defaults.js','./fs-safe-defaults.js'],
+ ['@openclaw/normalization-core/record-coerce','../normalization/record-coerce.js'],
+ ['../infra/stale-lock-file.js','./stale-lock-file.js'],
+ ['../shared/pid-alive.js','./pid-alive.js'],
+]);
+copy('src/infra/stale-lock-file.ts',`${root}/host/stale-lock-file.ts`,[['../shared/pid-alive.js','./pid-alive.js']]);
+copy(core+'short-term-promotion-rehydrate.ts',`${root}/short-term-promotion-rehydrate.ts`,replacements);
+copy(core+'short-term-promotion-apply.ts',`${root}/short-term-promotion-apply.ts`,[...replacements,
+ ['openclaw/plugin-sdk/file-lock','./host/file-lock.js'],
+ ['openclaw/plugin-sdk/memory-core-host-runtime-core','./host/memory-artifact-provenance.js'],
+ ['openclaw/plugin-sdk/memory-host-events','./host/events.js'],
+ ['import { resolveStateDir } from "openclaw/plugin-sdk/state-paths";', 'import { normalizeMemoryCoreWorkspaceKey } from "../dreaming/state.js";'],
+ ['const lockDir = path.join(resolveStateDir(), "locks");', 'normalizeMemoryCoreWorkspaceKey(workspaceDir);\n  const lockDir = path.join(workspaceDir, ".runtime", "locks");'],
+]);
+
+const provenanceTests=readFileSync(resolve(source,'src/memory/memory-artifact-provenance.test.ts'),'utf8');
+const aliasTest=provenanceTests.slice(provenanceTests.indexOf('  it("uses the same workspace'),provenanceTests.indexOf('  it("keeps the least-trusted'));
+copy('src/memory/memory-artifact-provenance.test.ts',`${root}/host/memory-artifact-provenance.test.ts`,[
+ ['import { resetPluginStateStoreForTests } from "../plugin-state/plugin-state-store.js";', ''],
+ ['../test-helpers/state-dir-env.js','../../../tests/artifact-harness.js'],
+ ['afterEach(() => {\n  resetPluginStateStoreForTests();\n});',''],
+ [aliasTest,'// Alias equivalence is replaced by the service unbound/symlink rejection test.\n'],
+]);
+const consolidationTests=readFileSync(resolve(source,core+'dreaming-consolidation.test.ts'),'utf8');
+const storeInjection=consolidationTests.slice(consolidationTests.indexOf('    const env = { ...process.env };'),consolidationTests.indexOf('\n    try {',consolidationTests.indexOf('    const env = { ...process.env };')));
+copy(core+'dreaming-consolidation.test.ts',`${root}/dreaming-consolidation.test.ts`,[...replacements,
+ ['import { createPluginStateKeyedStoreForTests } from "openclaw/plugin-sdk/plugin-state-test-runtime";', 'import * as atomic from "../storage/atomic.js";'],
+ ['  configureMemoryCoreDreamingState,\n',''],
+ ['  configureMemoryCoreDreamingStateForTests,\n',''],
+ ['./test-helpers.js','../../tests/dreaming-harness.js'],
+ [storeInjection,`    let injectedConcurrentEdit = false;
+    const originalAtomicWrite = atomic.atomicWrite;
+    const writeSpy = vi.spyOn(atomic, "atomicWrite").mockImplementation(async (...args) => {
+      await originalAtomicWrite(...args);
+      if (!injectedConcurrentEdit && args[0].includes("/" + DREAMING_MEMORY_BACKUP_NAMESPACE + "/")) {
+        injectedConcurrentEdit = true;
+        await fs.writeFile(memoryPath, "# Memory\\n\\n- Concurrent fact.\\n", "utf8");
+      }
+    });`],
+ ['await configureMemoryCoreDreamingStateForTests();','writeSpy.mockRestore();'],
+]);
 
 writeFileSync('vendor-manifest.json',JSON.stringify(manifest,null,2)+'\n');

@@ -172,5 +172,29 @@ and diary markers instead of relying on potentially absent SQLite.
 Event normalization is copied; event persistence currently writes UUID Markdown
 records. Event journal sequence/rotation and controller integration remain.
 The session module currently exposes only the copied origin contract and corpus
-path; the actual session-ingestion algorithm is still pending. The promotion
-apply path, light/REM phases and live controller are not yet wired.
+path; the actual session-ingestion algorithm is still pending. The light/REM
+phases and live controller are not yet wired.
+
+## Promotion application and artifact quarantine
+
+Promotion apply, candidate rehydration and the filesystem lock helpers now use
+copied upstream algorithms. Promotion lock files live in the bound scratch
+workspace's `.runtime/locks` directory, outside canonical Markdown. The
+controller still needs to exclude runtime files from its published diff.
+
+Artifact provenance keeps upstream path normalization, content-hash quarantine,
+reservation IDs, conditional rollback and conditional clear. Its store boundary
+is asynchronous and serializes each conditional operation against freshly read
+Markdown. Undefined update results preserve the current value, as upstream does.
+Stable agent identity replaces physical workspace identity so relocation works.
+Four original provenance tests remain unchanged; upstream's symlink-equivalence
+case is replaced by service-specific unbound-alias rejection and relocation tests.
+Two additional tests cover source-hash mismatch, wrong-owner rejection and 100
+concurrent reservations with stale rollback attempts.
+
+All 22 original consolidation assertions pass. The preimage race fixture injects
+the same competing edit after the Markdown atomic write instead of after a
+SQLite register call. It does not weaken the conflict assertions. The test-only
+apply wrapper supplies the bound agent (`main`) rather than OpenClaw's separate
+test runtime identity. Disabling the candidate trust filter fails the original
+hard-exclusion assertion; the source was restored before the full check.

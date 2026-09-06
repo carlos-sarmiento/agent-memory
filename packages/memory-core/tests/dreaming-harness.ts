@@ -10,6 +10,10 @@ async function raw(workspaceDir:string,kind:'recall'|'phase',store:{updatedAt:st
  await writeMemoryCoreWorkspaceEntries({workspaceDir,namespace:kind==='recall'?'short-term-recall':'short-term-phase-signals',entries:Object.entries(store.entries).map(([key,value])=>({key,value}))});
  await writeMemoryCoreWorkspaceEntry({workspaceDir,namespace:'short-term-meta',key:kind,value:{updatedAt:store.updatedAt}});
 }
-export const shortTermTestState={writeRawRecallStore:(workspaceDir:string,store:Parameters<typeof raw>[2])=>raw(workspaceDir,'recall',store),writeRawPhaseSignalStore:(workspaceDir:string,store:Parameters<typeof raw>[2])=>raw(workspaceDir,'phase',store)};
+import { readStore } from '../src/upstream/short-term-promotion-store.js';
+export const shortTermTestState={readRecallStore:readStore,writeRawRecallStore:(workspaceDir:string,store:Parameters<typeof raw>[2])=>raw(workspaceDir,'recall',store),writeRawPhaseSignalStore:(workspaceDir:string,store:Parameters<typeof raw>[2])=>raw(workspaceDir,'phase',store)};
 import { consolidateMemory } from '../src/upstream/dreaming-consolidation.js';
 export function consolidateMemoryForTests(params:Omit<Parameters<typeof consolidateMemory>[0],'agentId'>){return consolidateMemory({...params,agentId:'memory-core-test'});}
+
+import { applyShortTermPromotions } from '../src/upstream/short-term-promotion-apply.js';
+export function applyShortTermPromotionsForTests(params:Omit<Parameters<typeof applyShortTermPromotions>[0],'agentId'>){return applyShortTermPromotions({...params,agentId:'main'});}

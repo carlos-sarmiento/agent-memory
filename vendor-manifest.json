@@ -1217,7 +1217,7 @@
       "source": "extensions/memory-core/src/short-term-promotion.ts",
       "destination": "packages/memory-core/src/upstream/short-term-promotion.ts",
       "source_sha256": "1980171449bfbc95557042dab5640f5bd745946d4fdbd05d8bc0557b16cd2a60",
-      "port_sha256": "efbc8a7eb37163fc30bc2b13f924d9d1ee96c9eb46b836ba38144950ce30a738",
+      "port_sha256": "fa109b3aa193659ee60e2441667a3cd6bdbaa77695b5f8c8c8f35ebdda0b4375",
       "changes": [
         {
           "from": "openclaw/plugin-sdk/string-coerce-runtime",
@@ -2286,6 +2286,375 @@
         {
           "from": "./test-helpers.js",
           "to": "../../tests/dreaming-harness.js"
+        }
+      ]
+    },
+    {
+      "source": "src/memory/memory-artifact-provenance.ts",
+      "destination": "packages/memory-core/src/upstream/host/memory-artifact-provenance.ts",
+      "source_sha256": "c0aa7f0922a4e587e9b68d1d37f3c39c786b1cf4a29c89fa45e42c2bb9ee16d3",
+      "port_sha256": "21391737a155508154fb19a5fdeb17ff8169c107a6b62d2300ada6b833eb50a2",
+      "changes": [
+        {
+          "from": "import { realpathSync } from \"node:fs\";",
+          "to": "import { normalizeMemoryCoreWorkspaceKey as normalizeWorkspaceKey } from \"../../dreaming/state.js\";"
+        },
+        {
+          "from": "import path from \"node:path\";",
+          "to": ""
+        },
+        {
+          "from": "import { isMissingPathError } from \"../infra/errors.js\";",
+          "to": ""
+        },
+        {
+          "from": "import { createCorePluginStateSyncKeyedStore } from \"../plugin-state/plugin-state-store.js\";",
+          "to": "import { createArtifactStore } from \"../../dreaming/artifact-store.js\";"
+        },
+        {
+          "from": "function openStore()",
+          "to": "function openStore(workspaceDir: string)"
+        },
+        {
+          "from": "createCorePluginStateSyncKeyedStore<StoredMemoryArtifactProvenance>({",
+          "to": "createArtifactStore<StoredMemoryArtifactProvenance>({ workspaceDir,"
+        },
+        {
+          "from": "= openStore();",
+          "to": "= openStore(params.workspaceDir);"
+        },
+        {
+          "from": "  store.update(",
+          "to": "  await store.update("
+        },
+        {
+          "from": "      rollbackStore.update(",
+          "to": "      await rollbackStore.update("
+        },
+        {
+          "from": "    rollbackStore.deleteIf(",
+          "to": "    await rollbackStore.deleteIf("
+        },
+        {
+          "from": "  openStore().deleteIf(",
+          "to": "  await openStore(params.workspaceDir).deleteIf("
+        },
+        {
+          "from": "normalizeStoredProvenance(openStore().lookup(address.storeKey), address)",
+          "to": "normalizeStoredProvenance(await openStore(params.workspaceDir).lookup(address.storeKey), address)"
+        },
+        {
+          "from": "return openStore()\n    .entries()",
+          "to": "return (await openStore(params.workspaceDir).entries())"
+        }
+      ],
+      "extraction": "TypeScript AST; selected host-independent declarations"
+    },
+    {
+      "source": "src/plugin-sdk/file-lock.ts",
+      "destination": "packages/memory-core/src/upstream/host/file-lock.ts",
+      "source_sha256": "d3629473861fe3adb6780a088823bf300004bb4b758c2e75a2a9f26a3c7b36a6",
+      "port_sha256": "3c5733633f28fcf88ea678aa575ca986d7df66e8c0f10928b4ea66594245a416",
+      "changes": [
+        {
+          "from": "../infra/fs-safe-defaults.js",
+          "to": "./fs-safe-defaults.js"
+        },
+        {
+          "from": "@openclaw/normalization-core/record-coerce",
+          "to": "../normalization/record-coerce.js"
+        },
+        {
+          "from": "../infra/stale-lock-file.js",
+          "to": "./stale-lock-file.js"
+        },
+        {
+          "from": "../shared/pid-alive.js",
+          "to": "./pid-alive.js"
+        }
+      ]
+    },
+    {
+      "source": "src/infra/stale-lock-file.ts",
+      "destination": "packages/memory-core/src/upstream/host/stale-lock-file.ts",
+      "source_sha256": "d4eaa37aac1eb771c4b09f5e1891890f51eefb88e6dc96523845ae1d85dd28b1",
+      "port_sha256": "fdfe2d6ef51e45af0de196b11a73063aab225c38d5551f7b7a982ecb26e85560",
+      "changes": [
+        {
+          "from": "../shared/pid-alive.js",
+          "to": "./pid-alive.js"
+        }
+      ]
+    },
+    {
+      "source": "extensions/memory-core/src/short-term-promotion-rehydrate.ts",
+      "destination": "packages/memory-core/src/upstream/short-term-promotion-rehydrate.ts",
+      "source_sha256": "a1e7e71c348f463c18d8acfa1e9bfa08f2b1fa659644742f3b5a37d4bd7cf781",
+      "port_sha256": "9b87f3bafc6101ca1cf291e9316f3217a1ac18567a867bc897997f274a8136da",
+      "changes": [
+        {
+          "from": "openclaw/plugin-sdk/string-coerce-runtime",
+          "to": "./host/string-coerce.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/text-utility-runtime",
+          "to": "./host/text-utility.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/number-runtime",
+          "to": "./normalization/number-coercion.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/memory-core-host-runtime-files",
+          "to": "./host/types.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/memory-core-host-status",
+          "to": "./host/dreaming-config.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/memory-core-host-engine-curated",
+          "to": "./host/curated-annotations.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/expect-runtime",
+          "to": "./normalization/expect.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/error-runtime",
+          "to": "./host/errors.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/keyed-async-queue",
+          "to": "./host/keyed-async-queue.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/plugin-state-runtime",
+          "to": "./host/plugin-state-types.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/process-runtime",
+          "to": "./host/pid-alive.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/runtime-env",
+          "to": "./host/sleep.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/memory-host-markdown",
+          "to": "./host/managed-markdown.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/security-runtime",
+          "to": "./host/security.js"
+        },
+        {
+          "from": "import(\"./dreaming-narrative.js\").DreamingCompletion",
+          "to": "import(\"./host/dreaming-completion.js\").DreamingCompletion"
+        }
+      ]
+    },
+    {
+      "source": "extensions/memory-core/src/short-term-promotion-apply.ts",
+      "destination": "packages/memory-core/src/upstream/short-term-promotion-apply.ts",
+      "source_sha256": "bc5ea9423f4aca92bd97dc291289600bee940cd18e62161421f6f22c2ad9e5c5",
+      "port_sha256": "9861ea392492e33c820db9ce86c8875855016f01fc9359f00b6d6635c7d6876e",
+      "changes": [
+        {
+          "from": "openclaw/plugin-sdk/string-coerce-runtime",
+          "to": "./host/string-coerce.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/text-utility-runtime",
+          "to": "./host/text-utility.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/number-runtime",
+          "to": "./normalization/number-coercion.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/memory-core-host-runtime-files",
+          "to": "./host/types.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/memory-core-host-status",
+          "to": "./host/dreaming-config.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/memory-core-host-engine-curated",
+          "to": "./host/curated-annotations.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/expect-runtime",
+          "to": "./normalization/expect.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/error-runtime",
+          "to": "./host/errors.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/keyed-async-queue",
+          "to": "./host/keyed-async-queue.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/plugin-state-runtime",
+          "to": "./host/plugin-state-types.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/process-runtime",
+          "to": "./host/pid-alive.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/runtime-env",
+          "to": "./host/sleep.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/memory-host-markdown",
+          "to": "./host/managed-markdown.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/security-runtime",
+          "to": "./host/security.js"
+        },
+        {
+          "from": "import(\"./dreaming-narrative.js\").DreamingCompletion",
+          "to": "import(\"./host/dreaming-completion.js\").DreamingCompletion"
+        },
+        {
+          "from": "openclaw/plugin-sdk/file-lock",
+          "to": "./host/file-lock.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/memory-core-host-runtime-core",
+          "to": "./host/memory-artifact-provenance.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/memory-host-events",
+          "to": "./host/events.js"
+        },
+        {
+          "from": "import { resolveStateDir } from \"openclaw/plugin-sdk/state-paths\";",
+          "to": "import { normalizeMemoryCoreWorkspaceKey } from \"../dreaming/state.js\";"
+        },
+        {
+          "from": "const lockDir = path.join(resolveStateDir(), \"locks\");",
+          "to": "normalizeMemoryCoreWorkspaceKey(workspaceDir);\n  const lockDir = path.join(workspaceDir, \".runtime\", \"locks\");"
+        }
+      ]
+    },
+    {
+      "source": "src/memory/memory-artifact-provenance.test.ts",
+      "destination": "packages/memory-core/src/upstream/host/memory-artifact-provenance.test.ts",
+      "source_sha256": "9c0d72582aee6f0348a28a20a1628b382178d07ec763bd829be5888b73199d08",
+      "port_sha256": "98857880248fba44362cd79e5e6dd6c1a8458a0eb193c18a54b3b40bd97103e7",
+      "changes": [
+        {
+          "from": "import { resetPluginStateStoreForTests } from \"../plugin-state/plugin-state-store.js\";",
+          "to": ""
+        },
+        {
+          "from": "../test-helpers/state-dir-env.js",
+          "to": "../../../tests/artifact-harness.js"
+        },
+        {
+          "from": "afterEach(() => {\n  resetPluginStateStoreForTests();\n});",
+          "to": ""
+        },
+        {
+          "from": "  it(\"uses the same workspace identity through symlink aliases\", async () => {\n    await withStateDirEnv(\"openclaw-memory-artifact-\", async ({ tempRoot }) => {\n      const workspaceDir = path.join(tempRoot, \"workspace\");\n      const workspaceAlias = path.join(tempRoot, \"workspace-alias\");\n      const relativePath = \"memory/2026-08-20.md\";\n      await mkdir(workspaceDir);\n      await symlink(\n        workspaceDir,\n        workspaceAlias,\n        process.platform === \"win32\" ? \"junction\" : \"dir\",\n      );\n\n      await recordMemoryArtifactWriteProvenance({\n        workspaceDir: workspaceAlias,\n        relativePath,\n        contentBefore: \"\",\n        contentAfter: \"restricted\",\n        originClass: \"untrusted\",\n        observedAt: 1,\n      });\n\n      await expect(\n        readMemoryArtifactProvenance({ workspaceDir, relativePath }),\n      ).resolves.toMatchObject({ originClass: \"untrusted\" });\n      await expect(listMemoryArtifactProvenance({ workspaceDir })).resolves.toEqual([\n        expect.objectContaining({ relativePath }),\n      ]);\n    });\n  });\n\n",
+          "to": "// Alias equivalence is replaced by the service unbound/symlink rejection test.\n"
+        }
+      ]
+    },
+    {
+      "source": "extensions/memory-core/src/dreaming-consolidation.test.ts",
+      "destination": "packages/memory-core/src/upstream/dreaming-consolidation.test.ts",
+      "source_sha256": "4ea1729cf3bdbb75d55f4943737625dbc9bc272a2d420e4e1d832d038314670f",
+      "port_sha256": "c08e284d2702c455393550f1a3ab8d7457fa080aac34ed4943d9f61ad4284d3c",
+      "changes": [
+        {
+          "from": "openclaw/plugin-sdk/string-coerce-runtime",
+          "to": "./host/string-coerce.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/text-utility-runtime",
+          "to": "./host/text-utility.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/number-runtime",
+          "to": "./normalization/number-coercion.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/memory-core-host-runtime-files",
+          "to": "./host/types.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/memory-core-host-status",
+          "to": "./host/dreaming-config.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/memory-core-host-engine-curated",
+          "to": "./host/curated-annotations.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/expect-runtime",
+          "to": "./normalization/expect.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/error-runtime",
+          "to": "./host/errors.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/keyed-async-queue",
+          "to": "./host/keyed-async-queue.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/plugin-state-runtime",
+          "to": "./host/plugin-state-types.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/process-runtime",
+          "to": "./host/pid-alive.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/runtime-env",
+          "to": "./host/sleep.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/memory-host-markdown",
+          "to": "./host/managed-markdown.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/security-runtime",
+          "to": "./host/security.js"
+        },
+        {
+          "from": "import(\"./dreaming-narrative.js\").DreamingCompletion",
+          "to": "import(\"./host/dreaming-completion.js\").DreamingCompletion"
+        },
+        {
+          "from": "import { createPluginStateKeyedStoreForTests } from \"openclaw/plugin-sdk/plugin-state-test-runtime\";",
+          "to": "import * as atomic from \"../storage/atomic.js\";"
+        },
+        {
+          "from": "  configureMemoryCoreDreamingState,\n",
+          "to": ""
+        },
+        {
+          "from": "  configureMemoryCoreDreamingStateForTests,\n",
+          "to": ""
+        },
+        {
+          "from": "./test-helpers.js",
+          "to": "../../tests/dreaming-harness.js"
+        },
+        {
+          "from": "    const env = { ...process.env };\n    let injectedConcurrentEdit = false;\n    configureMemoryCoreDreamingState(<T>(options: OpenKeyedStoreOptions) => {\n      const store = createPluginStateKeyedStoreForTests<T>(\"memory-core\", { ...options, env });\n      if (options.namespace !== DREAMING_MEMORY_BACKUP_NAMESPACE) {\n        return store;\n      }\n      return {\n        ...store,\n        register: async (...args: Parameters<typeof store.register>) => {\n          await store.register(...args);\n          if (!injectedConcurrentEdit) {\n            injectedConcurrentEdit = true;\n            await fs.writeFile(memoryPath, \"# Memory\\n\\n- Concurrent fact.\\n\", \"utf8\");\n          }\n        },\n      };\n    });\n",
+          "to": "    let injectedConcurrentEdit = false;\n    const originalAtomicWrite = atomic.atomicWrite;\n    const writeSpy = vi.spyOn(atomic, \"atomicWrite\").mockImplementation(async (...args) => {\n      await originalAtomicWrite(...args);\n      if (!injectedConcurrentEdit && args[0].includes(\"/\" + DREAMING_MEMORY_BACKUP_NAMESPACE + \"/\")) {\n        injectedConcurrentEdit = true;\n        await fs.writeFile(memoryPath, \"# Memory\\n\\n- Concurrent fact.\\n\", \"utf8\");\n      }\n    });"
+        },
+        {
+          "from": "await configureMemoryCoreDreamingStateForTests();",
+          "to": "writeSpy.mockRestore();"
         }
       ]
     }
