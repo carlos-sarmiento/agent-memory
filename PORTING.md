@@ -138,3 +138,39 @@ Advancing past a partial event makes the contiguous-cursor assertion fail. The
 restored implementation and authenticated client session routes pass focused
 validation. Export filtering/provenance classification still belongs to the agent runtime
 plugin work; these tests do not replace live harness validation.
+
+## Recall, origins and diary effects
+
+The recall recorder, memory writer, diary writer, narrative generation and
+consolidation algorithms are copied from the pinned source. Additional original
+suites cover seven atomic-memory-write cases, nine diary cases, fifteen narrative
+cases and three consolidation project cases. Prompt text, model-selection
+fallbacks, publication checks and assertions remain unchanged.
+
+The diary/narrative tests call a competing-writer fixture in place of OpenClaw's
+separate forget API. The fixture takes the same ported workspace lock, removes
+tracked test claims and rewrites the test diary. All original assertions remain;
+it is fault injection for publication races, not an implementation of a new
+service forget endpoint. The service's canonical-generation conflict gate still
+must validate the complete controller.
+
+The standalone `@openclaw/fs-safe@0.7.0` library matches upstream. Its default
+native-off configuration is copied. File-lock helpers retain nested/sibling
+ordering, process identity and conditional lock deletion; lock rows are ephemeral
+because the canonical store already owns the cross-process writer lease.
+The sleep boundary uses Node's abortable timer with the copied timeout resolver.
+Error formatting uses copied structural helpers and a configurable service
+redactor instead of importing OpenClaw logging configuration.
+
+Origin SQL operations now stage the same public value shapes in an async
+workspace scope and flush Markdown records. A detached task cannot reuse an
+inactive scope. Tests cover repeated recalls, taint propagation, tombstones,
+foreign-write rejection, relocation and detached-scope reloading. Origin
+reservation retains its original algorithm. Pruning retains canonical curated
+and diary markers instead of relying on potentially absent SQLite.
+
+Event normalization is copied; event persistence currently writes UUID Markdown
+records. Event journal sequence/rotation and controller integration remain.
+The session module currently exposes only the copied origin contract and corpus
+path; the actual session-ingestion algorithm is still pending. The promotion
+apply path, light/REM phases and live controller are not yet wired.

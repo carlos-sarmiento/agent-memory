@@ -256,3 +256,10 @@ export {
   type ShortTermDreamingStatsEntry,
   type ShortTermRecallEntry,
 } from "./short-term-promotion-types.js";
+
+export {
+  filterLiveShortTermRecallEntries,
+  readShortTermRecallEntries,
+  recordGroundedShortTermCandidates,
+  recordShortTermRecalls,
+} from "./short-term-promotion-record.js";

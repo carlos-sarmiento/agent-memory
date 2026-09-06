@@ -23,13 +23,20 @@ const replacements=[
  ['openclaw/plugin-sdk/memory-core-host-status','./host/dreaming-config.js'],
  ['openclaw/plugin-sdk/memory-core-host-engine-curated','./host/curated-annotations.js'],
  ['openclaw/plugin-sdk/expect-runtime','./normalization/expect.js'],
+ ['openclaw/plugin-sdk/error-runtime','./host/errors.js'],
+ ['openclaw/plugin-sdk/keyed-async-queue','./host/keyed-async-queue.js'],
+ ['openclaw/plugin-sdk/plugin-state-runtime','./host/plugin-state-types.js'],
+ ['openclaw/plugin-sdk/process-runtime','./host/pid-alive.js'],
+ ['openclaw/plugin-sdk/runtime-env','./host/sleep.js'],
+ ['openclaw/plugin-sdk/memory-host-markdown','./host/managed-markdown.js'],
+ ['openclaw/plugin-sdk/security-runtime','./host/security.js'],
  ['import("./dreaming-narrative.js").DreamingCompletion','import("./host/dreaming-completion.js").DreamingCompletion'],
 ];
 for(const name of ['concept-vocabulary','time','memory-budget','short-term-promotion-types','short-term-promotion-utils','short-term-promotion-store','short-term-promotion-metadata','dreaming-consolidation-candidates']){
  copy(core+name+'.ts',`${root}/${name}.ts`,replacements);
  if(existsSync(resolve(source,core+name+'.test.ts')))copy(core+name+'.test.ts',`${root}/${name}.test.ts`,replacements);
 }
-copy(core+'short-term-promotion.ts',`${root}/short-term-promotion.ts`,replacements,node=>!ts.isExportDeclaration(node)||node.moduleSpecifier?.getText().includes('short-term-promotion-types'));
+copy(core+'short-term-promotion.ts',`${root}/short-term-promotion.ts`,replacements,node=>!ts.isExportDeclaration(node)||node.moduleSpecifier?.getText().includes('short-term-promotion-types')||node.moduleSpecifier?.getText().includes('short-term-promotion-record'));
 copy(core+'dreaming-state.ts',`${root}/host/dreaming-namespaces.ts`,[],node=>ts.isVariableStatement(node)&&node.modifiers?.some(mod=>mod.kind===ts.SyntaxKind.ExportKeyword));
 for(const name of ['number-coercion','boolean-coercion'])copy(`packages/normalization-core/src/${name}.ts`,`${root}/normalization/${name}.ts`);
 copy('src/shared/regexp.ts',`${root}/normalization/regexp.ts`);
@@ -48,4 +55,61 @@ writeFileSync(`${root}/dreaming-state.ts`,'export * from "./host/dreaming-namesp
 copy('src/plugins/runtime/types.ts',`${root}/host/dreaming-completion.ts`,[],node=>ts.isTypeAliasDeclaration(node)&&node.name.text==='SubagentCompleteParams');
 const completionPath=`${root}/host/dreaming-completion.ts`;let completion=readFileSync(completionPath,'utf8')+'\nexport type DreamingCompletion = { complete(params: SubagentCompleteParams): Promise<{ text: string }> };\n';writeFileSync(completionPath,completion);manifest.files.find(record=>record.destination===completionPath).port_sha256=hash(completion);
 copy(core+'short-term-promotion-scoring.test.ts',`${root}/short-term-promotion-scoring.test.ts`,[...replacements,['./test-helpers.js','../../tests/dreaming-harness.js']]);
+
+for(const name of ['dreaming-dreams-file','short-term-promotion-memory-write','short-term-promotion-record','dreaming-narrative','dreaming-consolidation','dreaming-consolidation-artifacts'])copy(core+name+'.ts',`${root}/${name}.ts`,[...replacements,['openclaw/plugin-sdk/memory-host-events','./host/events.js'],['openclaw/plugin-sdk/runtime-store','./host/runtime-types.js']]);
+copy(core+'memory-workspace-lock.ts',`${root}/memory-workspace-lock.ts`,[...replacements,
+ ['export async function withMemoryWorkspaceLock<T>(', 'async function withMemoryWorkspaceLockImpl<T>('],
+ ['import { AsyncLocalStorage }', 'import { withDreamOriginState } from "../dreaming/origins.js";\nexport async function withMemoryWorkspaceLock<T>(workspace: string, task: () => Promise<T>): Promise<T> { return withMemoryWorkspaceLockImpl(workspace, () => withDreamOriginState(workspace, task)); }\nimport { AsyncLocalStorage }'],
+]);
+copy(core+'session-ingestion.ts',`${root}/host/session-origin.ts`,[],node=>ts.isTypeAliasDeclaration(node)&&node.name.text==='SessionEntryOrigin');
+writeFileSync(`${root}/session-ingestion.ts`,'export type { SessionEntryOrigin } from "./host/session-origin.js";\nexport const SESSION_CORPUS_RELATIVE_DIR = "memory/.dreams/session-corpus";\n');
+writeFileSync(`${root}/memory-entry-origins.ts`,'export * from "../dreaming/origins.js";\nexport * from "./host/origin-reservation.js";\n');
+copy('src/plugin-sdk/keyed-async-queue.ts',`${root}/host/keyed-async-queue.ts`);
+copy('src/shared/pid-alive.ts',`${root}/host/pid-alive.ts`,[['../infra/windows-process-start.ts','./windows-process-start.js']]);
+copy('src/infra/windows-process-start.ts',`${root}/host/windows-process-start.ts`);
+copy('src/plugin-state/plugin-state-store.types.ts',`${root}/host/plugin-state-types.ts`);
+copy('src/utils/sleep.ts',`${root}/host/sleep.ts`,[
+ ['@openclaw/normalization-core/number-coercion','../normalization/number-coercion.js'],
+ ['import { sleepWithAbort } from "@openclaw/retry";', 'import { setTimeout as sleepWithAbort } from "node:timers/promises";'],
+ ['../infra/abort-signal.js','./abort-signal.js'],
+ ['sleepWithAbort(delayMs, signal)','sleepWithAbort(delayMs, undefined, { signal })'],
+]);
+copy('src/infra/abort-signal.ts',`${root}/host/abort-signal.ts`);
+copy(core+'short-term-promotion-memory-write.test.ts',`${root}/short-term-promotion-memory-write.test.ts`);
+copy('src/shared/deferred.ts',`${root}/host/deferred-core.ts`);
+copy('src/plugin-sdk/extension-shared.ts',`${root}/host/deferred.ts`,[['export function createDeferred', 'import { createDeferredCore } from "./deferred-core.js";\nexport function createDeferred']],node=>ts.isFunctionDeclaration(node)&&node.name?.text==='createDeferred');
+copy(core+'dreaming-dreams-file.test.ts',`${root}/dreaming-dreams-file.test.ts`,[
+ ...replacements,
+ ['./test-helpers.js','../../tests/dreaming-harness.js'],
+ ['./memory-forget.js','../../tests/dreaming-forget-fixture.js'],
+ ['openclaw/plugin-sdk/extension-shared','./host/deferred.js'],
+]);
+copy('src/plugin-sdk/memory-host-markdown.ts',`${root}/host/managed-markdown.ts`);
+copy('src/infra/fs-safe-defaults.ts',`${root}/host/fs-safe-defaults.ts`);
+copy('packages/normalization-core/src/error-coercion.ts',`${root}/normalization/error-coercion.ts`);
+copy('src/plugin-sdk/error-runtime.ts',`${root}/host/scoped-runtime-error.ts`,[],node=>!ts.isExportDeclaration(node));
+writeFileSync(`${root}/host/security.ts`,'import "./fs-safe-defaults.js";\nexport { replaceFileAtomic } from "@openclaw/fs-safe/atomic";\nexport { readRegularFile, appendRegularFile } from "@openclaw/fs-safe/advanced";\n');
+
+
+copy('src/memory-host-sdk/event-types.ts',`${root}/host/event-types.ts`,[['./dreaming.js','./dreaming-config.js']]);
+copy('src/memory-host-sdk/event-store.ts',`${root}/host/event-normalization.ts`,[],node=>{
+ if(ts.isImportDeclaration(node))return node.moduleSpecifier.getText().includes('zod')||node.moduleSpecifier.getText().includes('event-types');
+ if(ts.isVariableStatement(node))return node.getText().includes('MAX_MEMORY_HOST_EVENT_')||node.getText().includes('Schema');
+ return ts.isFunctionDeclaration(node)&&['truncateUtf8','normalizeMemoryHostEventRecordForStorage'].includes(node.name?.text);
+});
+
+
+writeFileSync(`${root}/host/runtime-types.ts`,'import type { DreamingCompletion } from "./dreaming-completion.js";\nexport type PluginRuntime = { subagent: DreamingCompletion };\n');
+copy(core+'dreaming-narrative.test.ts',`${root}/dreaming-narrative.test.ts`,[...replacements,
+ ['./test-helpers.js','../../tests/dreaming-harness.js'],
+ ['./memory-forget.js','../../tests/dreaming-forget-fixture.js'],
+ ['openclaw/plugin-sdk/extension-shared','./host/deferred.js'],
+]);
+
+
+copy(core+'memory-entry-origins.ts',`${root}/host/origin-reservation.ts`,[
+ ['export function reserveMemoryEntryOrigins', 'import { listMemoryEntryOrigins, recordMemoryEntryOrigins, deleteMemoryEntryOrigins } from "../../dreaming/origins.js";\nexport function reserveMemoryEntryOrigins'],
+],node=>ts.isFunctionDeclaration(node)&&node.name?.text==='reserveMemoryEntryOrigins');
+copy(core+'dreaming-consolidation-projects.test.ts',`${root}/dreaming-consolidation-projects.test.ts`,[['./test-helpers.js','../../tests/dreaming-harness.js']]);
+
 writeFileSync('vendor-manifest.json',JSON.stringify(manifest,null,2)+'\n');

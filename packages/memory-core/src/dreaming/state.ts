@@ -35,3 +35,22 @@ export async function writeMemoryCoreWorkspaceEntries<T>(params:WorkspaceParams&
  for(const entry of previous)if(!keys.has(entry.key))await deleteMemoryCoreWorkspaceEntry({...params,key:entry.key});
 }
 export async function clearMemoryCoreWorkspaceNamespace(params:WorkspaceParams){await writeMemoryCoreWorkspaceEntries({...params,entries:[]});}
+
+// Runtime leases are deliberately ephemeral. The canonical store owns the
+// cross-process writer lease; these preserve upstream nested scratch ordering.
+import type { PluginStateKeyedStore,OpenKeyedStoreOptions } from '../upstream/host/plugin-state-types.js';
+const transientLocks=new Map<string,{value:unknown;createdAt:number}>();
+export function openMemoryCoreStateStore<T>(options:OpenKeyedStoreOptions):PluginStateKeyedStore<T>{
+ if(options.namespace!=='short-term-locks')throw new MemoryError('forbidden','Durable dreaming state must use Markdown workspace records');
+ const copy=(value:unknown)=>structuredClone(value) as T;
+ return{
+  async register(key,value){if(!transientLocks.has(key)&&transientLocks.size>=options.maxEntries)throw new Error('Scratch lock capacity exceeded');transientLocks.set(key,{value:copy(value),createdAt:Date.now()});},
+  async registerIfAbsent(key,value){if(transientLocks.has(key))return false;if(transientLocks.size>=options.maxEntries)throw new Error('Scratch lock capacity exceeded');transientLocks.set(key,{value:copy(value),createdAt:Date.now()});return true;},
+  async lookup(key){const entry=transientLocks.get(key);return entry?copy(entry.value):undefined;},
+  async consume(key){const entry=transientLocks.get(key);transientLocks.delete(key);return entry?copy(entry.value):undefined;},
+  async delete(key){return transientLocks.delete(key);},
+  async deleteIf(key,predicate){const entry=transientLocks.get(key);if(!entry||!predicate(copy(entry.value)))return false;return transientLocks.delete(key);},
+  async entries(){return[...transientLocks].map(([key,entry])=>({key,value:copy(entry.value),createdAt:entry.createdAt}));},
+  async clear(){transientLocks.clear();},
+ };
+}

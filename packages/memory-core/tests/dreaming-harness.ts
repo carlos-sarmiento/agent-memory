@@ -4,10 +4,12 @@ import { bindDreamWorkspace } from '../src/dreaming/state.js';
 import { writeMemoryCoreWorkspaceEntries, writeMemoryCoreWorkspaceEntry } from '../src/dreaming/state.js';
 export function createMemoryCoreTestHarness(){
  const filesystem=filesystemHarness();const releases:Array<()=>void>=[];afterEach(()=>{for(const release of releases.splice(0))release();});
- return {async createTempWorkspace(prefix:string){const workspace=await filesystem.createTempWorkspace(prefix);releases.push(bindDreamWorkspace(workspace,'fixture'));return workspace;}};
+ return {async createTempWorkspace(prefix:string){const workspace=await filesystem.createTempWorkspace(prefix);releases.push(bindDreamWorkspace(workspace,'main'));return workspace;}};
 }
 async function raw(workspaceDir:string,kind:'recall'|'phase',store:{updatedAt:string;entries:Record<string,unknown>}){
  await writeMemoryCoreWorkspaceEntries({workspaceDir,namespace:kind==='recall'?'short-term-recall':'short-term-phase-signals',entries:Object.entries(store.entries).map(([key,value])=>({key,value}))});
  await writeMemoryCoreWorkspaceEntry({workspaceDir,namespace:'short-term-meta',key:kind,value:{updatedAt:store.updatedAt}});
 }
 export const shortTermTestState={writeRawRecallStore:(workspaceDir:string,store:Parameters<typeof raw>[2])=>raw(workspaceDir,'recall',store),writeRawPhaseSignalStore:(workspaceDir:string,store:Parameters<typeof raw>[2])=>raw(workspaceDir,'phase',store)};
+import { consolidateMemory } from '../src/upstream/dreaming-consolidation.js';
+export function consolidateMemoryForTests(params:Omit<Parameters<typeof consolidateMemory>[0],'agentId'>){return consolidateMemory({...params,agentId:'memory-core-test'});}

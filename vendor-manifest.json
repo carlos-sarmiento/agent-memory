@@ -500,6 +500,34 @@
           "to": "./normalization/expect.js"
         },
         {
+          "from": "openclaw/plugin-sdk/error-runtime",
+          "to": "./host/errors.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/keyed-async-queue",
+          "to": "./host/keyed-async-queue.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/plugin-state-runtime",
+          "to": "./host/plugin-state-types.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/process-runtime",
+          "to": "./host/pid-alive.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/runtime-env",
+          "to": "./host/sleep.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/memory-host-markdown",
+          "to": "./host/managed-markdown.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/security-runtime",
+          "to": "./host/security.js"
+        },
+        {
           "from": "import(\"./dreaming-narrative.js\").DreamingCompletion",
           "to": "import(\"./host/dreaming-completion.js\").DreamingCompletion"
         }
@@ -538,6 +566,34 @@
         {
           "from": "openclaw/plugin-sdk/expect-runtime",
           "to": "./normalization/expect.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/error-runtime",
+          "to": "./host/errors.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/keyed-async-queue",
+          "to": "./host/keyed-async-queue.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/plugin-state-runtime",
+          "to": "./host/plugin-state-types.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/process-runtime",
+          "to": "./host/pid-alive.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/runtime-env",
+          "to": "./host/sleep.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/memory-host-markdown",
+          "to": "./host/managed-markdown.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/security-runtime",
+          "to": "./host/security.js"
         },
         {
           "from": "import(\"./dreaming-narrative.js\").DreamingCompletion",
@@ -580,6 +636,34 @@
           "to": "./normalization/expect.js"
         },
         {
+          "from": "openclaw/plugin-sdk/error-runtime",
+          "to": "./host/errors.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/keyed-async-queue",
+          "to": "./host/keyed-async-queue.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/plugin-state-runtime",
+          "to": "./host/plugin-state-types.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/process-runtime",
+          "to": "./host/pid-alive.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/runtime-env",
+          "to": "./host/sleep.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/memory-host-markdown",
+          "to": "./host/managed-markdown.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/security-runtime",
+          "to": "./host/security.js"
+        },
+        {
           "from": "import(\"./dreaming-narrative.js\").DreamingCompletion",
           "to": "import(\"./host/dreaming-completion.js\").DreamingCompletion"
         }
@@ -618,6 +702,34 @@
         {
           "from": "openclaw/plugin-sdk/expect-runtime",
           "to": "./normalization/expect.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/error-runtime",
+          "to": "./host/errors.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/keyed-async-queue",
+          "to": "./host/keyed-async-queue.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/plugin-state-runtime",
+          "to": "./host/plugin-state-types.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/process-runtime",
+          "to": "./host/pid-alive.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/runtime-env",
+          "to": "./host/sleep.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/memory-host-markdown",
+          "to": "./host/managed-markdown.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/security-runtime",
+          "to": "./host/security.js"
         },
         {
           "from": "import(\"./dreaming-narrative.js\").DreamingCompletion",
@@ -660,6 +772,34 @@
           "to": "./normalization/expect.js"
         },
         {
+          "from": "openclaw/plugin-sdk/error-runtime",
+          "to": "./host/errors.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/keyed-async-queue",
+          "to": "./host/keyed-async-queue.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/plugin-state-runtime",
+          "to": "./host/plugin-state-types.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/process-runtime",
+          "to": "./host/pid-alive.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/runtime-env",
+          "to": "./host/sleep.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/memory-host-markdown",
+          "to": "./host/managed-markdown.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/security-runtime",
+          "to": "./host/security.js"
+        },
+        {
           "from": "import(\"./dreaming-narrative.js\").DreamingCompletion",
           "to": "import(\"./host/dreaming-completion.js\").DreamingCompletion"
         }
@@ -698,6 +838,34 @@
         {
           "from": "openclaw/plugin-sdk/expect-runtime",
           "to": "./normalization/expect.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/error-runtime",
+          "to": "./host/errors.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/keyed-async-queue",
+          "to": "./host/keyed-async-queue.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/plugin-state-runtime",
+          "to": "./host/plugin-state-types.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/process-runtime",
+          "to": "./host/pid-alive.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/runtime-env",
+          "to": "./host/sleep.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/memory-host-markdown",
+          "to": "./host/managed-markdown.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/security-runtime",
+          "to": "./host/security.js"
         },
         {
           "from": "import(\"./dreaming-narrative.js\").DreamingCompletion",
@@ -740,6 +908,34 @@
           "to": "./normalization/expect.js"
         },
         {
+          "from": "openclaw/plugin-sdk/error-runtime",
+          "to": "./host/errors.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/keyed-async-queue",
+          "to": "./host/keyed-async-queue.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/plugin-state-runtime",
+          "to": "./host/plugin-state-types.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/process-runtime",
+          "to": "./host/pid-alive.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/runtime-env",
+          "to": "./host/sleep.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/memory-host-markdown",
+          "to": "./host/managed-markdown.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/security-runtime",
+          "to": "./host/security.js"
+        },
+        {
           "from": "import(\"./dreaming-narrative.js\").DreamingCompletion",
           "to": "import(\"./host/dreaming-completion.js\").DreamingCompletion"
         }
@@ -778,6 +974,34 @@
         {
           "from": "openclaw/plugin-sdk/expect-runtime",
           "to": "./normalization/expect.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/error-runtime",
+          "to": "./host/errors.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/keyed-async-queue",
+          "to": "./host/keyed-async-queue.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/plugin-state-runtime",
+          "to": "./host/plugin-state-types.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/process-runtime",
+          "to": "./host/pid-alive.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/runtime-env",
+          "to": "./host/sleep.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/memory-host-markdown",
+          "to": "./host/managed-markdown.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/security-runtime",
+          "to": "./host/security.js"
         },
         {
           "from": "import(\"./dreaming-narrative.js\").DreamingCompletion",
@@ -820,6 +1044,34 @@
           "to": "./normalization/expect.js"
         },
         {
+          "from": "openclaw/plugin-sdk/error-runtime",
+          "to": "./host/errors.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/keyed-async-queue",
+          "to": "./host/keyed-async-queue.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/plugin-state-runtime",
+          "to": "./host/plugin-state-types.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/process-runtime",
+          "to": "./host/pid-alive.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/runtime-env",
+          "to": "./host/sleep.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/memory-host-markdown",
+          "to": "./host/managed-markdown.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/security-runtime",
+          "to": "./host/security.js"
+        },
+        {
           "from": "import(\"./dreaming-narrative.js\").DreamingCompletion",
           "to": "import(\"./host/dreaming-completion.js\").DreamingCompletion"
         }
@@ -858,6 +1110,34 @@
         {
           "from": "openclaw/plugin-sdk/expect-runtime",
           "to": "./normalization/expect.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/error-runtime",
+          "to": "./host/errors.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/keyed-async-queue",
+          "to": "./host/keyed-async-queue.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/plugin-state-runtime",
+          "to": "./host/plugin-state-types.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/process-runtime",
+          "to": "./host/pid-alive.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/runtime-env",
+          "to": "./host/sleep.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/memory-host-markdown",
+          "to": "./host/managed-markdown.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/security-runtime",
+          "to": "./host/security.js"
         },
         {
           "from": "import(\"./dreaming-narrative.js\").DreamingCompletion",
@@ -900,6 +1180,34 @@
           "to": "./normalization/expect.js"
         },
         {
+          "from": "openclaw/plugin-sdk/error-runtime",
+          "to": "./host/errors.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/keyed-async-queue",
+          "to": "./host/keyed-async-queue.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/plugin-state-runtime",
+          "to": "./host/plugin-state-types.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/process-runtime",
+          "to": "./host/pid-alive.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/runtime-env",
+          "to": "./host/sleep.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/memory-host-markdown",
+          "to": "./host/managed-markdown.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/security-runtime",
+          "to": "./host/security.js"
+        },
+        {
           "from": "import(\"./dreaming-narrative.js\").DreamingCompletion",
           "to": "import(\"./host/dreaming-completion.js\").DreamingCompletion"
         }
@@ -909,7 +1217,7 @@
       "source": "extensions/memory-core/src/short-term-promotion.ts",
       "destination": "packages/memory-core/src/upstream/short-term-promotion.ts",
       "source_sha256": "1980171449bfbc95557042dab5640f5bd745946d4fdbd05d8bc0557b16cd2a60",
-      "port_sha256": "dbc3dbe6d5c641574306ca14929e45d18a66846f164042917f0a286ad26017a7",
+      "port_sha256": "efbc8a7eb37163fc30bc2b13f924d9d1ee96c9eb46b836ba38144950ce30a738",
       "changes": [
         {
           "from": "openclaw/plugin-sdk/string-coerce-runtime",
@@ -938,6 +1246,34 @@
         {
           "from": "openclaw/plugin-sdk/expect-runtime",
           "to": "./normalization/expect.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/error-runtime",
+          "to": "./host/errors.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/keyed-async-queue",
+          "to": "./host/keyed-async-queue.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/plugin-state-runtime",
+          "to": "./host/plugin-state-types.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/process-runtime",
+          "to": "./host/pid-alive.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/runtime-env",
+          "to": "./host/sleep.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/memory-host-markdown",
+          "to": "./host/managed-markdown.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/security-runtime",
+          "to": "./host/security.js"
         },
         {
           "from": "import(\"./dreaming-narrative.js\").DreamingCompletion",
@@ -1051,9 +1387,902 @@
           "to": "./normalization/expect.js"
         },
         {
+          "from": "openclaw/plugin-sdk/error-runtime",
+          "to": "./host/errors.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/keyed-async-queue",
+          "to": "./host/keyed-async-queue.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/plugin-state-runtime",
+          "to": "./host/plugin-state-types.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/process-runtime",
+          "to": "./host/pid-alive.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/runtime-env",
+          "to": "./host/sleep.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/memory-host-markdown",
+          "to": "./host/managed-markdown.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/security-runtime",
+          "to": "./host/security.js"
+        },
+        {
           "from": "import(\"./dreaming-narrative.js\").DreamingCompletion",
           "to": "import(\"./host/dreaming-completion.js\").DreamingCompletion"
         },
+        {
+          "from": "./test-helpers.js",
+          "to": "../../tests/dreaming-harness.js"
+        }
+      ]
+    },
+    {
+      "source": "extensions/memory-core/src/dreaming-dreams-file.ts",
+      "destination": "packages/memory-core/src/upstream/dreaming-dreams-file.ts",
+      "source_sha256": "887c02d6e1c959758a2fceacbfd5ab3f5beb67ee71934119c759718a863d07e4",
+      "port_sha256": "b192c8450ba815ac166c608f31e5ff6083dea5b26250b088f33b7359d4b86f7a",
+      "changes": [
+        {
+          "from": "openclaw/plugin-sdk/string-coerce-runtime",
+          "to": "./host/string-coerce.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/text-utility-runtime",
+          "to": "./host/text-utility.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/number-runtime",
+          "to": "./normalization/number-coercion.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/memory-core-host-runtime-files",
+          "to": "./host/types.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/memory-core-host-status",
+          "to": "./host/dreaming-config.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/memory-core-host-engine-curated",
+          "to": "./host/curated-annotations.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/expect-runtime",
+          "to": "./normalization/expect.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/error-runtime",
+          "to": "./host/errors.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/keyed-async-queue",
+          "to": "./host/keyed-async-queue.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/plugin-state-runtime",
+          "to": "./host/plugin-state-types.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/process-runtime",
+          "to": "./host/pid-alive.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/runtime-env",
+          "to": "./host/sleep.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/memory-host-markdown",
+          "to": "./host/managed-markdown.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/security-runtime",
+          "to": "./host/security.js"
+        },
+        {
+          "from": "import(\"./dreaming-narrative.js\").DreamingCompletion",
+          "to": "import(\"./host/dreaming-completion.js\").DreamingCompletion"
+        },
+        {
+          "from": "openclaw/plugin-sdk/memory-host-events",
+          "to": "./host/events.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/runtime-store",
+          "to": "./host/runtime-types.js"
+        }
+      ]
+    },
+    {
+      "source": "extensions/memory-core/src/short-term-promotion-memory-write.ts",
+      "destination": "packages/memory-core/src/upstream/short-term-promotion-memory-write.ts",
+      "source_sha256": "54fd9ee09277271dff65bed984a762b5b915ed9fb40ac6c5d2d754c420665588",
+      "port_sha256": "169c2903811ba8d9dc0216cd13c93f36a2682b7fb10ef57d47652b92f140c0f1",
+      "changes": [
+        {
+          "from": "openclaw/plugin-sdk/string-coerce-runtime",
+          "to": "./host/string-coerce.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/text-utility-runtime",
+          "to": "./host/text-utility.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/number-runtime",
+          "to": "./normalization/number-coercion.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/memory-core-host-runtime-files",
+          "to": "./host/types.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/memory-core-host-status",
+          "to": "./host/dreaming-config.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/memory-core-host-engine-curated",
+          "to": "./host/curated-annotations.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/expect-runtime",
+          "to": "./normalization/expect.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/error-runtime",
+          "to": "./host/errors.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/keyed-async-queue",
+          "to": "./host/keyed-async-queue.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/plugin-state-runtime",
+          "to": "./host/plugin-state-types.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/process-runtime",
+          "to": "./host/pid-alive.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/runtime-env",
+          "to": "./host/sleep.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/memory-host-markdown",
+          "to": "./host/managed-markdown.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/security-runtime",
+          "to": "./host/security.js"
+        },
+        {
+          "from": "import(\"./dreaming-narrative.js\").DreamingCompletion",
+          "to": "import(\"./host/dreaming-completion.js\").DreamingCompletion"
+        },
+        {
+          "from": "openclaw/plugin-sdk/memory-host-events",
+          "to": "./host/events.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/runtime-store",
+          "to": "./host/runtime-types.js"
+        }
+      ]
+    },
+    {
+      "source": "extensions/memory-core/src/short-term-promotion-record.ts",
+      "destination": "packages/memory-core/src/upstream/short-term-promotion-record.ts",
+      "source_sha256": "07a89886bc53b16fde9c7737662443f488c95e6363d31774fe1da3aab02b6f75",
+      "port_sha256": "66de61c9e1c9ca2b80cb8fd71bd67898911b06389c0675e3629741a63b27f1f1",
+      "changes": [
+        {
+          "from": "openclaw/plugin-sdk/string-coerce-runtime",
+          "to": "./host/string-coerce.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/text-utility-runtime",
+          "to": "./host/text-utility.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/number-runtime",
+          "to": "./normalization/number-coercion.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/memory-core-host-runtime-files",
+          "to": "./host/types.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/memory-core-host-status",
+          "to": "./host/dreaming-config.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/memory-core-host-engine-curated",
+          "to": "./host/curated-annotations.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/expect-runtime",
+          "to": "./normalization/expect.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/error-runtime",
+          "to": "./host/errors.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/keyed-async-queue",
+          "to": "./host/keyed-async-queue.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/plugin-state-runtime",
+          "to": "./host/plugin-state-types.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/process-runtime",
+          "to": "./host/pid-alive.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/runtime-env",
+          "to": "./host/sleep.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/memory-host-markdown",
+          "to": "./host/managed-markdown.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/security-runtime",
+          "to": "./host/security.js"
+        },
+        {
+          "from": "import(\"./dreaming-narrative.js\").DreamingCompletion",
+          "to": "import(\"./host/dreaming-completion.js\").DreamingCompletion"
+        },
+        {
+          "from": "openclaw/plugin-sdk/memory-host-events",
+          "to": "./host/events.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/runtime-store",
+          "to": "./host/runtime-types.js"
+        }
+      ]
+    },
+    {
+      "source": "extensions/memory-core/src/dreaming-narrative.ts",
+      "destination": "packages/memory-core/src/upstream/dreaming-narrative.ts",
+      "source_sha256": "d44bb87fb2be2cf8cd04c261ee22199301888c99410309ad03a3e3dafd88fd46",
+      "port_sha256": "31e100a07f99e20cba78b3dd387491b55a17cf187b56394fb7a20631bb169150",
+      "changes": [
+        {
+          "from": "openclaw/plugin-sdk/string-coerce-runtime",
+          "to": "./host/string-coerce.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/text-utility-runtime",
+          "to": "./host/text-utility.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/number-runtime",
+          "to": "./normalization/number-coercion.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/memory-core-host-runtime-files",
+          "to": "./host/types.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/memory-core-host-status",
+          "to": "./host/dreaming-config.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/memory-core-host-engine-curated",
+          "to": "./host/curated-annotations.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/expect-runtime",
+          "to": "./normalization/expect.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/error-runtime",
+          "to": "./host/errors.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/keyed-async-queue",
+          "to": "./host/keyed-async-queue.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/plugin-state-runtime",
+          "to": "./host/plugin-state-types.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/process-runtime",
+          "to": "./host/pid-alive.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/runtime-env",
+          "to": "./host/sleep.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/memory-host-markdown",
+          "to": "./host/managed-markdown.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/security-runtime",
+          "to": "./host/security.js"
+        },
+        {
+          "from": "import(\"./dreaming-narrative.js\").DreamingCompletion",
+          "to": "import(\"./host/dreaming-completion.js\").DreamingCompletion"
+        },
+        {
+          "from": "openclaw/plugin-sdk/memory-host-events",
+          "to": "./host/events.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/runtime-store",
+          "to": "./host/runtime-types.js"
+        }
+      ]
+    },
+    {
+      "source": "extensions/memory-core/src/dreaming-consolidation.ts",
+      "destination": "packages/memory-core/src/upstream/dreaming-consolidation.ts",
+      "source_sha256": "2b0c6c2841f6ae26964daeb9277e9d1170e793bd1465ea68dc7a464dfbc6663b",
+      "port_sha256": "93d79759c9dff49b1bc6ed966a587a79535a1c4e54b2dcc0c5a9b7993ca4fb90",
+      "changes": [
+        {
+          "from": "openclaw/plugin-sdk/string-coerce-runtime",
+          "to": "./host/string-coerce.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/text-utility-runtime",
+          "to": "./host/text-utility.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/number-runtime",
+          "to": "./normalization/number-coercion.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/memory-core-host-runtime-files",
+          "to": "./host/types.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/memory-core-host-status",
+          "to": "./host/dreaming-config.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/memory-core-host-engine-curated",
+          "to": "./host/curated-annotations.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/expect-runtime",
+          "to": "./normalization/expect.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/error-runtime",
+          "to": "./host/errors.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/keyed-async-queue",
+          "to": "./host/keyed-async-queue.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/plugin-state-runtime",
+          "to": "./host/plugin-state-types.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/process-runtime",
+          "to": "./host/pid-alive.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/runtime-env",
+          "to": "./host/sleep.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/memory-host-markdown",
+          "to": "./host/managed-markdown.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/security-runtime",
+          "to": "./host/security.js"
+        },
+        {
+          "from": "import(\"./dreaming-narrative.js\").DreamingCompletion",
+          "to": "import(\"./host/dreaming-completion.js\").DreamingCompletion"
+        },
+        {
+          "from": "openclaw/plugin-sdk/memory-host-events",
+          "to": "./host/events.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/runtime-store",
+          "to": "./host/runtime-types.js"
+        }
+      ]
+    },
+    {
+      "source": "extensions/memory-core/src/dreaming-consolidation-artifacts.ts",
+      "destination": "packages/memory-core/src/upstream/dreaming-consolidation-artifacts.ts",
+      "source_sha256": "04d00fd0bf893a7b97c62ffc3849e50e4ca8181bfc8f95bc7a87588595e528b4",
+      "port_sha256": "04d00fd0bf893a7b97c62ffc3849e50e4ca8181bfc8f95bc7a87588595e528b4",
+      "changes": [
+        {
+          "from": "openclaw/plugin-sdk/string-coerce-runtime",
+          "to": "./host/string-coerce.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/text-utility-runtime",
+          "to": "./host/text-utility.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/number-runtime",
+          "to": "./normalization/number-coercion.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/memory-core-host-runtime-files",
+          "to": "./host/types.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/memory-core-host-status",
+          "to": "./host/dreaming-config.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/memory-core-host-engine-curated",
+          "to": "./host/curated-annotations.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/expect-runtime",
+          "to": "./normalization/expect.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/error-runtime",
+          "to": "./host/errors.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/keyed-async-queue",
+          "to": "./host/keyed-async-queue.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/plugin-state-runtime",
+          "to": "./host/plugin-state-types.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/process-runtime",
+          "to": "./host/pid-alive.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/runtime-env",
+          "to": "./host/sleep.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/memory-host-markdown",
+          "to": "./host/managed-markdown.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/security-runtime",
+          "to": "./host/security.js"
+        },
+        {
+          "from": "import(\"./dreaming-narrative.js\").DreamingCompletion",
+          "to": "import(\"./host/dreaming-completion.js\").DreamingCompletion"
+        },
+        {
+          "from": "openclaw/plugin-sdk/memory-host-events",
+          "to": "./host/events.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/runtime-store",
+          "to": "./host/runtime-types.js"
+        }
+      ]
+    },
+    {
+      "source": "extensions/memory-core/src/memory-workspace-lock.ts",
+      "destination": "packages/memory-core/src/upstream/memory-workspace-lock.ts",
+      "source_sha256": "6f110e2f496704a3f3847bb725fd97ee3574096d120f2ca0c421e73c09674d14",
+      "port_sha256": "d4d60a7fc2569dd52a82367a6961c5d6608d88d08cc912d24578c75a8edf8e85",
+      "changes": [
+        {
+          "from": "openclaw/plugin-sdk/string-coerce-runtime",
+          "to": "./host/string-coerce.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/text-utility-runtime",
+          "to": "./host/text-utility.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/number-runtime",
+          "to": "./normalization/number-coercion.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/memory-core-host-runtime-files",
+          "to": "./host/types.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/memory-core-host-status",
+          "to": "./host/dreaming-config.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/memory-core-host-engine-curated",
+          "to": "./host/curated-annotations.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/expect-runtime",
+          "to": "./normalization/expect.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/error-runtime",
+          "to": "./host/errors.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/keyed-async-queue",
+          "to": "./host/keyed-async-queue.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/plugin-state-runtime",
+          "to": "./host/plugin-state-types.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/process-runtime",
+          "to": "./host/pid-alive.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/runtime-env",
+          "to": "./host/sleep.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/memory-host-markdown",
+          "to": "./host/managed-markdown.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/security-runtime",
+          "to": "./host/security.js"
+        },
+        {
+          "from": "import(\"./dreaming-narrative.js\").DreamingCompletion",
+          "to": "import(\"./host/dreaming-completion.js\").DreamingCompletion"
+        },
+        {
+          "from": "export async function withMemoryWorkspaceLock<T>(",
+          "to": "async function withMemoryWorkspaceLockImpl<T>("
+        },
+        {
+          "from": "import { AsyncLocalStorage }",
+          "to": "import { withDreamOriginState } from \"../dreaming/origins.js\";\nexport async function withMemoryWorkspaceLock<T>(workspace: string, task: () => Promise<T>): Promise<T> { return withMemoryWorkspaceLockImpl(workspace, () => withDreamOriginState(workspace, task)); }\nimport { AsyncLocalStorage }"
+        }
+      ]
+    },
+    {
+      "source": "extensions/memory-core/src/session-ingestion.ts",
+      "destination": "packages/memory-core/src/upstream/host/session-origin.ts",
+      "source_sha256": "9d85cd18d4d0a6fa7c3e63c279d106a40547f8a383812fa0459494ad24721801",
+      "port_sha256": "8147a005c4dd775aaf9af352a42615b8dc8956aeff60cbebb1c577afa39e2d4a",
+      "changes": [],
+      "extraction": "TypeScript AST; selected host-independent declarations"
+    },
+    {
+      "source": "src/plugin-sdk/keyed-async-queue.ts",
+      "destination": "packages/memory-core/src/upstream/host/keyed-async-queue.ts",
+      "source_sha256": "5f468cbf098d10c9a2468ab3040bd2a1310fbefaab032e39af7e44c20a032358",
+      "port_sha256": "5f468cbf098d10c9a2468ab3040bd2a1310fbefaab032e39af7e44c20a032358",
+      "changes": []
+    },
+    {
+      "source": "src/shared/pid-alive.ts",
+      "destination": "packages/memory-core/src/upstream/host/pid-alive.ts",
+      "source_sha256": "83d4e43e0082924f0fa349f1e0735367760a48936338fc1694868d889c6ef9fa",
+      "port_sha256": "535644fe2b3a5ffc5fda2331ed58a90b8bed6df53ee1036bce0894b30ead6015",
+      "changes": [
+        {
+          "from": "../infra/windows-process-start.ts",
+          "to": "./windows-process-start.js"
+        }
+      ]
+    },
+    {
+      "source": "src/infra/windows-process-start.ts",
+      "destination": "packages/memory-core/src/upstream/host/windows-process-start.ts",
+      "source_sha256": "b43c21ab9865eed392cfaf3613f14a9a6174b55fa1d11b1d755f4cda3002882d",
+      "port_sha256": "b43c21ab9865eed392cfaf3613f14a9a6174b55fa1d11b1d755f4cda3002882d",
+      "changes": []
+    },
+    {
+      "source": "src/plugin-state/plugin-state-store.types.ts",
+      "destination": "packages/memory-core/src/upstream/host/plugin-state-types.ts",
+      "source_sha256": "7104487a819124a118872b101cb88fc018c4a2dde04367826b4bbb71e34954ce",
+      "port_sha256": "7104487a819124a118872b101cb88fc018c4a2dde04367826b4bbb71e34954ce",
+      "changes": []
+    },
+    {
+      "source": "src/utils/sleep.ts",
+      "destination": "packages/memory-core/src/upstream/host/sleep.ts",
+      "source_sha256": "bbe340644243166ea417ffa10bf925e194623b8d7a0b04133eca1674da941d8d",
+      "port_sha256": "62fe4d96064aea731af88e2319032a4fe5da80cc22caa540845aa898cecc1d06",
+      "changes": [
+        {
+          "from": "@openclaw/normalization-core/number-coercion",
+          "to": "../normalization/number-coercion.js"
+        },
+        {
+          "from": "import { sleepWithAbort } from \"@openclaw/retry\";",
+          "to": "import { setTimeout as sleepWithAbort } from \"node:timers/promises\";"
+        },
+        {
+          "from": "../infra/abort-signal.js",
+          "to": "./abort-signal.js"
+        },
+        {
+          "from": "sleepWithAbort(delayMs, signal)",
+          "to": "sleepWithAbort(delayMs, undefined, { signal })"
+        }
+      ]
+    },
+    {
+      "source": "src/infra/abort-signal.ts",
+      "destination": "packages/memory-core/src/upstream/host/abort-signal.ts",
+      "source_sha256": "daffa0b9161edd3416c78c59fc2587704788df3cf57b6869b9cd0ad2185eea6d",
+      "port_sha256": "daffa0b9161edd3416c78c59fc2587704788df3cf57b6869b9cd0ad2185eea6d",
+      "changes": []
+    },
+    {
+      "source": "extensions/memory-core/src/short-term-promotion-memory-write.test.ts",
+      "destination": "packages/memory-core/src/upstream/short-term-promotion-memory-write.test.ts",
+      "source_sha256": "8af15866d736eb03a4a5c45d40b8076965852d9e862ed442bb17a87bddb1ad62",
+      "port_sha256": "8af15866d736eb03a4a5c45d40b8076965852d9e862ed442bb17a87bddb1ad62",
+      "changes": []
+    },
+    {
+      "source": "src/shared/deferred.ts",
+      "destination": "packages/memory-core/src/upstream/host/deferred-core.ts",
+      "source_sha256": "2fd613018154ee1ab3e43d183d9f0c770d286dfef05562f1493cd9674545b884",
+      "port_sha256": "2fd613018154ee1ab3e43d183d9f0c770d286dfef05562f1493cd9674545b884",
+      "changes": []
+    },
+    {
+      "source": "src/plugin-sdk/extension-shared.ts",
+      "destination": "packages/memory-core/src/upstream/host/deferred.ts",
+      "source_sha256": "258300def485b18c33c1acd7c4582e20fb960221623409483ad9d95c1f982665",
+      "port_sha256": "26ae8aa8eb8ae5d79cdca1bd02b2c06dee25ff38f0f9f851807b9f7d252f16b6",
+      "changes": [
+        {
+          "from": "export function createDeferred",
+          "to": "import { createDeferredCore } from \"./deferred-core.js\";\nexport function createDeferred"
+        }
+      ],
+      "extraction": "TypeScript AST; selected host-independent declarations"
+    },
+    {
+      "source": "extensions/memory-core/src/dreaming-dreams-file.test.ts",
+      "destination": "packages/memory-core/src/upstream/dreaming-dreams-file.test.ts",
+      "source_sha256": "97194f9bab593373518ddfef3914a541e068c80b7c14a95abd3d002ca34d37b9",
+      "port_sha256": "2e1fdf35fb3aff546d7942048ae6fbdc539f06a19563eb015947a5a0ee5e3668",
+      "changes": [
+        {
+          "from": "openclaw/plugin-sdk/string-coerce-runtime",
+          "to": "./host/string-coerce.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/text-utility-runtime",
+          "to": "./host/text-utility.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/number-runtime",
+          "to": "./normalization/number-coercion.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/memory-core-host-runtime-files",
+          "to": "./host/types.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/memory-core-host-status",
+          "to": "./host/dreaming-config.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/memory-core-host-engine-curated",
+          "to": "./host/curated-annotations.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/expect-runtime",
+          "to": "./normalization/expect.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/error-runtime",
+          "to": "./host/errors.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/keyed-async-queue",
+          "to": "./host/keyed-async-queue.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/plugin-state-runtime",
+          "to": "./host/plugin-state-types.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/process-runtime",
+          "to": "./host/pid-alive.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/runtime-env",
+          "to": "./host/sleep.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/memory-host-markdown",
+          "to": "./host/managed-markdown.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/security-runtime",
+          "to": "./host/security.js"
+        },
+        {
+          "from": "import(\"./dreaming-narrative.js\").DreamingCompletion",
+          "to": "import(\"./host/dreaming-completion.js\").DreamingCompletion"
+        },
+        {
+          "from": "./test-helpers.js",
+          "to": "../../tests/dreaming-harness.js"
+        },
+        {
+          "from": "./memory-forget.js",
+          "to": "../../tests/dreaming-forget-fixture.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/extension-shared",
+          "to": "./host/deferred.js"
+        }
+      ]
+    },
+    {
+      "source": "src/plugin-sdk/memory-host-markdown.ts",
+      "destination": "packages/memory-core/src/upstream/host/managed-markdown.ts",
+      "source_sha256": "4bdc6120feb5fbf5cedf61bc3bb2397317bf1073489386344f712780aabb410b",
+      "port_sha256": "4bdc6120feb5fbf5cedf61bc3bb2397317bf1073489386344f712780aabb410b",
+      "changes": []
+    },
+    {
+      "source": "src/infra/fs-safe-defaults.ts",
+      "destination": "packages/memory-core/src/upstream/host/fs-safe-defaults.ts",
+      "source_sha256": "a42cdaec98e60926adc0d9ceffdcb81963040ae8917401374c3f9aa59f204947",
+      "port_sha256": "a42cdaec98e60926adc0d9ceffdcb81963040ae8917401374c3f9aa59f204947",
+      "changes": []
+    },
+    {
+      "source": "packages/normalization-core/src/error-coercion.ts",
+      "destination": "packages/memory-core/src/upstream/normalization/error-coercion.ts",
+      "source_sha256": "6bda8224078324f972aa9b1d79b590da9e6ad006ee054ec5f7d53488bfc15fed",
+      "port_sha256": "6bda8224078324f972aa9b1d79b590da9e6ad006ee054ec5f7d53488bfc15fed",
+      "changes": []
+    },
+    {
+      "source": "src/plugin-sdk/error-runtime.ts",
+      "destination": "packages/memory-core/src/upstream/host/scoped-runtime-error.ts",
+      "source_sha256": "91e7eae29418c9659235b1a0cbc96c955c20fac9655db067d83f29c8900bd7c8",
+      "port_sha256": "7053695bcdd7a4fa30aae24fea299c2cfdad15f9be736d123fa1a444d4ff5f8b",
+      "changes": [],
+      "extraction": "TypeScript AST; selected host-independent declarations"
+    },
+    {
+      "source": "src/memory-host-sdk/event-types.ts",
+      "destination": "packages/memory-core/src/upstream/host/event-types.ts",
+      "source_sha256": "8129306d2dd601956c642289af34401459ab89591a20a7faa309d2a9fcdb68d8",
+      "port_sha256": "2324d1dcdeea101146250d0a8318d89aa248a6fcccc5625d5c3575e851b6d132",
+      "changes": [
+        {
+          "from": "./dreaming.js",
+          "to": "./dreaming-config.js"
+        }
+      ]
+    },
+    {
+      "source": "src/memory-host-sdk/event-store.ts",
+      "destination": "packages/memory-core/src/upstream/host/event-normalization.ts",
+      "source_sha256": "862734b61e0c256dfb422c17574890f8f1a1dcc015e215fcc95982637b13217e",
+      "port_sha256": "d8ac92126e1891f95022e921fc690ee65da7938b0b34d6a44e03d8f4ba6e6552",
+      "changes": [],
+      "extraction": "TypeScript AST; selected host-independent declarations"
+    },
+    {
+      "source": "extensions/memory-core/src/dreaming-narrative.test.ts",
+      "destination": "packages/memory-core/src/upstream/dreaming-narrative.test.ts",
+      "source_sha256": "d59c2ff7ff0a8861dcb79bfd70c5eec80089b7ea171b67c2b49782dabd4be831",
+      "port_sha256": "d4e623dbe27208c9307a4ff2d0159a0d10db8d01f57b3364e81a81c40761ea7e",
+      "changes": [
+        {
+          "from": "openclaw/plugin-sdk/string-coerce-runtime",
+          "to": "./host/string-coerce.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/text-utility-runtime",
+          "to": "./host/text-utility.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/number-runtime",
+          "to": "./normalization/number-coercion.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/memory-core-host-runtime-files",
+          "to": "./host/types.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/memory-core-host-status",
+          "to": "./host/dreaming-config.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/memory-core-host-engine-curated",
+          "to": "./host/curated-annotations.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/expect-runtime",
+          "to": "./normalization/expect.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/error-runtime",
+          "to": "./host/errors.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/keyed-async-queue",
+          "to": "./host/keyed-async-queue.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/plugin-state-runtime",
+          "to": "./host/plugin-state-types.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/process-runtime",
+          "to": "./host/pid-alive.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/runtime-env",
+          "to": "./host/sleep.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/memory-host-markdown",
+          "to": "./host/managed-markdown.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/security-runtime",
+          "to": "./host/security.js"
+        },
+        {
+          "from": "import(\"./dreaming-narrative.js\").DreamingCompletion",
+          "to": "import(\"./host/dreaming-completion.js\").DreamingCompletion"
+        },
+        {
+          "from": "./test-helpers.js",
+          "to": "../../tests/dreaming-harness.js"
+        },
+        {
+          "from": "./memory-forget.js",
+          "to": "../../tests/dreaming-forget-fixture.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/extension-shared",
+          "to": "./host/deferred.js"
+        }
+      ]
+    },
+    {
+      "source": "extensions/memory-core/src/memory-entry-origins.ts",
+      "destination": "packages/memory-core/src/upstream/host/origin-reservation.ts",
+      "source_sha256": "e505a4638b43aaaa99ef741ccbe50314a1538a229587604b9ca214eac6ee7556",
+      "port_sha256": "388c38c41b62160744d3c2881c8870e12028ec8615385aed4f445f2de10bf2ca",
+      "changes": [
+        {
+          "from": "export function reserveMemoryEntryOrigins",
+          "to": "import { listMemoryEntryOrigins, recordMemoryEntryOrigins, deleteMemoryEntryOrigins } from \"../../dreaming/origins.js\";\nexport function reserveMemoryEntryOrigins"
+        }
+      ],
+      "extraction": "TypeScript AST; selected host-independent declarations"
+    },
+    {
+      "source": "extensions/memory-core/src/dreaming-consolidation-projects.test.ts",
+      "destination": "packages/memory-core/src/upstream/dreaming-consolidation-projects.test.ts",
+      "source_sha256": "84f5e7bbc690836e5b96a5af8b042dd74d412ed2f09ea2a6a9e31c2905550ef7",
+      "port_sha256": "6e9053317dca120da1fc00a250e415afd8706f7f36b62fbdeb1c2314a63d0723",
+      "changes": [
         {
           "from": "./test-helpers.js",
           "to": "../../tests/dreaming-harness.js"
