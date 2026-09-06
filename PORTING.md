@@ -95,7 +95,8 @@ The HTTP embedding adapter validates finite nonzero vectors, dimensions, indexed
 response order, bounded batches, explicit credentials, cancellation and cache
 identity. Exact-space vectors persist in the disposable cache. Dimension
 changes restart the batch and advance the index generation without mixing
-vectors. Actual provider validation remains outstanding. Returned self recalls
+vectors. Actual provider validation passes with 4,096-dimensional vectors.
+Returned self recalls
 are recorded through canonical Markdown state.
 
 ## Dreaming scoring and keyed state
@@ -105,7 +106,7 @@ thresholds, metadata annotations, trust predicates, store normalization and time
 helpers. The host config file retains pinned parsers/defaults; agent discovery
 is excluded and its only consumed config member has a local structural type.
 The completion contract is extracted from the pinned runtime's parameter type.
-Controller/application re-exports are deferred until those modules are ported.
+Controller/application adapters are described in the later sweep section.
 
 The three original scoring calibration tests run against a Markdown-backed
 workspace harness. Their exact six-decimal score distribution remains unchanged.
@@ -117,8 +118,8 @@ The keyed-state host binds scratch directories to an explicit stable agent ID.
 Each original logical key and value is stored in canonical Markdown; namespace
 replacement, deletion, attribution checks and relocation are tested. Absolute
 scratch paths never enter durable identity. Files are copied into a private
-workspace by the future controller; only its validated diff may reach the
-transaction store. These adapters do not yet implement a complete dream sweep.
+workspace by the controller; only its validated diff may reach the
+transaction store. The complete sweep is described below.
 
 ## Original harness event transport
 
@@ -127,7 +128,7 @@ canonical Markdown. A completed source prefix alone advances its durable cursor.
 Repeated identities must match metadata, source digest and segment text. Explicit
 skip records retain gaps for generated, non-message, non-text and oversized
 sources. This transports evidence; the upstream session-corpus ingestion algorithm
-still needs its adapter.
+uses the canonical adapter described below.
 
 The agent runtime's pinned session implementation appends with `seq = log.length`, so the
 contract now explicitly retains zero-based source sequences and uses `-1` for an
@@ -185,14 +186,15 @@ hash stable agent identity instead of the host workspace path. Unrelated
 persistent-dedupe suites from the same upstream test file are outside this
 journal extraction and are explicitly recorded as such in the manifest.
 The session-ingestion and light/REM algorithms now use the canonical session
-adapter described below. The full controller remains unwired.
+adapter described below. The full controller is wired through the service
+scheduler and admin jobs.
 
 ## Promotion application and artifact quarantine
 
 Promotion apply, candidate rehydration and the filesystem lock helpers now use
 copied upstream algorithms. Promotion lock files live in the bound scratch
 workspace's `.runtime/locks` directory, outside canonical Markdown. The
-controller still needs to exclude runtime files from its published diff.
+controller excludes runtime files from its published diff.
 
 Artifact provenance keeps upstream path normalization, content-hash quarantine,
 reservation IDs, conditional rollback and conditional clear. Its store boundary
@@ -263,7 +265,7 @@ relocate the Markdown checkout, project source lines and provenance, exercise
 80-entry ingestion caps across light/REM runs, and check deduplication and
 Unicode/secret handling. Detached-context and foreign-corpus calls fail. The
 larger original phase suite and canonical controller now have coverage described
-below. Live-provider completion remains outstanding.
+below. Live-provider completion and a grounded promotion pass.
 
 ## Sweep controller and canonical writer provenance
 
@@ -271,7 +273,7 @@ The live sweep function is extracted from `dreaming.ts`, retaining phase order,
 repair, ranking, application, report and diary behavior. Roster/trigger ownership
 is replaced by one bound agent. The sweep accepts one supplied timestamp and
 returns counters for service status. Narratives settle synchronously before the
-future canonical commit; service cron cannot leave detached scratch writers.
+canonical commit; service cron cannot leave detached scratch writers.
 A synthetic controller fixture exercises three days and distinct queries,
 qualifying and tainted evidence, promotion, fallback diary and duplicate replay.
 
@@ -391,3 +393,13 @@ They exercise both light and REM publication while a competing deletion waits.
 The existing diary-only fixture also removes recalled source quotes from the
 diary, preserving its prior competing-writer behavior. These are fixture adapters,
 not an implementation of OpenClaw's separate database/session-forget API.
+
+## Live provider evidence
+
+The production completion adapter replays the actual sanitized gateway Responses
+capture in `packages/memory-server/tests/fixtures/gateway-live-response.json`.
+`validate-providers.mjs` checks configured completion and 4,096-dimensional
+embeddings. `validate-live-dreaming.mjs` seeds three days of original recall
+records, invokes the live admin job with MainModel, and verifies a promotion,
+diary, tags, unchanged foreign bytes and zero replay promotions. Its captured
+result is `packages/memory-server/tests/fixtures/gateway-live-dreaming.json`.
