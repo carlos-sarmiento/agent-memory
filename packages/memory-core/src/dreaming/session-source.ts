@@ -37,7 +37,7 @@ export function loadMemorySessionMetadata(params:{agentId:string;sessionId:strin
  return {hookExternalContentSource:null as string|null,channel:null as string|null,chatType:null as string|null};
 }
 export async function listSessionTranscriptCorpusEntriesForAgent(agent:string,_options?:{includeRetainedSqlite?:boolean}):Promise<SessionTranscriptCorpusEntry[]>{
- return [...current(agent).sources.values()].map(source=>({agentId:agent,sessionId:source.sessionId,sessionKey:source.sessionId,sessionFile:sessionPath(agent,source.sessionId),storePath:'canonical-markdown',transcriptSource:'sqlite' as const,artifactKind:'active-session' as const,sessionKind:'interactive' as const,updatedAtMs:activity(source),contentRevision:sha256(JSON.stringify(source))}));
+ return [...current(agent).sources.values()].map(source=>({agentId:agent,sessionId:source.sessionId,sessionKey:source.sessionId,sessionFile:sessionPath(agent,source.sessionId),storePath:'canonical-markdown',transcriptSource:'sqlite' as const,artifactKind:'active-session' as const,sessionKind:source.events.some(event=>'session_kind' in event&&event.session_kind==='interactive')?'interactive' as const:source.events.find(event=>'session_kind' in event)?.session_kind??'unknown',updatedAtMs:activity(source),contentRevision:sha256(JSON.stringify(source))}));
 }
 export function statSessionEntrySync(path:string,options:BuildSessionEntryOptions={}){
  const {source}=sourceFor(path,options);return{absPath:path,path,mtimeMs:activity(source),size:Buffer.byteLength(JSON.stringify(source.events))};

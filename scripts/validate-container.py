@@ -10,7 +10,10 @@ import time
 
 image = os.environ.get('IMAGE', 'shared-memory:validation')
 name = 'memory-validation-' + secrets.token_hex(6)
-uid, gid = 20001 + secrets.randbelow(20000) * 2, 60001 + secrets.randbelow(20000) * 2
+uid = int(os.environ.get('MEMORY_TEST_UID', 20001 + secrets.randbelow(20000) * 2))
+gid = int(os.environ.get('MEMORY_TEST_GID', 60001 + secrets.randbelow(20000) * 2))
+if uid <= 0 or gid <= 0:
+    raise ValueError('Container validation requires a non-root UID and non-zero GID')
 volumes = [name + '-data', name + '-cache']
 
 def docker(*args, **kwargs):

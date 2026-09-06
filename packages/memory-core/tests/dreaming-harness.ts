@@ -22,3 +22,11 @@ export function applyShortTermPromotionsForTests(params:Omit<Parameters<typeof a
 
 import { openMemoryCoreStateStore, memoryCoreWorkspaceStateKey } from '../src/dreaming/state.js';
 import type { ShortTermLockEntry } from '../src/upstream/short-term-promotion-types.js';
+
+import { readMemoryCoreWorkspaceEntries, DREAMING_DAILY_INGESTION_NAMESPACE } from '../src/upstream/dreaming-state.js';
+import { normalizeDailyIngestionState } from '../src/upstream/dreaming-ingestion-state.js';
+import { readSessionIngestionState } from '../src/upstream/session-ingestion.js';
+export const dreamingTestState={readSessionIngestionState,async readDailyIngestionState(workspaceDir:string){
+ const entries=await readMemoryCoreWorkspaceEntries({workspaceDir,namespace:DREAMING_DAILY_INGESTION_NAMESPACE});
+ return normalizeDailyIngestionState({version:1,files:Object.fromEntries(entries.map(entry=>[entry.key,entry.value]))});
+}};

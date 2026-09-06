@@ -361,3 +361,32 @@ Receipt finalization may acknowledge a successfully prepared durable journal if
 installation is interrupted: restart rolls that same response forward. The
 store remains faulted until recovery, preventing subsequent operations against
 an old in-memory generation. Tests exercise that boundary and exact replay.
+
+## Complete phase and REM fixtures
+
+The original 61 phase/REM-preview cases and grounded-evidence test now run
+against the port. `rem-harness.ts` and `rem-evidence.ts` retain their complete
+upstream algorithms. Import scripts record source hashes and every substitution.
+
+The phase transcript fixture translates original messages into the canonical
+session renderer, preserving original text, timestamps, provenance, and sequence
+positions. OpenClaw-generated prompts become explicit skipped records, matching
+The agent runtime's generated-event transport. Test-only discovery metadata supplies upstream
+hook admission policy inputs; the production agent runtime contract has no hook metadata.
+Noninteractive-only sessions now report their actual event kind during discovery.
+
+Fixtures use a fixed April clock while leaving asynchronous I/O timers real.
+Canonical transcripts have no header row, so source citations shift by one line.
+Corpus suffixes become Markdown. Hashed Markdown records do not retain insertion
+order; the raw-key setup assertion checks membership before the unchanged ranking
+assertions. External archive files are outside the canonical session snapshot, so
+an absent archive checkpoint is pruned alongside other absent live sources;
+foreign backfill checkpoints remain. The example runtime name is replaced with
+vLLM, including the resulting alphabetical concept order.
+
+Deletion race fixtures use the original pure scrub helpers with real workspace
+locking, origin tombstones, ingestion checkpoints, and Markdown corpus edits.
+They exercise both light and REM publication while a competing deletion waits.
+The existing diary-only fixture also removes recalled source quotes from the
+diary, preserving its prior competing-writer behavior. These are fixture adapters,
+not an implementation of OpenClaw's separate database/session-forget API.

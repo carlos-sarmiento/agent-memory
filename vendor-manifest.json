@@ -4579,6 +4579,167 @@
         }
       ],
       "extraction": "Original memory host event journal describe block and its setup; unrelated persistent-dedupe suites excluded"
+    },
+    {
+      "source": "extensions/memory-core/src/rem-harness.ts",
+      "destination": "packages/memory-core/src/upstream/rem-harness.ts",
+      "source_sha256": "5a9188b95be5fbb9f40fc0fb27aec07aaba92076aea4351eedd12d4a0331ba9c",
+      "port_sha256": "a023a55ee0d880759a67c86cad9c07065d53413d477a77817a903442f856a890",
+      "changes": [
+        {
+          "from": "import type { OpenClawConfig } from \"openclaw/plugin-sdk/config-contracts\";",
+          "to": "import type { DreamingHostConfig as OpenClawConfig } from \"./host/dreaming-config.js\";"
+        },
+        {
+          "from": "openclaw/plugin-sdk/memory-core-host-status",
+          "to": "./host/dreaming-config.js"
+        }
+      ]
+    },
+    {
+      "source": "extensions/memory-core/src/rem-evidence.ts",
+      "destination": "packages/memory-core/src/upstream/rem-evidence.ts",
+      "source_sha256": "ae3309d2878be82dc71ca7a7322c1c85eb048b8160f9043dabc7461de288fad4",
+      "port_sha256": "462f1352595a838a864bba7cf43b17ff0deedaad9e5631c15d570361f22c8429",
+      "changes": [
+        {
+          "from": "openclaw/plugin-sdk/string-coerce-runtime",
+          "to": "./host/string-coerce.js"
+        }
+      ]
+    },
+    {
+      "source": "extensions/memory-core/src/rem-evidence.test.ts",
+      "destination": "packages/memory-core/src/upstream/rem-evidence.test.ts",
+      "source_sha256": "eee81b254847c51ce28eddcdb9c7ca16a40ef62ea0547097f13074ad94267b57",
+      "port_sha256": "31e04a210de6bab20d50f911268d274e8fcf355b0b4c0d4857978d41149b329e",
+      "changes": [
+        {
+          "from": "./test-helpers.js",
+          "to": "../../tests/dreaming-harness.js"
+        }
+      ]
+    },
+    {
+      "source": "extensions/memory-core/src/dreaming-phases.test.ts",
+      "destination": "packages/memory-core/src/upstream/dreaming-phases.test.ts",
+      "source_sha256": "d7a0698081c7c8b56a93c9adb03b3a244dda89c9ff031399e0a700ec926e6eca",
+      "port_sha256": "a47371d620ef2b316ad0596417cb15c3b39dc11219b17227c937fbd236cb3274",
+      "changes": [
+        {
+          "from": "@openclaw/normalization-core",
+          "to": "./normalization/expect.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/config-contracts",
+          "to": "./host/dreaming-config.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/error-runtime",
+          "to": "./host/scoped-runtime-error.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/extension-shared",
+          "to": "./host/deferred.js"
+        },
+        {
+          "from": "  resolveMemoryDreamingPluginConfig,\n  resolveSessionTranscriptsDirForAgent,\n",
+          "to": ""
+        },
+        {
+          "from": "openclaw/plugin-sdk/memory-core-host-runtime-core",
+          "to": "./host/memory-artifact-provenance.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/runtime-config-snapshot",
+          "to": "../../tests/phase-session-fixture.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/session-store-runtime",
+          "to": "../../tests/phase-session-fixture.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/session-transcript-runtime",
+          "to": "../../tests/phase-session-fixture.js"
+        },
+        {
+          "from": "./dreaming-phases.js",
+          "to": "../../tests/phase-session-fixture.js"
+        },
+        {
+          "from": "./memory-forget.js",
+          "to": "../../tests/dreaming-forget-fixture.js"
+        },
+        {
+          "from": "./test-helpers.js",
+          "to": "../../tests/dreaming-harness.js"
+        },
+        {
+          "from": "  applyShortTermPromotions,\n",
+          "to": ""
+        },
+        {
+          "from": ".txt",
+          "to": ".md"
+        },
+        {
+          "from": "expect(state.files).toEqual({\n        [`main:sessions/main/${archiveName}`]: checkpoint,",
+          "to": "expect(state.files).toEqual({"
+        },
+        {
+          "from": "Ollama",
+          "to": "vLLM"
+        },
+        {
+          "from": "ollama",
+          "to": "vllm"
+        },
+        {
+          "from": "[\"kv\", \"vllm\", \"provider\", \"s3\", \"备份\"]",
+          "to": "[\"kv\", \"provider\", \"s3\", \"vllm\", \"备份\"]"
+        },
+        {
+          "from": ".toEqual([\"invalid\", \"valid\"])",
+          "to": ".toEqual(expect.arrayContaining([\"invalid\", \"valid\"]))"
+        },
+        {
+          "from": "${transcriptName}#L4",
+          "to": "${transcriptName}#L3"
+        },
+        {
+          "from": "${snippetTranscriptName}#L2",
+          "to": "${snippetTranscriptName}#L1"
+        },
+        {
+          "from": "vi.useFakeTimers();",
+          "to": "vi.useFakeTimers({ toFake: [\"Date\"] });"
+        },
+        {
+          "from": "// Memory Core tests cover dreaming phases plugin behavior.",
+          "to": "// Memory Core tests cover dreaming phases plugin behavior.\nimport { resolveMemoryDreamingPluginConfig } from \"./host/dreaming-config.js\";\nimport { resolveSessionTranscriptsDirForAgent } from \"../../tests/phase-session-fixture.js\";\nimport { applyShortTermPromotionsForTests as applyShortTermPromotions } from \"../../tests/dreaming-harness.js\";"
+        }
+      ]
+    },
+    {
+      "source": "extensions/memory-core/src/memory-forget.ts",
+      "destination": "packages/memory-core/tests/upstream-forget-scrub.ts",
+      "source_sha256": "b178fe62151e035580c168355fbd974847a018aa3d57743e7ce8a656a2b47a60",
+      "port_sha256": "b95a0c39d6ff64613ca7021bf94564cbcdc57994e6bb29d3fa5107e04e5e68fb",
+      "changes": [
+        {
+          "from": "function referencesSession(",
+          "to": "export function referencesSession("
+        },
+        {
+          "from": "function scrubMemoryContent(",
+          "to": "export function scrubMemoryContent("
+        },
+        {
+          "from": "parseUsageCountedSessionIdFromFileName(reference!) ?? reference!",
+          "to": "decodeURIComponent(reference!)"
+        }
+      ],
+      "extraction": "Original pure forget scrub helpers; database lifecycle and external transcript discovery excluded; canonical session IDs decoded without archive filename grammar"
     }
   ]
 }
