@@ -235,6 +235,68 @@
       "source_sha256": "73571b25326281d369087f469842c02444fe39faaecebda4d82ed21ff3a1c29d",
       "port_sha256": "73571b25326281d369087f469842c02444fe39faaecebda4d82ed21ff3a1c29d",
       "changes": []
+    },
+    {
+      "source": "packages/normalization-core/src/cjk-chars.ts",
+      "destination": "packages/memory-core/src/upstream/normalization/cjk-chars.ts",
+      "source_sha256": "92dc3b93cdce2364ccc723ed99957fedd75e9d8946afd4ac7d77aa21dc6e6546",
+      "port_sha256": "92dc3b93cdce2364ccc723ed99957fedd75e9d8946afd4ac7d77aa21dc6e6546",
+      "changes": []
+    },
+    {
+      "source": "packages/normalization-core/src/utf16-slice.ts",
+      "destination": "packages/memory-core/src/upstream/normalization/utf16-slice.ts",
+      "source_sha256": "12fd3212b08522a1523263c92f654151ad01605ee48a0ff58a1256889fb7cb5f",
+      "port_sha256": "12fd3212b08522a1523263c92f654151ad01605ee48a0ff58a1256889fb7cb5f",
+      "changes": []
+    },
+    {
+      "source": "packages/normalization-core/src/expect.ts",
+      "destination": "packages/memory-core/src/upstream/normalization/expect.ts",
+      "source_sha256": "1f35605065875a944903e57c1a147637b4500f9a364aff6403454d9a15378f62",
+      "port_sha256": "1f35605065875a944903e57c1a147637b4500f9a364aff6403454d9a15378f62",
+      "changes": []
+    },
+    {
+      "source": "packages/memory-host-sdk/src/host/hash.ts",
+      "destination": "packages/memory-core/src/upstream/host/hash.ts",
+      "source_sha256": "8ce3032ddeadbf56a4130b16d7ba6924b563fa94e5b16e987e592c2b104676e6",
+      "port_sha256": "8ce3032ddeadbf56a4130b16d7ba6924b563fa94e5b16e987e592c2b104676e6",
+      "changes": []
+    },
+    {
+      "source": "packages/memory-host-sdk/src/host/embedding-inputs.ts",
+      "destination": "packages/memory-core/src/upstream/host/embedding-inputs.ts",
+      "source_sha256": "7ced32b627b31496c804a42d61ea782280c5ad0a6c9675c68968bf4a67961bcf",
+      "port_sha256": "7ced32b627b31496c804a42d61ea782280c5ad0a6c9675c68968bf4a67961bcf",
+      "changes": []
+    },
+    {
+      "source": "packages/memory-host-sdk/src/host/internal.ts",
+      "destination": "packages/memory-core/src/upstream/host/chunking.ts",
+      "source_sha256": "87112e8102e6c5e35f766af21b2bd28e6d2f81a7f937e074ced02b2017e340d1",
+      "port_sha256": "a4da9fd21c55750b0d1ef615964672a014643ac86f380039fcba353105ffb4b5",
+      "symbols": [
+        "MemoryChunk",
+        "MEMORY_CHUNKING_VERSION",
+        "CuratedMarkdownEntry",
+        "splitCuratedMarkdownEntries",
+        "chunkMarkdown",
+        "remapChunkLines",
+        "parseEmbedding",
+        "cosineSimilarity"
+      ],
+      "changes": []
+    },
+    {
+      "source": "packages/memory-host-sdk/src/host/internal.test.ts",
+      "destination": "packages/memory-core/src/upstream/host/chunking.test.ts",
+      "source_sha256": "92f93f08928db475e4e02021505f889702e0c55d10cc273e4b65904d00656172",
+      "port_sha256": "52961429d8fcd53bef7426b205285c3151b9b664ed3039fe112b6405d458171e",
+      "symbols": [
+        "six original chunking/annotation test cases; assertions unchanged"
+      ],
+      "changes": []
     }
   ]
 }

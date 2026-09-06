@@ -26,6 +26,8 @@ export class MarkdownStore {
   readonly root: string;
   private readonly mutex = new Mutex();
   private files = new Map<string, string>();
+  private exclusions: Array<{ path: string; message: string }> = [];
+  diagnostics(): Array<{ path: string; message: string }> { return this.exclusions.map(value => ({ ...value })); }
   private releaseLock?: () => Promise<void>;
   private fault?: Error;
   private closed = false;
@@ -155,6 +157,7 @@ export class MarkdownStore {
   }
   private async load(): Promise<Map<string, string>> {
     const files = new Map<string, string>();
+    const diagnostics: Array<{ path: string; message: string }> = [];
     const visit = async (prefix: string): Promise<void> => {
       const absolute = join(this.root, prefix);
       let entries;
@@ -162,9 +165,17 @@ export class MarkdownStore {
       catch (error) { if ((error as NodeJS.ErrnoException).code === 'ENOENT') return; throw error; }
       for (const entry of entries) {
         const path = `${prefix}/${entry.name}`;
-        if (entry.isSymbolicLink()) continue; // Reconciler reports excluded links.
+        if (entry.isSymbolicLink()) { diagnostics.push({ path, message: 'Symbolic link excluded' }); continue; }
         if (entry.isDirectory()) await visit(path);
-        else if (entry.isFile() && entry.name.endsWith('.md')) { const content = await this.diskContent(path); if (content !== null) files.set(path, content); }
+        else if (entry.isFile() && entry.name.endsWith('.md')) {
+          try { const content = await this.diskContent(path); if (content !== null) files.set(path, content); }
+          catch (error) {
+            // Ordinary source edits must evict stale indexed text. Corrupt durable
+            // state instead stops startup so recall/receipts are never reset.
+            if ((error as NodeJS.ErrnoException).code !== 'ERR_ENCODING_INVALID_ENCODED_DATA' || path.includes('/.state/') || path.startsWith('.state/')) throw error;
+            diagnostics.push({ path, message: 'Invalid UTF-8 source excluded' });
+          }
+        }
       }
     };
     // Avoid following a symlink used as one of the top-level namespaces.
@@ -174,6 +185,7 @@ export class MarkdownStore {
       await visit(prefix);
     }
     const ignore = await this.diskContent('.gitignore'); if (ignore !== null) files.set('.gitignore', ignore);
+    this.exclusions = diagnostics;
     return files;
   }
   async close(): Promise<void> {
