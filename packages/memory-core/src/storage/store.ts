@@ -23,6 +23,7 @@ export interface StoreOptions {
 }
 
 export class MarkdownStore {
+  private readonly receiptFlights=new Map<string,{hash:string;promise:Promise<unknown>}>();
   readonly root: string;
   private readonly mutex = new Mutex();
   private files = new Map<string, string>();
@@ -59,7 +60,7 @@ export class MarkdownStore {
   read(path: string): string | undefined { this.assertHealthy(); return this.files.get(canonicalTarget(path)); }
   async barrier<T>(work: () => Promise<T>): Promise<T> { return this.mutex.run(async () => { this.assertHealthy(); return work(); }); }
   async refresh(): Promise<void> { await this.barrier(async () => { this.files = await this.load(); }); }
-  async mutate<T>(build: (snapshot: Snapshot) => Mutation<T> | Promise<Mutation<T>>): Promise<T> {
+  async mutate<T>(build: (snapshot: Snapshot) => Mutation<T> | Promise<Mutation<T>>, options: { acknowledgePrepared?: boolean } = {}): Promise<T> {
     return this.barrier(async () => {
       const mutation = await build(new Map(this.files));
       const changes = [...mutation.changes].map(([path, content]) => ({ path: canonicalTarget(path), content, old_hash: this.files.has(path) ? sha256(this.files.get(path)!) : null }))
@@ -73,8 +74,10 @@ export class MarkdownStore {
         if ((current === null ? null : sha256(current)) !== change.old_hash) throw new MemoryError('conflict', 'Memory files changed outside the active generation');
       }
       const journal = join(this.root, '.transactions', `${transaction.id}.md`);
+      let prepared=false;
       try {
         await atomicWrite(journal, encodeRecord('@service', 'transaction', transaction.id, transaction));
+        prepared=true;
         await this.options.onBoundary?.('prepared', 0);
         await this.install(transaction);
         await durableRemove(journal);
@@ -83,6 +86,9 @@ export class MarkdownStore {
         // A prepared transaction may already have installed postimages. Never
         // let callers retry against the old generation in this process.
         this.fault = error instanceof Error ? error : new Error(String(error));
+        // A durable prepared receipt will roll forward on restart. This option
+        // is only used to finalize an already-committed write acknowledgment.
+        if(options.acknowledgePrepared&&prepared)return mutation.result;
         throw new MemoryError('storage', 'Memory transaction interrupted; restart to recover its outcome', { cause: error });
       }
       const next = new Map(this.files);
@@ -102,23 +108,42 @@ export class MarkdownStore {
       return { changes, result: undefined };
     });
   }
-  async idempotent<T>(agent: string, key: string, request: unknown, build: (snapshot: Snapshot) => Mutation<T> | Promise<Mutation<T>>): Promise<T> {
+  async idempotent<T>(agent: string, key: string, request: unknown, build: (snapshot: Snapshot) => Mutation<T> | Promise<Mutation<T>>, finish?: (result:T)=>Promise<T>): Promise<T> {
     const path = `agents/${agent}/.state/receipts/${sha256(key)}.md`;
     const requestHash = sha256(JSON.stringify(request));
-    return this.mutate(async snapshot => {
-      const existing = snapshot.get(path);
-      if (existing) {
-        const receipt = decodeRecord(existing);
-        const parsed = z.strictObject({ request_hash: z.string(), response: z.unknown() }).parse(receipt.value);
-        if (receipt.agent !== agent || receipt.key !== key || parsed.request_hash !== requestHash) throw new MemoryError('conflict', 'Idempotency key was already used with another request');
-        return { changes: new Map(), result: parsed.response as T };
-      }
-      const mutation = await build(snapshot);
-      const changes = new Map(mutation.changes);
-      if (changes.has(path)) throw new MemoryError('storage', 'Mutation attempted to overwrite its receipt');
-      changes.set(path, encodeRecord(agent, 'receipt', key, { request_hash: requestHash, response: mutation.result }));
-      return { changes, result: mutation.result };
-    });
+    const flight=this.receiptFlights.get(path);
+    if(flight){if(flight.hash!==requestHash)throw new MemoryError('conflict','Idempotency key was already used with another request');return flight.promise as Promise<T>;}
+    const task=(async()=>{
+      let created=false;
+      const response=await this.mutate(async snapshot => {
+        const existing = snapshot.get(path);
+        if (existing) {
+          const receipt = decodeRecord(existing);
+          const parsed = z.strictObject({ request_hash: z.string(), response: z.unknown() }).parse(receipt.value);
+          if (receipt.agent !== agent || receipt.key !== key || parsed.request_hash !== requestHash) throw new MemoryError('conflict', 'Idempotency key was already used with another request');
+          return { changes: new Map(), result: parsed.response as T };
+        }
+        const mutation = await build(snapshot);
+        const changes = new Map(mutation.changes);
+        if (changes.has(path)) throw new MemoryError('storage', 'Mutation attempted to overwrite its receipt');
+        changes.set(path, encodeRecord(agent, 'receipt', key, { request_hash: requestHash, response: mutation.result }));
+        created=true;
+        return { changes, result: mutation.result };
+      });
+      if(!created||!finish)return response;
+      let final:T;
+      try{final=await finish(response);}catch{return response;}
+      if(JSON.stringify(final)===JSON.stringify(response))return response;
+      try{
+        return await this.mutate(snapshot=>{
+          const receipt=decodeRecord(snapshot.get(path)!);const prior=receipt.value as {request_hash:string;response:unknown};
+          if(receipt.agent!==agent||receipt.key!==key||prior.request_hash!==requestHash||JSON.stringify(prior.response)!==JSON.stringify(response))throw new MemoryError('conflict','Write receipt changed before acknowledgment');
+          return {changes:new Map([[path,encodeRecord(agent,'receipt',key,{request_hash:requestHash,response:final})]]),result:final};
+        },{acknowledgePrepared:true});
+      }catch{return response;}
+    })();
+    this.receiptFlights.set(path,{hash:requestHash,promise:task});
+    try{return await task;}finally{this.receiptFlights.delete(path);}
   }
   private async diskContent(relative: string): Promise<string | null> {
     const path = await safePath(this.root, relative);

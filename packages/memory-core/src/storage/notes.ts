@@ -14,7 +14,7 @@ export type NoteMetadata = z.infer<typeof metadataSchema>;
 export type EntryMetadata = z.infer<typeof entrySchema>;
 export interface NoteDocument { agent: string; path: string; metadata: NoteMetadata; revision: string; content: string; body: string; parserView: string; entries: EntryMetadata[] }
 export interface NoteWrite { operation: 'create' | 'replace' | 'append'; path?: string; id?: string; content: string; tags?: string[]; expected_revision?: string }
-export interface WriteContext { sessionKind?: Provenance['sessionKind']; now?: Date; timezone?: string }
+export interface WriteContext { sessionKind?: Provenance['sessionKind']; now?: Date; timezone?: string; indexAfterCommit?:()=>Promise<boolean> }
 const epoch = '1970-01-01T00:00:00.000Z';
 const unknownOrigin: Provenance = { originClass: 'untrusted', sessionKind: 'unknown', observedAt: 0 };
 const dateOnly = /^memory\/\d{4}-\d{2}-\d{2}\.md$/;
@@ -162,8 +162,8 @@ export class NoteRepository {
       if (Buffer.byteLength(changes.get(fullPath)!) > 1048576) throw new MemoryError('too_large', 'Resulting note exceeds 1 MiB');
       const next = new Map(snapshot); for (const [key, content] of changes) { if (content === null) next.delete(key); else next.set(key, content); }
       const saved = this.read(agent, path, next);
-      return { changes, result: { agent_id: agent, path, id: saved.metadata.id, revision: saved.revision, indexing: 'pending' as const } };
-    });
+      return { changes, result: { agent_id: agent, path, id: saved.metadata.id, revision: saved.revision, indexing: 'pending' as 'pending'|'ready' } };
+    }, async result=>({...result,indexing:await context.indexAfterCommit?.()?'ready' as const:'pending' as const}));
   }
   get(agent: string, path: string, options: { from?: number; lines?: number; revision?: string } = {}) {
     const doc = this.read(agent, path);

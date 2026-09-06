@@ -17,7 +17,9 @@ it('uses real HTTP authentication and shared client for default-self, explicit f
   expect(await a.identity()).toEqual({agent_id:'a',api_version:1});
   expect(await a.sessionCursor('session / one')).toEqual({session_id:'session / one',acknowledged_seq:-1});
   expect((await a.sessionEvents({session_id:'session / one',through_seq:0,events:[{seq:0,source_digest:'0'.repeat(64),skipped_reason:'generated'}]})).acknowledged_seq).toBe(0);
-  const own=await a.write({operation:'create',path:'MEMORY.md',content:'- My orchard.'});
+  const own=await a.write({operation:'create',path:'MEMORY.md',content:'- My orchard.'},{requestId:'original-write'});
+  expect(own.indexing).toBe('ready');
+  expect(await a.write({operation:'create',path:'MEMORY.md',content:'- My orchard.'},{requestId:'original-write'})).toEqual(own);
   const foreign=await b.write({operation:'create',path:'MEMORY.md',content:'- Foreign orchard.',tags:['foreign']});
   expect((await a.search({query:'orchard'})).matches.map(match=>match.agent_id)).toEqual(['a']);
   expect((await a.search({query:'orchard',agents:'all'})).matches).toHaveLength(2);

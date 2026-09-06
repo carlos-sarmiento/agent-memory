@@ -347,3 +347,17 @@ The service test reuses the annotation text and importance/trigger expectations
 from upstream `memory/index.test.ts`. It replaces runtime setup and project-key
 assertions with the service contract and verifies the real worker. This is
 adapter coverage, not a claim that the entire original manager suite is imported.
+
+## Write indexing acknowledgment
+
+The service attempts keyword projection for one second after the Markdown
+transaction has committed and released its writer lock. Concurrent identical
+requests share the in-flight acknowledgment. A ready result is finalized in the
+canonical receipt before replying; failures and deadlines preserve the original
+pending receipt. The index records errors and retains pending reconciliation.
+Search still checks source generations before returning matches.
+
+Receipt finalization may acknowledge a successfully prepared durable journal if
+installation is interrupted: restart rolls that same response forward. The
+store remains faulted until recovery, preventing subsequent operations against
+an old in-memory generation. Tests exercise that boundary and exact replay.

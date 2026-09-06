@@ -61,7 +61,7 @@ export function createMemoryHttpServer(options:HttpOptions){
    else if(path==='sessions/events'&&options.sessions)value=await options.sessions.accept(agent,api.sessionEventsRequest.parse(await body(request)));
    else if(path==='sessions/flush'&&options.sessions)value=await options.sessions.saveFlushCheckpoint(agent,api.flushCheckpointRequest.parse(await body(request)),options.agents[agent]!.timezone);
    else if(path==='get'){const input=api.getRequest.parse(await body(request));value=options.notes.get(own(input.agent),input.path,input);}
-   else if(path==='write'){const input=api.writeRequest.parse(await body(request));value=await options.notes.write(agent,input,requestId(),{timezone:options.agents[agent]!.timezone});}
+   else if(path==='write'){const input=api.writeRequest.parse(await body(request));value=await options.notes.write(agent,input,requestId(),{timezone:options.agents[agent]!.timezone,indexAfterCommit:()=>options.index.acknowledgeWrite()});}
    else if(path==='delete'){const input=api.deleteRequest.parse(await body(request));value=await options.notes.delete(agent,input.path,input.expected_revision,requestId());}
    else if(options.additionalRoute)value=await options.additionalRoute(agent,request,path);
    else throw new MemoryError('not_found','Unknown route');

@@ -18,7 +18,27 @@ export interface RecallRequest {caller:string;input:SearchInput;requestId:string
 export class SearchIndex {
   private recallRecorder?: (request:RecallRequest)=>Promise<boolean>;
   private recallErrors=0;
-  setRecallRecorder(recorder:(request:RecallRequest)=>Promise<boolean>){this.recallRecorder=recorder;}
+  private writeIndexErrors=0;
+  private writeProjection:Promise<unknown>|undefined;
+  private reconciliationNeeded=false;
+  async acknowledgeWrite():Promise<boolean>{
+    const deadline=Date.now()+1000;
+    const work=(async()=>{
+      do{
+        const projection=this.writeProjection??=this.reindex({keywordOnly:true}).finally(()=>{this.writeProjection=undefined;});
+        try{await projection;}catch{return false;}
+        if(this.revision(this.documents())===this.generation)return true;
+      }while(Date.now()<deadline);
+      return false;
+    })().catch(()=>false);
+    let timer:ReturnType<typeof setTimeout>|undefined;
+    try{
+      const ready=await Promise.race([work,new Promise<boolean>(resolve=>{timer=setTimeout(()=>resolve(false),1000);})]);
+      if(!ready){this.writeIndexErrors++;this.reconciliationNeeded=true;}
+      return ready;
+    }finally{clearTimeout(timer);}
+  }
+  setRecallRecorder(recorder: (request: RecallRequest)=>Promise<boolean>){this.recallRecorder=recorder;}
   recallErrorCount(){return this.recallErrors;}
   private serial = new Mutex();
   private sequence = 0;
@@ -50,8 +70,9 @@ export class SearchIndex {
   private revision(documents: ReturnType<SearchIndex['documents']>) { return sha256(JSON.stringify([this.embeddings?.identity ?? '',documents.map(doc=>[doc.agent,doc.path,doc.revision,doc.metadata.provenance])])); }
   private async reconcile(signal?: AbortSignal, keywordOnly = false) {
     signal?.throwIfAborted();
+    if(this.closed||this.fault)throw new MemoryError('not_ready','Search worker unavailable');
     const docs = this.documents(); let generation=this.revision(docs);
-    if (generation===this.generation && (!this.degradation || keywordOnly)) return;
+    if (generation===this.generation && (!this.degradation || keywordOnly)) {this.reconciliationNeeded=false;return;}
     const chunks=projectDocuments(docs); this.degradation=undefined;
     if (this.embeddings && keywordOnly) this.degradation='Semantic projection pending';
     if (this.embeddings && !keywordOnly) {
@@ -68,9 +89,10 @@ export class SearchIndex {
     signal?.throwIfAborted();
     generation=this.revision(docs);
     await this.call('replace',{chunks,generation,model:this.embeddings?.identity ?? ''});
+    this.reconciliationNeeded=false;
     this.generation=generation;this.chunks=new Map(chunks.map(chunk=>[chunk.id,chunk]));
   }
-  status() { return { ready: !!this.generation && !this.fault && !this.closed, generation: this.generation, chunks: this.chunks.size, mode: this.embeddings && !this.degradation ? 'hybrid' : 'keyword', degradation: this.degradation ?? null, recall_errors: this.recallErrors }; }
+  status() { return { ready: !!this.generation && !this.fault && !this.closed, generation: this.generation, chunks: this.chunks.size, mode: this.embeddings && !this.degradation ? 'hybrid' : 'keyword', degradation: this.degradation ?? null, recall_errors: this.recallErrors, indexing_errors: this.writeIndexErrors, reconciliation_pending: this.reconciliationNeeded }; }
   async reindex(options: { signal?: AbortSignal; keywordOnly?: boolean; force?: boolean } = {}) {
     return this.serial.run(async () => {
       options.signal?.throwIfAborted();
