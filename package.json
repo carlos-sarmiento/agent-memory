@@ -17,7 +17,8 @@
     "test:dreaming": "vitest run packages/memory-core/tests/dreaming",
     "test:git": "vitest run packages/memory-server/tests/git",
     "check": "pnpm verify:vendor && pnpm typecheck && pnpm test",
-    "verify:vendor": "node scripts/verify-vendor.mjs"
+    "verify:vendor": "node scripts/verify-vendor.mjs",
+    "openapi": "pnpm build && node scripts/export-openapi.mjs"
   },
   "devDependencies": {
     "@types/node": "^24.7.2",
