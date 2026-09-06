@@ -52,7 +52,7 @@ copy('src/memory-host-sdk/dreaming.ts',`${root}/host/dreaming-config.ts`,[
  ['OpenClawConfig','DreamingHostConfig'],
 ],node=>!(ts.isImportDeclaration(node)&&!node.moduleSpecifier.getText().includes('@openclaw/normalization-core'))&&!(ts.isFunctionDeclaration(node)&&node.name?.text==='resolveMemoryDreamingWorkspaces'));
 // Structural type is the sole consumed service configuration member.
-const configPath=`${root}/host/dreaming-config.ts`;let config=readFileSync(configPath,'utf8');config+='\ntype DreamingHostConfig = { agents?: { defaults?: { userTimezone?: string } } };\n';writeFileSync(configPath,config);manifest.files.find(record=>record.destination===configPath).port_sha256=hash(config);
+const configPath=`${root}/host/dreaming-config.ts`;let config=readFileSync(configPath,'utf8');config+='\nexport type DreamingHostConfig = { agents?: { defaults?: { userTimezone?: string } } };\n';writeFileSync(configPath,config);manifest.files.find(record=>record.destination===configPath).port_sha256=hash(config);
 writeFileSync(`${root}/host/text-utility.ts`,'export * from "../normalization/utf16-slice.js";\nexport * from "../normalization/regexp.js";\n');
 writeFileSync(`${root}/dreaming-state.ts`,'export * from "./host/dreaming-namespaces.js";\nexport * from "../dreaming/state.js";\n');
 copy('src/plugins/runtime/types.ts',`${root}/host/dreaming-completion.ts`,[],node=>ts.isTypeAliasDeclaration(node)&&node.name.text==='SubagentCompleteParams');
@@ -210,5 +210,61 @@ copy(core+'short-term-promotion.test.ts',`${root}/short-term-promotion.test.ts`,
  // The setup call is removed above; each fault finally restores only its spy.
  ['    } finally {\n      }','    } finally {\n      faultSpy.mockRestore();\n    }'],
 ]);
+
+const sessionHost='packages/memory-host-sdk/src/host/session-files.ts';
+copy(sessionHost,`${root}/host/session-types.ts`,[
+ ['export type SessionFileEntry', 'import type { MemoryEntryProvenance, MemorySessionKind } from "./types.js";\nexport type SessionFileEntry'],
+],node=>ts.isTypeAliasDeclaration(node)&&['SessionFileEntry','SessionFileState','BuildSessionEntryOptions'].includes(node.name.text));
+copy('packages/memory-host-sdk/src/host/session-transcript-corpus.ts',`${root}/host/session-corpus-types.ts`,[
+ ['type SessionTranscriptCorpusArtifactKind', 'import type { MemorySessionKind } from "./types.js";\ntype SessionTranscriptCorpusArtifactKind'],
+],node=>ts.isTypeAliasDeclaration(node)&&['SessionTranscriptCorpusArtifactKind','SessionTranscriptCorpusOptions','SessionTranscriptCorpusEntry'].includes(node.name.text));
+copy(sessionHost,`${root}/host/session-render.ts`,[
+ ['function normalizeSessionText','export function normalizeSessionText'],
+ ['function renderSessionExportLines','export function renderSessionExportLines'],
+],node=>(ts.isVariableStatement(node)&&node.getText().includes('const SESSION_EXPORT_CONTENT_WRAP_CHARS'))||(ts.isFunctionDeclaration(node)&&['normalizeSessionText','isHighSurrogate','isLowSurrogate','splitLongSessionLine','renderSessionExportLines'].includes(node.name?.text)));
+writeFileSync(`${root}/host/engine-sessions.ts`,'export * from "../../dreaming/session-source.js";\nexport type { SessionTranscriptCorpusEntry } from "./session-corpus-types.js";\n');
+copy(core+'session-ingestion.ts',`${root}/session-ingestion.ts`,[...replacements,
+ ['openclaw/plugin-sdk/memory-core-host-engine-foundation','./host/text-utility.js'],
+ ['openclaw/plugin-sdk/memory-core-host-engine-sessions','./host/engine-sessions.js'],
+ ['import { createHash }', 'import { settleDreamWrites } from "../dreaming/settle-writes.js";\nimport { createHash }'],
+ ['`${params.day}.txt`', '`${params.day}.md`'],
+ ['path.join("sessions", entry.agentId, entry.sessionId)', 'path.join("sessions", entry.agentId, encodeURIComponent(entry.sessionId))'],
+]);
+
+copy(core+'dreaming-phases.ts',`${root}/dreaming-phases.ts`,[...replacements,
+ ['import type { OpenClawConfig } from "openclaw/plugin-sdk/config-contracts";', 'import type { DreamingHostConfig as OpenClawConfig } from "./host/dreaming-config.js";'],
+ ['import type { OpenClawPluginApi } from "openclaw/plugin-sdk/plugin-entry";', ''],
+ ['type Logger = Pick<OpenClawPluginApi["logger"], "info" | "warn" | "error">;', 'type Logger = { info(message: string): void; warn(message: string): void; error(message: string): void };'],
+ ['openclaw/plugin-sdk/memory-core-host-engine-foundation','./host/text-utility.js'],
+ ['openclaw/plugin-sdk/memory-core-host-engine-sessions','./host/engine-sessions.js'],
+ ['openclaw/plugin-sdk/memory-core-host-runtime-core','./host/memory-artifact-provenance.js'],
+ ['  resolveMemoryDreamingWorkspaces,\n',''],
+ ['function isCheckpointSessionTranscriptPath', 'function resolveSessionAgentsForWorkspace(params: { cfg: OpenClawConfig; workspaceDir: string; primaryWorkspaceDir?: string }): string[] { return [normalizeMemoryCoreWorkspaceKey(params.workspaceDir)]; }\n\nfunction isCheckpointSessionTranscriptPath'],
+],node=>!(ts.isFunctionDeclaration(node)&&node.name?.text==='resolveSessionAgentsForWorkspace'));
+
+copy(core+'session-ingestion.test.ts',`${root}/session-ingestion.test.ts`,[
+ ['openclaw/plugin-sdk/session-store-runtime','../../tests/session-runtime-fixture.js'],
+ ['openclaw/plugin-sdk/sqlite-runtime-testing','../../tests/session-runtime-fixture.js'],
+ ['const tempDirs: string[] = [];', 'vi.mock("./host/engine-sessions.js", () => import("../../tests/session-runtime-fixture.js"));\nvi.mock("./memory-entry-origins.js", () => ({ listMemorySessionTombstones: () => [] }));\nconst tempDirs: string[] = [];'],
+]);
+
+const redactionImports=[
+ ['@openclaw/net-policy/redact-sensitive-url','./redact-sensitive-url.js'],
+ ['@openclaw/normalization-core/utf16-slice','../normalization/utf16-slice.js'],
+ ['@openclaw/normalization-core/string-coerce','../normalization/string-coerce.js'],
+ ['@openclaw/normalization-core','../normalization/expect.js'],
+ ['../../packages/acp-core/src/structured-auth-redaction.js','./structured-auth-redaction.js'],
+ ['../config/types.openclaw.js','./redaction-config.js'],
+ ['./config.js','./redaction-config.js'],
+ ['../security/config-regex.js','./config-regex.js'],
+ ['../infra/map-size.js','./map-size.js'],
+ ['../shared/regexp.js','../normalization/regexp.js'],
+];
+for(const name of ['redact','redact-patterns','redact-bounded','redact-internal','redact-internal-state','secret-redaction-registry'])copy('src/logging/'+name+'.ts',`${root}/host/${name}.ts`,redactionImports);
+for(const name of ['config-regex','safe-regex'])copy('src/security/'+name+'.ts',`${root}/host/${name}.ts`,redactionImports);
+copy('src/infra/map-size.ts',`${root}/host/map-size.ts`);
+copy('packages/net-policy/src/redact-sensitive-url.ts',`${root}/host/redact-sensitive-url.ts`,redactionImports);
+copy('packages/acp-core/src/structured-auth-redaction.ts',`${root}/host/structured-auth-redaction.ts`);
+copy('src/security/safe-regex.test.ts',`${root}/host/safe-regex.test.ts`,redactionImports);
 
 writeFileSync('vendor-manifest.json',JSON.stringify(manifest,null,2)+'\n');

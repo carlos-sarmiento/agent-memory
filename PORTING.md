@@ -171,9 +171,8 @@ and diary markers instead of relying on potentially absent SQLite.
 
 Event normalization is copied; event persistence currently writes UUID Markdown
 records. Event journal sequence/rotation and controller integration remain.
-The session module currently exposes only the copied origin contract and corpus
-path; the actual session-ingestion algorithm is still pending. The light/REM
-phases and live controller are not yet wired.
+The session-ingestion and light/REM algorithms now use the canonical session
+adapter described below. The full controller remains unwired.
 
 ## Promotion application and artifact quarantine
 
@@ -213,3 +212,41 @@ and seven shared-helper assertions pass. Promotion's concurrent write batches
 now await all sibling settlements before throwing an error: otherwise the
 Markdown adapter could release its workspace lock while a sibling still writes.
 The original repair retry assertion exposed this race and passes after the fix.
+
+## Canonical session adapter and light/REM
+
+Session ingestion and light/REM phase code are copied. Agent discovery is
+replaced with the one agent bound to the private workspace. The controller must
+pass a configuration object to enable session discovery, as upstream does.
+Session IDs are URI-encoded only in logical source paths; original IDs remain in
+origin and cursor records. Generated corpus filenames use `.md` in place of
+upstream `.txt` to meet the Markdown-only canonical-store contract. Content and
+upstream supported corpus-path recognition stay unchanged.
+
+`SessionRepository.corpus` captures acknowledged originals from one immutable
+Markdown generation. An explicit async corpus context supplies identity-based
+host reads, refusing foreign agents, arbitrary files and expired contexts. The
+upstream `transcriptSource: sqlite` discriminator is retained internally for its
+identity-based branch; no database is involved. Source sequences map to one-based
+source lines. Partial events stay out; skips keep original positions; only
+interactive text reaches phase evidence. Activity timestamps and content sizes
+come from source events, remaining stable after relocation.
+
+The line wrapper, surrogate handling, provenance types and source-entry types
+are copied. OpenClaw's redaction algorithms and safe-pattern compiler are copied
+with explicit service configuration replacing ambient logging settings. The
+adapter applies transcript-persistence text redaction before session-view
+redaction, matching upstream's two boundaries without changing source-event
+Markdown. The upstream API-key redaction expectation is retained in the adapter
+integration fixture.
+
+All five original ingestion assertions remain. Their test-only runtime fixture
+supplies metadata and JSONL reads instead of an OpenClaw database; an empty
+upstream origin store is represented by an empty tombstone fixture. These test
+fixtures do not enable external-file ingestion in the service.
+
+New adapter integration tests persist segmented originals and explicit skips,
+relocate the Markdown checkout, project source lines and provenance, exercise
+80-entry ingestion caps across light/REM runs, and check deduplication and
+Unicode/secret handling. Detached-context and foreign-corpus calls fail. The
+larger original phase suite and the complete canonical controller gate remain.

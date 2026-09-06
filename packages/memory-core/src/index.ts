@@ -7,3 +7,4 @@ export * from './upstream/memory/temporal-decay.js';
 export * from './storage/notes.js';
 export * from './upstream/host/chunking.js';
 export * from './search/index.js';
+export * from './dreaming/session-source.js';

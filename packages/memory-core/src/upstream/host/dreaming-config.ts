@@ -612,4 +612,4 @@ export function isSameMemoryDreamingDay(
   );
 }
 
-type DreamingHostConfig = { agents?: { defaults?: { userTimezone?: string } } };
+export type DreamingHostConfig = { agents?: { defaults?: { userTimezone?: string } } };

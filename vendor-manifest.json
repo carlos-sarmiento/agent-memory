@@ -1414,7 +1414,7 @@
       "source": "src/memory-host-sdk/dreaming.ts",
       "destination": "packages/memory-core/src/upstream/host/dreaming-config.ts",
       "source_sha256": "fd0d371b9aa129a0737099923055c8e91db268af448db234a87a75ba16f9bd8d",
-      "port_sha256": "80a93a1db9edc051d2b775a421a6efacd319452f84307cb32629c10b84519e52",
+      "port_sha256": "1a1637ee4ff1ca4989c5787a05fff38767fb95025af69f8d157fe81ee03f6051",
       "changes": [
         {
           "from": "@openclaw/normalization-core/",
@@ -3670,6 +3670,768 @@
         {
           "from": "    } finally {\n      }",
           "to": "    } finally {\n      faultSpy.mockRestore();\n    }"
+        }
+      ]
+    },
+    {
+      "source": "packages/memory-host-sdk/src/host/session-files.ts",
+      "destination": "packages/memory-core/src/upstream/host/session-types.ts",
+      "source_sha256": "f5dc7852ff90ef386fc80d5904aaacd86305e1ea5b74319a4f6731b2b16d63b2",
+      "port_sha256": "b7ca4d072b1543cbdfd40c8a570e81ec1882c95c92cc2ad7f6bc1ffd102ecfb5",
+      "changes": [
+        {
+          "from": "export type SessionFileEntry",
+          "to": "import type { MemoryEntryProvenance, MemorySessionKind } from \"./types.js\";\nexport type SessionFileEntry"
+        }
+      ],
+      "extraction": "TypeScript AST; selected host-independent declarations"
+    },
+    {
+      "source": "packages/memory-host-sdk/src/host/session-transcript-corpus.ts",
+      "destination": "packages/memory-core/src/upstream/host/session-corpus-types.ts",
+      "source_sha256": "24ae8611a491b3a6b44e3003e9d71f736149557a57fd893ebfbcd5cd651b401b",
+      "port_sha256": "c8dbe8bfa8a5a7b684b9e9fe97f720dce61de12c32d2fc05ea9112b8341163c4",
+      "changes": [
+        {
+          "from": "type SessionTranscriptCorpusArtifactKind",
+          "to": "import type { MemorySessionKind } from \"./types.js\";\ntype SessionTranscriptCorpusArtifactKind"
+        }
+      ],
+      "extraction": "TypeScript AST; selected host-independent declarations"
+    },
+    {
+      "source": "packages/memory-host-sdk/src/host/session-files.ts",
+      "destination": "packages/memory-core/src/upstream/host/session-render.ts",
+      "source_sha256": "f5dc7852ff90ef386fc80d5904aaacd86305e1ea5b74319a4f6731b2b16d63b2",
+      "port_sha256": "17c773789721dc9d95a1ecc628e5918459e36271df83f2bbdd1bac9d91c76e98",
+      "changes": [
+        {
+          "from": "function normalizeSessionText",
+          "to": "export function normalizeSessionText"
+        },
+        {
+          "from": "function renderSessionExportLines",
+          "to": "export function renderSessionExportLines"
+        }
+      ],
+      "extraction": "TypeScript AST; selected host-independent declarations"
+    },
+    {
+      "source": "extensions/memory-core/src/session-ingestion.ts",
+      "destination": "packages/memory-core/src/upstream/session-ingestion.ts",
+      "source_sha256": "9d85cd18d4d0a6fa7c3e63c279d106a40547f8a383812fa0459494ad24721801",
+      "port_sha256": "0f7f1118bd8a01c73eab60f074ab066638b0c60ea27b5e92809bada8fe7d48a4",
+      "changes": [
+        {
+          "from": "await Promise.all([\n    writeMemoryCoreWorkspaceEntries",
+          "to": "await settleDreamWrites([\n    writeMemoryCoreWorkspaceEntries"
+        },
+        {
+          "from": "await Promise.all([\n        writeStore",
+          "to": "await settleDreamWrites([\n        writeStore"
+        },
+        {
+          "from": "openclaw/plugin-sdk/string-coerce-runtime",
+          "to": "./host/string-coerce.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/text-utility-runtime",
+          "to": "./host/text-utility.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/number-runtime",
+          "to": "./normalization/number-coercion.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/memory-core-host-runtime-files",
+          "to": "./host/types.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/memory-core-host-status",
+          "to": "./host/dreaming-config.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/memory-core-host-engine-curated",
+          "to": "./host/curated-annotations.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/expect-runtime",
+          "to": "./normalization/expect.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/error-runtime",
+          "to": "./host/errors.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/keyed-async-queue",
+          "to": "./host/keyed-async-queue.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/plugin-state-runtime",
+          "to": "./host/plugin-state-types.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/process-runtime",
+          "to": "./host/pid-alive.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/runtime-env",
+          "to": "./host/sleep.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/memory-host-markdown",
+          "to": "./host/managed-markdown.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/security-runtime",
+          "to": "./host/security.js"
+        },
+        {
+          "from": "import(\"./dreaming-narrative.js\").DreamingCompletion",
+          "to": "import(\"./host/dreaming-completion.js\").DreamingCompletion"
+        },
+        {
+          "from": "openclaw/plugin-sdk/memory-core-host-engine-foundation",
+          "to": "./host/text-utility.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/memory-core-host-engine-sessions",
+          "to": "./host/engine-sessions.js"
+        },
+        {
+          "from": "import { createHash }",
+          "to": "import { settleDreamWrites } from \"../dreaming/settle-writes.js\";\nimport { createHash }"
+        },
+        {
+          "from": "`${params.day}.txt`",
+          "to": "`${params.day}.md`"
+        },
+        {
+          "from": "path.join(\"sessions\", entry.agentId, entry.sessionId)",
+          "to": "path.join(\"sessions\", entry.agentId, encodeURIComponent(entry.sessionId))"
+        }
+      ]
+    },
+    {
+      "source": "extensions/memory-core/src/dreaming-phases.ts",
+      "destination": "packages/memory-core/src/upstream/dreaming-phases.ts",
+      "source_sha256": "f0d68912f8c8f320bfd62b4173932d193bc3ba8efd696599e7a9cf16ae73b3d7",
+      "port_sha256": "88fe46b16f3152ef75821bdc07b4e5463b26052f58a74bc07aca914ff4326a2d",
+      "changes": [
+        {
+          "from": "await Promise.all([\n    writeMemoryCoreWorkspaceEntries",
+          "to": "await settleDreamWrites([\n    writeMemoryCoreWorkspaceEntries"
+        },
+        {
+          "from": "await Promise.all([\n        writeStore",
+          "to": "await settleDreamWrites([\n        writeStore"
+        },
+        {
+          "from": "openclaw/plugin-sdk/string-coerce-runtime",
+          "to": "./host/string-coerce.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/text-utility-runtime",
+          "to": "./host/text-utility.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/number-runtime",
+          "to": "./normalization/number-coercion.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/memory-core-host-runtime-files",
+          "to": "./host/types.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/memory-core-host-status",
+          "to": "./host/dreaming-config.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/memory-core-host-engine-curated",
+          "to": "./host/curated-annotations.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/expect-runtime",
+          "to": "./normalization/expect.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/error-runtime",
+          "to": "./host/errors.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/keyed-async-queue",
+          "to": "./host/keyed-async-queue.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/plugin-state-runtime",
+          "to": "./host/plugin-state-types.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/process-runtime",
+          "to": "./host/pid-alive.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/runtime-env",
+          "to": "./host/sleep.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/memory-host-markdown",
+          "to": "./host/managed-markdown.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/security-runtime",
+          "to": "./host/security.js"
+        },
+        {
+          "from": "import(\"./dreaming-narrative.js\").DreamingCompletion",
+          "to": "import(\"./host/dreaming-completion.js\").DreamingCompletion"
+        },
+        {
+          "from": "import type { OpenClawConfig } from \"openclaw/plugin-sdk/config-contracts\";",
+          "to": "import type { DreamingHostConfig as OpenClawConfig } from \"./host/dreaming-config.js\";"
+        },
+        {
+          "from": "import type { OpenClawPluginApi } from \"openclaw/plugin-sdk/plugin-entry\";",
+          "to": ""
+        },
+        {
+          "from": "type Logger = Pick<OpenClawPluginApi[\"logger\"], \"info\" | \"warn\" | \"error\">;",
+          "to": "type Logger = { info(message: string): void; warn(message: string): void; error(message: string): void };"
+        },
+        {
+          "from": "openclaw/plugin-sdk/memory-core-host-engine-foundation",
+          "to": "./host/text-utility.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/memory-core-host-engine-sessions",
+          "to": "./host/engine-sessions.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/memory-core-host-runtime-core",
+          "to": "./host/memory-artifact-provenance.js"
+        },
+        {
+          "from": "  resolveMemoryDreamingWorkspaces,\n",
+          "to": ""
+        },
+        {
+          "from": "function isCheckpointSessionTranscriptPath",
+          "to": "function resolveSessionAgentsForWorkspace(params: { cfg: OpenClawConfig; workspaceDir: string; primaryWorkspaceDir?: string }): string[] { return [normalizeMemoryCoreWorkspaceKey(params.workspaceDir)]; }\n\nfunction isCheckpointSessionTranscriptPath"
+        }
+      ],
+      "extraction": "TypeScript AST; selected host-independent declarations"
+    },
+    {
+      "source": "extensions/memory-core/src/session-ingestion.test.ts",
+      "destination": "packages/memory-core/src/upstream/session-ingestion.test.ts",
+      "source_sha256": "c324eb1e7b54dcfee8476a55ad409360f268627e84953a670afec2aec0c9315b",
+      "port_sha256": "c3ed72e5ffb699fec2a2a343ce509ccaf3368cf345d9fbca51d2bbcd531e05c4",
+      "changes": [
+        {
+          "from": "openclaw/plugin-sdk/session-store-runtime",
+          "to": "../../tests/session-runtime-fixture.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/sqlite-runtime-testing",
+          "to": "../../tests/session-runtime-fixture.js"
+        },
+        {
+          "from": "const tempDirs: string[] = [];",
+          "to": "vi.mock(\"./host/engine-sessions.js\", () => import(\"../../tests/session-runtime-fixture.js\"));\nvi.mock(\"./memory-entry-origins.js\", () => ({ listMemorySessionTombstones: () => [] }));\nconst tempDirs: string[] = [];"
+        }
+      ]
+    },
+    {
+      "source": "src/logging/redact.ts",
+      "destination": "packages/memory-core/src/upstream/host/redact.ts",
+      "source_sha256": "3a8899eca7918b82032284339c5ff1a94f269808d03d6ffc556f001d12c2841b",
+      "port_sha256": "c733217920f92631edc59744b0bde181dd2b303ac8520d8e511b7fc77019acec",
+      "changes": [
+        {
+          "from": "@openclaw/net-policy/redact-sensitive-url",
+          "to": "./redact-sensitive-url.js"
+        },
+        {
+          "from": "@openclaw/normalization-core/utf16-slice",
+          "to": "../normalization/utf16-slice.js"
+        },
+        {
+          "from": "@openclaw/normalization-core/string-coerce",
+          "to": "../normalization/string-coerce.js"
+        },
+        {
+          "from": "@openclaw/normalization-core",
+          "to": "../normalization/expect.js"
+        },
+        {
+          "from": "../../packages/acp-core/src/structured-auth-redaction.js",
+          "to": "./structured-auth-redaction.js"
+        },
+        {
+          "from": "../config/types.openclaw.js",
+          "to": "./redaction-config.js"
+        },
+        {
+          "from": "./config.js",
+          "to": "./redaction-config.js"
+        },
+        {
+          "from": "../security/config-regex.js",
+          "to": "./config-regex.js"
+        },
+        {
+          "from": "../infra/map-size.js",
+          "to": "./map-size.js"
+        },
+        {
+          "from": "../shared/regexp.js",
+          "to": "../normalization/regexp.js"
+        }
+      ]
+    },
+    {
+      "source": "src/logging/redact-patterns.ts",
+      "destination": "packages/memory-core/src/upstream/host/redact-patterns.ts",
+      "source_sha256": "e805724ccc18b9df07e52d84bfcf2bba34601b7e43b5bd1dfc5f485f72d96b2d",
+      "port_sha256": "1c9e4fa53f6ef61a61ef9467629f55ef1015ed80814a370e86e8b73d1e1e9ce5",
+      "changes": [
+        {
+          "from": "@openclaw/net-policy/redact-sensitive-url",
+          "to": "./redact-sensitive-url.js"
+        },
+        {
+          "from": "@openclaw/normalization-core/utf16-slice",
+          "to": "../normalization/utf16-slice.js"
+        },
+        {
+          "from": "@openclaw/normalization-core/string-coerce",
+          "to": "../normalization/string-coerce.js"
+        },
+        {
+          "from": "@openclaw/normalization-core",
+          "to": "../normalization/expect.js"
+        },
+        {
+          "from": "../../packages/acp-core/src/structured-auth-redaction.js",
+          "to": "./structured-auth-redaction.js"
+        },
+        {
+          "from": "../config/types.openclaw.js",
+          "to": "./redaction-config.js"
+        },
+        {
+          "from": "./config.js",
+          "to": "./redaction-config.js"
+        },
+        {
+          "from": "../security/config-regex.js",
+          "to": "./config-regex.js"
+        },
+        {
+          "from": "../infra/map-size.js",
+          "to": "./map-size.js"
+        },
+        {
+          "from": "../shared/regexp.js",
+          "to": "../normalization/regexp.js"
+        }
+      ]
+    },
+    {
+      "source": "src/logging/redact-bounded.ts",
+      "destination": "packages/memory-core/src/upstream/host/redact-bounded.ts",
+      "source_sha256": "517f401061eb3fe889d580b6374bfcbc6f5e7e6dcfd1cceb8990b694415080ce",
+      "port_sha256": "517f401061eb3fe889d580b6374bfcbc6f5e7e6dcfd1cceb8990b694415080ce",
+      "changes": [
+        {
+          "from": "@openclaw/net-policy/redact-sensitive-url",
+          "to": "./redact-sensitive-url.js"
+        },
+        {
+          "from": "@openclaw/normalization-core/utf16-slice",
+          "to": "../normalization/utf16-slice.js"
+        },
+        {
+          "from": "@openclaw/normalization-core/string-coerce",
+          "to": "../normalization/string-coerce.js"
+        },
+        {
+          "from": "@openclaw/normalization-core",
+          "to": "../normalization/expect.js"
+        },
+        {
+          "from": "../../packages/acp-core/src/structured-auth-redaction.js",
+          "to": "./structured-auth-redaction.js"
+        },
+        {
+          "from": "../config/types.openclaw.js",
+          "to": "./redaction-config.js"
+        },
+        {
+          "from": "./config.js",
+          "to": "./redaction-config.js"
+        },
+        {
+          "from": "../security/config-regex.js",
+          "to": "./config-regex.js"
+        },
+        {
+          "from": "../infra/map-size.js",
+          "to": "./map-size.js"
+        },
+        {
+          "from": "../shared/regexp.js",
+          "to": "../normalization/regexp.js"
+        }
+      ]
+    },
+    {
+      "source": "src/logging/redact-internal.ts",
+      "destination": "packages/memory-core/src/upstream/host/redact-internal.ts",
+      "source_sha256": "94c6f91db6b2de7e9e2f0b586c8e6b2d97770269ac0cc1a3bd7230524e2e4bb4",
+      "port_sha256": "3ccb8009ec4207a921eb104c03c9d211a717864e262ca6f6ee56a99b19db70a0",
+      "changes": [
+        {
+          "from": "@openclaw/net-policy/redact-sensitive-url",
+          "to": "./redact-sensitive-url.js"
+        },
+        {
+          "from": "@openclaw/normalization-core/utf16-slice",
+          "to": "../normalization/utf16-slice.js"
+        },
+        {
+          "from": "@openclaw/normalization-core/string-coerce",
+          "to": "../normalization/string-coerce.js"
+        },
+        {
+          "from": "@openclaw/normalization-core",
+          "to": "../normalization/expect.js"
+        },
+        {
+          "from": "../../packages/acp-core/src/structured-auth-redaction.js",
+          "to": "./structured-auth-redaction.js"
+        },
+        {
+          "from": "../config/types.openclaw.js",
+          "to": "./redaction-config.js"
+        },
+        {
+          "from": "./config.js",
+          "to": "./redaction-config.js"
+        },
+        {
+          "from": "../security/config-regex.js",
+          "to": "./config-regex.js"
+        },
+        {
+          "from": "../infra/map-size.js",
+          "to": "./map-size.js"
+        },
+        {
+          "from": "../shared/regexp.js",
+          "to": "../normalization/regexp.js"
+        }
+      ]
+    },
+    {
+      "source": "src/logging/redact-internal-state.ts",
+      "destination": "packages/memory-core/src/upstream/host/redact-internal-state.ts",
+      "source_sha256": "18e41c11cd229a075424e30ba5165bf6364dd1a9a6e836a68c437583c035ae77",
+      "port_sha256": "729b365175590ddac3cf8ca23255f17d8c16b70891e78a5da77a292e116181f2",
+      "changes": [
+        {
+          "from": "@openclaw/net-policy/redact-sensitive-url",
+          "to": "./redact-sensitive-url.js"
+        },
+        {
+          "from": "@openclaw/normalization-core/utf16-slice",
+          "to": "../normalization/utf16-slice.js"
+        },
+        {
+          "from": "@openclaw/normalization-core/string-coerce",
+          "to": "../normalization/string-coerce.js"
+        },
+        {
+          "from": "@openclaw/normalization-core",
+          "to": "../normalization/expect.js"
+        },
+        {
+          "from": "../../packages/acp-core/src/structured-auth-redaction.js",
+          "to": "./structured-auth-redaction.js"
+        },
+        {
+          "from": "../config/types.openclaw.js",
+          "to": "./redaction-config.js"
+        },
+        {
+          "from": "./config.js",
+          "to": "./redaction-config.js"
+        },
+        {
+          "from": "../security/config-regex.js",
+          "to": "./config-regex.js"
+        },
+        {
+          "from": "../infra/map-size.js",
+          "to": "./map-size.js"
+        },
+        {
+          "from": "../shared/regexp.js",
+          "to": "../normalization/regexp.js"
+        }
+      ]
+    },
+    {
+      "source": "src/logging/secret-redaction-registry.ts",
+      "destination": "packages/memory-core/src/upstream/host/secret-redaction-registry.ts",
+      "source_sha256": "2771239184bc0510e59d7a4c22cfca53c2c1b09a6eb27dcc3d0dfe7935c92ecb",
+      "port_sha256": "246dbab7677b1227de2804a815d745a77f3b04f4d390c44c392f058d197c9d59",
+      "changes": [
+        {
+          "from": "@openclaw/net-policy/redact-sensitive-url",
+          "to": "./redact-sensitive-url.js"
+        },
+        {
+          "from": "@openclaw/normalization-core/utf16-slice",
+          "to": "../normalization/utf16-slice.js"
+        },
+        {
+          "from": "@openclaw/normalization-core/string-coerce",
+          "to": "../normalization/string-coerce.js"
+        },
+        {
+          "from": "@openclaw/normalization-core",
+          "to": "../normalization/expect.js"
+        },
+        {
+          "from": "../../packages/acp-core/src/structured-auth-redaction.js",
+          "to": "./structured-auth-redaction.js"
+        },
+        {
+          "from": "../config/types.openclaw.js",
+          "to": "./redaction-config.js"
+        },
+        {
+          "from": "./config.js",
+          "to": "./redaction-config.js"
+        },
+        {
+          "from": "../security/config-regex.js",
+          "to": "./config-regex.js"
+        },
+        {
+          "from": "../infra/map-size.js",
+          "to": "./map-size.js"
+        },
+        {
+          "from": "../shared/regexp.js",
+          "to": "../normalization/regexp.js"
+        }
+      ]
+    },
+    {
+      "source": "src/security/config-regex.ts",
+      "destination": "packages/memory-core/src/upstream/host/config-regex.ts",
+      "source_sha256": "438a598fcaebefc20d5e612c52f189bc2a32b83a492399917407e63128d8a1b5",
+      "port_sha256": "438a598fcaebefc20d5e612c52f189bc2a32b83a492399917407e63128d8a1b5",
+      "changes": [
+        {
+          "from": "@openclaw/net-policy/redact-sensitive-url",
+          "to": "./redact-sensitive-url.js"
+        },
+        {
+          "from": "@openclaw/normalization-core/utf16-slice",
+          "to": "../normalization/utf16-slice.js"
+        },
+        {
+          "from": "@openclaw/normalization-core/string-coerce",
+          "to": "../normalization/string-coerce.js"
+        },
+        {
+          "from": "@openclaw/normalization-core",
+          "to": "../normalization/expect.js"
+        },
+        {
+          "from": "../../packages/acp-core/src/structured-auth-redaction.js",
+          "to": "./structured-auth-redaction.js"
+        },
+        {
+          "from": "../config/types.openclaw.js",
+          "to": "./redaction-config.js"
+        },
+        {
+          "from": "./config.js",
+          "to": "./redaction-config.js"
+        },
+        {
+          "from": "../security/config-regex.js",
+          "to": "./config-regex.js"
+        },
+        {
+          "from": "../infra/map-size.js",
+          "to": "./map-size.js"
+        },
+        {
+          "from": "../shared/regexp.js",
+          "to": "../normalization/regexp.js"
+        }
+      ]
+    },
+    {
+      "source": "src/security/safe-regex.ts",
+      "destination": "packages/memory-core/src/upstream/host/safe-regex.ts",
+      "source_sha256": "cba836dbec22c689cb0a4d8e858e94468cb3e9b04b6693d96de8b8432aac7b38",
+      "port_sha256": "e9610df55072185b65541e465c8d97dfbb097d987a538bfafbe4b7c5ce7b3d8f",
+      "changes": [
+        {
+          "from": "@openclaw/net-policy/redact-sensitive-url",
+          "to": "./redact-sensitive-url.js"
+        },
+        {
+          "from": "@openclaw/normalization-core/utf16-slice",
+          "to": "../normalization/utf16-slice.js"
+        },
+        {
+          "from": "@openclaw/normalization-core/string-coerce",
+          "to": "../normalization/string-coerce.js"
+        },
+        {
+          "from": "@openclaw/normalization-core",
+          "to": "../normalization/expect.js"
+        },
+        {
+          "from": "../../packages/acp-core/src/structured-auth-redaction.js",
+          "to": "./structured-auth-redaction.js"
+        },
+        {
+          "from": "../config/types.openclaw.js",
+          "to": "./redaction-config.js"
+        },
+        {
+          "from": "./config.js",
+          "to": "./redaction-config.js"
+        },
+        {
+          "from": "../security/config-regex.js",
+          "to": "./config-regex.js"
+        },
+        {
+          "from": "../infra/map-size.js",
+          "to": "./map-size.js"
+        },
+        {
+          "from": "../shared/regexp.js",
+          "to": "../normalization/regexp.js"
+        }
+      ]
+    },
+    {
+      "source": "src/infra/map-size.ts",
+      "destination": "packages/memory-core/src/upstream/host/map-size.ts",
+      "source_sha256": "b021e343db7af655b6a303623f5026b371cb5d0bcd21e7e8b2bdce25bfc5d1f4",
+      "port_sha256": "b021e343db7af655b6a303623f5026b371cb5d0bcd21e7e8b2bdce25bfc5d1f4",
+      "changes": []
+    },
+    {
+      "source": "packages/net-policy/src/redact-sensitive-url.ts",
+      "destination": "packages/memory-core/src/upstream/host/redact-sensitive-url.ts",
+      "source_sha256": "b3426e574fe3c669ef09943bb0c57b0281f22d848e5b99e71f612d1604581fe4",
+      "port_sha256": "6c71eb5460257ee3bbcfaddaaf58d6cd188f204d9ac24eb706f66dc42e8fb4bb",
+      "changes": [
+        {
+          "from": "@openclaw/net-policy/redact-sensitive-url",
+          "to": "./redact-sensitive-url.js"
+        },
+        {
+          "from": "@openclaw/normalization-core/utf16-slice",
+          "to": "../normalization/utf16-slice.js"
+        },
+        {
+          "from": "@openclaw/normalization-core/string-coerce",
+          "to": "../normalization/string-coerce.js"
+        },
+        {
+          "from": "@openclaw/normalization-core",
+          "to": "../normalization/expect.js"
+        },
+        {
+          "from": "../../packages/acp-core/src/structured-auth-redaction.js",
+          "to": "./structured-auth-redaction.js"
+        },
+        {
+          "from": "../config/types.openclaw.js",
+          "to": "./redaction-config.js"
+        },
+        {
+          "from": "./config.js",
+          "to": "./redaction-config.js"
+        },
+        {
+          "from": "../security/config-regex.js",
+          "to": "./config-regex.js"
+        },
+        {
+          "from": "../infra/map-size.js",
+          "to": "./map-size.js"
+        },
+        {
+          "from": "../shared/regexp.js",
+          "to": "../normalization/regexp.js"
+        }
+      ]
+    },
+    {
+      "source": "packages/acp-core/src/structured-auth-redaction.ts",
+      "destination": "packages/memory-core/src/upstream/host/structured-auth-redaction.ts",
+      "source_sha256": "89b688a53b1648dc1e89831d8ff4716cadd0c41778659bce29a66aa7f3768517",
+      "port_sha256": "89b688a53b1648dc1e89831d8ff4716cadd0c41778659bce29a66aa7f3768517",
+      "changes": []
+    },
+    {
+      "source": "src/security/safe-regex.test.ts",
+      "destination": "packages/memory-core/src/upstream/host/safe-regex.test.ts",
+      "source_sha256": "e0f3feb03176f1c1dc384f6f10399fa26b8b3050180e1bab9a1d544f6a0617b5",
+      "port_sha256": "e0f3feb03176f1c1dc384f6f10399fa26b8b3050180e1bab9a1d544f6a0617b5",
+      "changes": [
+        {
+          "from": "@openclaw/net-policy/redact-sensitive-url",
+          "to": "./redact-sensitive-url.js"
+        },
+        {
+          "from": "@openclaw/normalization-core/utf16-slice",
+          "to": "../normalization/utf16-slice.js"
+        },
+        {
+          "from": "@openclaw/normalization-core/string-coerce",
+          "to": "../normalization/string-coerce.js"
+        },
+        {
+          "from": "@openclaw/normalization-core",
+          "to": "../normalization/expect.js"
+        },
+        {
+          "from": "../../packages/acp-core/src/structured-auth-redaction.js",
+          "to": "./structured-auth-redaction.js"
+        },
+        {
+          "from": "../config/types.openclaw.js",
+          "to": "./redaction-config.js"
+        },
+        {
+          "from": "./config.js",
+          "to": "./redaction-config.js"
+        },
+        {
+          "from": "../security/config-regex.js",
+          "to": "./config-regex.js"
+        },
+        {
+          "from": "../infra/map-size.js",
+          "to": "./map-size.js"
+        },
+        {
+          "from": "../shared/regexp.js",
+          "to": "../normalization/regexp.js"
         }
       ]
     }

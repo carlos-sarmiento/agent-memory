@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import * as api from '@oripoto/memory-client';
-import { MarkdownStore,MemoryError,encodeRecord,decodeRecord,sha256,type Snapshot } from '@oripoto/memory-core';
+import { MarkdownStore,MemoryError,encodeRecord,decodeRecord,sha256,type Snapshot,type CanonicalSession } from '@oripoto/memory-core';
 type TextEvent=z.infer<typeof api.sessionTextEvent>;
 type SkipEvent=z.infer<typeof api.sessionSkipEvent>;
 const metadata=z.strictObject({seq:z.number().int().nonnegative(),time:z.string().datetime(),role:z.enum(['user','assistant']),source_digest:api.revision,source_message_id:z.string().nullable(),author_id:z.string().nullable(),origin_class:z.enum(['owner','agent','system','untrusted']),session_kind:z.enum(['interactive','cron','heartbeat','subagent','unknown']),part_count:z.number().int().min(1).max(256)});
@@ -52,9 +52,21 @@ export class SessionRepository{
    return{changes,result:{session_id:session,acknowledged_seq:cursor.acknowledged_seq}};
   });
  }
+ /** Captures acknowledged originals from one immutable canonical generation. */
+ corpus(agent:string,snapshot:Snapshot=this.store.snapshot()):CanonicalSession[]{
+  api.agentId.parse(agent);const prefix=`agents/${agent}/.state/records/session-export-cursor/`;const sessions:CanonicalSession[]=[];
+  for(const[path,bytes]of snapshot){
+   if(!path.startsWith(prefix))continue;
+   const record=decodeRecord(bytes);api.sessionId.parse(record.key);
+   if(path!==cursorPath(agent,record.key))throw new MemoryError('storage','Session cursor path mismatch');
+   const cursor=this.cursorState(agent,record.key,snapshot);
+   sessions.push({sessionId:record.key,acknowledgedSeq:cursor.acknowledged_seq,events:this.events(agent,record.key,snapshot)});
+  }
+  return sessions.sort((a,b)=>a.sessionId.localeCompare(b.sessionId));
+ }
  /** Controller-only original source view; generated corpus is maintained upstream. */
- events(agent:string,session:string):Array<SkipEvent|Omit<TextEvent,'part_count'|'part_index'>>{
-  const snapshot=this.store.snapshot();const cursor=this.cursorState(agent,session,snapshot);const result:Array<SkipEvent|Omit<TextEvent,'part_count'|'part_index'>>=[];
+ events(agent:string,session:string,snapshot:Snapshot=this.store.snapshot()):Array<SkipEvent|Omit<TextEvent,'part_count'|'part_index'>>{
+  const cursor=this.cursorState(agent,session,snapshot);const result:Array<SkipEvent|Omit<TextEvent,'part_count'|'part_index'>>=[];
   for(let seq=0;seq<=cursor.acknowledged_seq;seq++){
    const state=this.read(agent,session,seq,snapshot);if(!state||!complete(state))throw new MemoryError('storage','Acknowledged session source is missing');
    if(state.kind==='skip')result.push(state.event);
