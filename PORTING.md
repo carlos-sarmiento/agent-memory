@@ -93,8 +93,10 @@ sparse-target assertion to fail; restoring the scoped view passes.
 
 The HTTP embedding adapter validates finite nonzero vectors, dimensions, indexed
 response order, bounded batches, explicit credentials, cancellation and cache
-identity. It rejects a changed embedding space instead of mixing vectors.
-Actual provider validation and durable recall recording remain outstanding.
+identity. Exact-space vectors persist in the disposable cache. Dimension
+changes restart the batch and advance the index generation without mixing
+vectors. Actual provider validation remains outstanding. Returned self recalls
+are recorded through canonical Markdown state.
 
 ## Dreaming scoring and keyed state
 
@@ -169,8 +171,19 @@ foreign-write rejection, relocation and detached-scope reloading. Origin
 reservation retains its original algorithm. Pruning retains canonical curated
 and diary markers instead of relying on potentially absent SQLite.
 
-Event normalization is copied; event persistence currently writes UUID Markdown
-records. Event journal sequence/rotation and controller integration remain.
+The complete original event store and event-reader modules are now ported.
+Their normalization, event keys, sequence cursor, limit handling and diagnostic
+filtering remain unchanged. Nine original journal tests pass through the
+Markdown backend, including backwards-clock rotation and retention timestamps.
+The underlying synchronous journal operations run only inside private scratch;
+canonical publication still uses the whole-agent writer transaction. Recall
+scratch copies include prior event records and cursors to preserve sequencing.
+
+The service scopes the 10,000-event retention budget to each agent, since one
+agent's scratch publication cannot prune another agent's state. Namespace keys
+hash stable agent identity instead of the host workspace path. Unrelated
+persistent-dedupe suites from the same upstream test file are outside this
+journal extraction and are explicitly recorded as such in the manifest.
 The session-ingestion and light/REM algorithms now use the canonical session
 adapter described below. The full controller remains unwired.
 

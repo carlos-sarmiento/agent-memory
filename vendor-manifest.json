@@ -4531,6 +4531,54 @@
           "boundary": "Extract unchanged pure nonempty filter with local structural chunk type."
         }
       ]
+    },
+    {
+      "source": "src/memory-host-sdk/event-store.ts",
+      "destination": "packages/memory-core/src/upstream/host/event-store.ts",
+      "source_sha256": "862734b61e0c256dfb422c17574890f8f1a1dcc015e215fcc95982637b13217e",
+      "port_sha256": "7a1903aee69664253e64ad81017a36659ec301ccc77585aa147c1dc26ad92e76",
+      "changes": [
+        {
+          "from": "../agents/workspace-state-identity.js",
+          "to": "../../dreaming/event-journal.js"
+        },
+        {
+          "from": "../plugin-state/plugin-state-store.js",
+          "to": "../../dreaming/event-journal.js"
+        }
+      ]
+    },
+    {
+      "source": "src/memory-host-sdk/events.ts",
+      "destination": "packages/memory-core/src/upstream/host/events-api.ts",
+      "source_sha256": "97530b004a03b82d8858aa4635b9417caecb92031e7204255926195a31a5fa5f",
+      "port_sha256": "97530b004a03b82d8858aa4635b9417caecb92031e7204255926195a31a5fa5f",
+      "changes": []
+    },
+    {
+      "source": "src/plugin-sdk/memory-host-events.test.ts",
+      "destination": "packages/memory-core/src/upstream/host/event-journal.test.ts",
+      "source_sha256": "7a2422e2568f4a0ddcd6bd788dbda38ed9e323e44817389be99cb69b3fb4596f",
+      "port_sha256": "e5b8aae4235a9adb16dd4a3bdb18b029d392c4dbe68dea2fa936e9ed9919c7b6",
+      "changes": [
+        {
+          "from": "../memory-host-sdk/event-store.js",
+          "to": "../../../tests/event-journal-harness.js"
+        },
+        {
+          "from": "../plugin-state/plugin-state-store.js",
+          "to": "../../../tests/event-journal-harness.js"
+        },
+        {
+          "from": "./memory-host-events.js",
+          "to": "../../../tests/event-journal-harness.js"
+        },
+        {
+          "from": "./test-helpers.js",
+          "to": "../../../tests/event-journal-harness.js"
+        }
+      ],
+      "extraction": "Original memory host event journal describe block and its setup; unrelated persistent-dedupe suites excluded"
     }
   ]
 }

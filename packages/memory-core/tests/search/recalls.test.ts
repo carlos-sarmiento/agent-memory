@@ -17,6 +17,9 @@ it('records only returned self evidence, deduplicates effects, and leaves foreig
   const before=[...store.snapshot()];const other=await index.search('a',{query:'orchard',agents:['b'],min_score:0},undefined,'foreign-only');expect(other.matches).toHaveLength(1);expect(other.recall_recorded).toBe(false);expect([...store.snapshot()]).toEqual(before);
   await expect(index.search('a',{query:'orchard',agents:['b'],min_score:0},undefined,'request-1')).rejects.toMatchObject({code:'conflict'});
   await expect(index.search('a',{query:'river',min_score:0},undefined,'request-1')).rejects.toMatchObject({code:'conflict'});
+  await index.search('a',input,undefined,'request-2');
+  const events=[...store.snapshot()].filter(([path])=>path.startsWith('agents/a/.state/records/memory-host.events/')).map(([,bytes])=>(decodeRecord(bytes).value as {value:{sequence:number}}).value.sequence).sort((a,b)=>a-b);
+  expect(events).toEqual([1,2]);
  }finally{await index.close();await store.close();await rm(root,{recursive:true,force:true});}
 },30000);
 it('does not record results removed by the response byte budget and reports persistence failure',async()=>{

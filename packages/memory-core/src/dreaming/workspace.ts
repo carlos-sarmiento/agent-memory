@@ -49,7 +49,7 @@ export class DreamWorkspace{
   if(!wanted&&this.expected.has(prefix+'DREAMS.md'))this.documents.set('DREAMS.md',repository.read(this.agent,'DREAMS.md',this.expected));
   for(const[fullPath,bytes]of this.expected){
    if(!fullPath.startsWith(prefix))continue;const path=fullPath.slice(prefix.length);if(excluded.has(path))continue;
-   if(wanted&&!wanted.has(path)&&!/^\.state\/records\/(short-term-recall|short-term-phase-signals|short-term-meta|memory-entry-origins|memory-session-tombstones)\//.test(path))continue;
+   if(wanted&&!wanted.has(path)&&!/^\.state\/records\/(short-term-recall|short-term-phase-signals|short-term-meta|memory-entry-origins|memory-session-tombstones|memory-host\.events|memory-host\.event-cursors)\//.test(path))continue;
    // Unrecognized source files never become implicit trusted daily inputs.
    if(ordinary(path)&&!this.documents.has(path))continue;
    const view=this.documents.get(path)?.parserView??bytes;

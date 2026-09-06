@@ -1,12 +1,10 @@
-import { normalizeMemoryHostEventRecordForStorage } from './event-normalization.js';
-export { normalizeMemoryHostEventRecordForStorage } from './event-normalization.js';
-import { randomUUID } from 'node:crypto';
-import { safePath } from '../../storage/paths.js';
-import { atomicWrite } from '../../storage/atomic.js';
-import { encodeRecord } from '../../storage/markdown.js';
-import { normalizeMemoryCoreWorkspaceKey } from '../../dreaming/state.js';
-export async function appendMemoryHostEvent(workspace:string,event:unknown){
- const normalized=normalizeMemoryHostEventRecordForStorage(event);if(!normalized)throw new TypeError('Memory host event is invalid');
- const agent=normalizeMemoryCoreWorkspaceKey(workspace);const key=randomUUID();
- await atomicWrite(await safePath(workspace,`.state/events/${key}.md`,true),encodeRecord(agent,'memory-host.events',key,normalized));
-}
+import { eventJournalScope } from '../../dreaming/event-journal.js';
+import * as events from './events-api.js';
+import * as store from './event-store.js';
+export { normalizeMemoryHostEventRecordForStorage } from './event-store.js';
+export { resolveMemoryHostEventLogPath } from './events-api.js';
+export { setMaxMemoryHostEventsForTests } from './event-store.js';
+export const appendMemoryHostEvent:typeof events.appendMemoryHostEvent=(workspace,event,options)=>eventJournalScope.run(workspace,()=>events.appendMemoryHostEvent(workspace,event,options));
+export const readMemoryHostEvents:typeof events.readMemoryHostEvents=params=>eventJournalScope.run(params.workspaceDir,()=>events.readMemoryHostEvents(params));
+export const readMemoryHostEventRecords:typeof events.readMemoryHostEventRecords=params=>eventJournalScope.run(params.workspaceDir,()=>events.readMemoryHostEventRecords(params));
+export const listStoredMemoryHostEvents:typeof store.listStoredMemoryHostEvents=params=>eventJournalScope.run(params.workspaceDir,()=>store.listStoredMemoryHostEvents(params));
