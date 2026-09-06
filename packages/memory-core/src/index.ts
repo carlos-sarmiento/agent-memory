@@ -8,3 +8,5 @@ export * from './storage/notes.js';
 export * from './upstream/host/chunking.js';
 export * from './search/index.js';
 export * from './dreaming/session-source.js';
+export { createSearchRecallRecorder } from './dreaming/recalls.js';
+export { DreamWorkspace } from './dreaming/workspace.js';

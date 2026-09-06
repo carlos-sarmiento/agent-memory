@@ -2,6 +2,7 @@ import { Worker } from 'node:worker_threads';
 import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { MemoryError } from '../errors.js';
+import type { Snapshot } from '../storage/store.js';
 import { Mutex } from '../storage/mutex.js';
 import { NoteRepository } from '../storage/notes.js';
 import { sha256, normalizeTags, compareCodePoints } from '../storage/markdown.js';
@@ -13,7 +14,12 @@ export interface Embeddings {
 export interface SearchMatch { agent_id: string; path: string; id: string; revision: string; start_line: number; end_line: number; score: number; snippet: string; tags: string[] }
 interface WorkerMatch extends SearchMatch { chunkId: string }
 export interface SearchInput { query: string; agents?: 'self' | 'all' | string[]; tags?: string[]; limit?: number; min_score?: number }
+export interface RecallRequest {caller:string;input:SearchInput;requestId:string;snapshot:Snapshot;matches:Array<{match:SearchMatch;chunk:IndexedChunk}>;signal?:AbortSignal}
 export class SearchIndex {
+  private recallRecorder?: (request:RecallRequest)=>Promise<boolean>;
+  private recallErrors=0;
+  setRecallRecorder(recorder:(request:RecallRequest)=>Promise<boolean>){this.recallRecorder=recorder;}
+  recallErrorCount(){return this.recallErrors;}
   private serial = new Mutex();
   private sequence = 0;
   private pending = new Map<number, { resolve: (value: any) => void; reject: (reason: unknown) => void }>();
@@ -38,11 +44,10 @@ export class SearchIndex {
     const id=++this.sequence;
     return new Promise<T>((resolve,reject)=>{this.pending.set(id,{resolve,reject});this.worker.postMessage({id,operation,payload});});
   }
-  private documents() {
-    const snapshot = this.notes.store.snapshot();
+  private documents(snapshot:Snapshot=this.notes.store.snapshot()) {
     return this.agents.flatMap(agent=>this.notes.list(agent,snapshot).documents);
   }
-  private revision(documents: ReturnType<SearchIndex['documents']>) { return sha256(JSON.stringify([this.embeddings?.identity ?? '',documents.map(doc=>[doc.agent,doc.path,doc.revision])])); }
+  private revision(documents: ReturnType<SearchIndex['documents']>) { return sha256(JSON.stringify([this.embeddings?.identity ?? '',documents.map(doc=>[doc.agent,doc.path,doc.revision,doc.metadata.provenance])])); }
   private async reconcile(signal?: AbortSignal) {
     const docs = this.documents(); const generation=this.revision(docs);
     if (generation===this.generation && !this.degradation) return;
@@ -61,7 +66,7 @@ export class SearchIndex {
     await this.call('replace',{chunks,generation,model:this.embeddings?.identity ?? ''});
     this.generation=generation;this.chunks=new Map(chunks.map(chunk=>[chunk.id,chunk]));
   }
-  async search(caller: string, input: SearchInput, signal?: AbortSignal) {
+  async search(caller: string, input: SearchInput, signal?: AbortSignal, requestId?: string) {
     if (!this.agents.includes(caller)) throw new MemoryError('validation','Unknown caller agent');
     const agents=input.agents===undefined || input.agents==='self' ? [caller] : input.agents==='all' ? this.agents : [...new Set(input.agents)];
     if (!agents.length || agents.length>100 || agents.some(agent=>!this.agents.includes(agent))) throw new MemoryError('validation','Unknown or empty search scope');
@@ -78,10 +83,15 @@ export class SearchIndex {
         }
         const response=await this.call<{generation:string;matches:WorkerMatch[]}>('search',{query,agents,tags,limit,minScore,vector,model:this.embeddings?.identity??''});
         signal?.throwIfAborted();
-        if(this.revision(this.documents())!==response.generation) continue;
+        const snapshot=this.notes.store.snapshot();
+        if(this.revision(this.documents(snapshot))!==response.generation) continue;
         const matches=response.matches.map(({chunkId,...match})=>match);
         const result={matches,mode:vector?'hybrid' as const:'keyword' as const,truncated:false,recall_recorded:false,generation:response.generation,...(degradation?{degradation}:{})};
         while(Buffer.byteLength(JSON.stringify(result))>32768 && result.matches.length){result.matches.pop();result.truncated=true;}
+        if(this.recallRecorder&&requestId){
+          try{result.recall_recorded=await this.recallRecorder({caller,input,requestId,snapshot,matches:response.matches.slice(0,result.matches.length).map(match=>({match,chunk:this.chunks.get(match.chunkId)!})),signal});}
+          catch(error){if(error instanceof MemoryError&&error.code==='conflict'&&error.message.includes('Idempotency'))throw error;this.recallErrors++;}
+        }
         return result;
       }
       throw new MemoryError('not_ready','Memory changed repeatedly during search; retry');

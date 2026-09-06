@@ -32,27 +32,30 @@ export class DreamWorkspace{
  readonly documents=new Map<string,NoteDocument>();
  private release:()=>void=()=>{};
  private closed=false;
- private constructor(readonly root:string,readonly agent:string,readonly store:MarkdownStore,readonly expected:Snapshot,readonly now:Date){}
- static async create(params:{scratchRoot:string;agent:string;store:MarkdownStore;expected?:Snapshot;now?:Date}){
+ private constructor(readonly root:string,readonly agent:string,readonly store:MarkdownStore,readonly expected:Snapshot,readonly now:Date,readonly paths?:string[]){}
+ static async create(params:{scratchRoot:string;agent:string;store:MarkdownStore;expected?:Snapshot;now?:Date;paths?:string[]}){
   agentIdSchema.parse(params.agent);const scratchRoot=resolve(params.scratchRoot);const canonical=resolve(params.store.root);
   const location=relative(canonical,scratchRoot);if(location===''||(!location.startsWith('../')&&!location.startsWith('..\\')&&!location.startsWith('/')))throw new MemoryError('validation','Scratch storage must be outside canonical memory');
   await mkdir(scratchRoot,{recursive:true});const physicalRoot=await realpath(scratchRoot);const physicalLocation=relative(canonical,physicalRoot);if(physicalLocation===''||(!physicalLocation.startsWith('../')&&!physicalLocation.startsWith('..\\')&&!physicalLocation.startsWith('/')))throw new MemoryError('validation','Scratch storage resolves inside canonical memory');if((await lstat(scratchRoot)).isSymbolicLink())throw new MemoryError('forbidden','Scratch root cannot be a symlink');
-  const workspace=new DreamWorkspace(await mkdtemp(join(scratchRoot,`${params.agent}-`)),params.agent,params.store,params.expected??params.store.snapshot(),params.now??new Date());
+  const workspace=new DreamWorkspace(await mkdtemp(join(scratchRoot,`${params.agent}-`)),params.agent,params.store,params.expected??params.store.snapshot(),params.now??new Date(),params.paths);
   workspace.release=bindDreamWorkspace(workspace.root,params.agent);
   try{await workspace.prepare();return workspace;}catch(error){await workspace.close();throw error;}
  }
  private async prepare(){
-  const prefix=`agents/${this.agent}/`;const repository=new NoteRepository(this.store);const {documents,diagnostics}=repository.list(this.agent,this.expected);const excluded=new Set(diagnostics.map(value=>value.path));
-  for(const doc of documents)this.documents.set(doc.path,doc);
-  if(this.expected.has(prefix+'DREAMS.md'))this.documents.set('DREAMS.md',repository.read(this.agent,'DREAMS.md',this.expected));
+  const prefix=`agents/${this.agent}/`;const wanted=this.paths?new Set(this.paths):undefined;
+  if(wanted)for(const[path,bytes]of this.expected)if(path.startsWith(prefix+'.state/records/short-term-recall/')){const record=decodeRecord(bytes);if(record.agent!==this.agent)throw new MemoryError('storage','Recall source agent mismatch');const value=record.value as {path?:unknown};if(typeof value?.path==='string')wanted.add(value.path);}
+  const repository=new NoteRepository(this.store);const {documents,diagnostics}=repository.list(this.agent,this.expected);const excluded=new Set(diagnostics.map(value=>value.path));
+  for(const doc of documents)if(!wanted||wanted.has(doc.path))this.documents.set(doc.path,doc);
+  if(!wanted&&this.expected.has(prefix+'DREAMS.md'))this.documents.set('DREAMS.md',repository.read(this.agent,'DREAMS.md',this.expected));
   for(const[fullPath,bytes]of this.expected){
    if(!fullPath.startsWith(prefix))continue;const path=fullPath.slice(prefix.length);if(excluded.has(path))continue;
+   if(wanted&&!wanted.has(path)&&!/^\.state\/records\/(short-term-recall|short-term-phase-signals|short-term-meta|memory-entry-origins|memory-session-tombstones)\//.test(path))continue;
    // Unrecognized source files never become implicit trusted daily inputs.
    if(ordinary(path)&&!this.documents.has(path))continue;
    const view=this.documents.get(path)?.parserView??bytes;
    await writeFile(await safePath(this.root,path,true),view,{encoding:'utf8',mode:0o600});this.baseline.set(path,view);
   }
-  for(const doc of this.documents.values())if(ordinary(doc.path))await recordMemoryArtifactWriteProvenance({workspaceDir:this.root,relativePath:doc.path,contentBefore:doc.parserView,contentAfter:doc.parserView,originClass:doc.metadata.provenance.originClass==='owner'||doc.metadata.provenance.originClass==='agent'?'agent':'untrusted',observedAt:doc.metadata.provenance.observedAt});
+  if(!wanted)for(const doc of this.documents.values())if(ordinary(doc.path))await recordMemoryArtifactWriteProvenance({workspaceDir:this.root,relativePath:doc.path,contentBefore:doc.parserView,contentAfter:doc.parserView,originClass:doc.metadata.provenance.originClass==='owner'||doc.metadata.provenance.originClass==='agent'?'agent':'untrusted',observedAt:doc.metadata.provenance.observedAt});
  }
  private async files(){
   const files=new Map<string,string>();
