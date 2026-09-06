@@ -63,3 +63,16 @@ it('preserves chunk identity through hybrid spare-capacity selection without col
  const selected=selectHybridSearchResults({preserveChunkIdentity:true,merged,keyword,maxResults:2,minScore:0.5});
  expect(selected.map(hit=>hit.id)).toEqual(['first','second']);
 });
+it('rebuilds a coherent generation when a live provider changes dimensions during query embedding',async()=>{
+ const {HttpEmbeddings}=await import('../../dist/search/embeddings.js');
+ const root=await mkdtemp(join(tmpdir(),'memory-search-dimensions-'));const store=await MarkdownStore.open(join(root,'repo'));const notes=new NoteRepository(store);let index:SearchIndex|undefined;let dimensions=2;
+ const embeddings=new HttpEmbeddings({baseUrl:'http://provider/v1',token:'explicit',model:'same-model',fetch:async(_url,request)=>Response.json({data:JSON.parse(String(request?.body)).input.map((_text:string,index:number)=>({index,embedding:Array(dimensions).fill(1)}))})});
+ try{
+  await notes.write('a',{operation:'create',content:'An orchard has apple trees.'},'note');
+  index=await SearchIndex.open(notes,['a'],join(root,'cache'),embeddings);
+  const before=await index.search('a',{query:'orchard',min_score:0});expect(before.mode).toBe('hybrid');
+  dimensions=3;
+  const after=await index.search('a',{query:'apple trees',min_score:0});expect(after.mode).toBe('hybrid');expect(after.matches).toHaveLength(1);expect(after.generation).not.toBe(before.generation);
+  expect((await index.search('a',{query:'orchard',min_score:0})).generation).toBe(after.generation);
+ }finally{await index?.close();await store.close();await rm(root,{recursive:true,force:true});}
+});

@@ -50,7 +50,7 @@ export class SearchIndex {
   private revision(documents: ReturnType<SearchIndex['documents']>) { return sha256(JSON.stringify([this.embeddings?.identity ?? '',documents.map(doc=>[doc.agent,doc.path,doc.revision,doc.metadata.provenance])])); }
   private async reconcile(signal?: AbortSignal, keywordOnly = false) {
     signal?.throwIfAborted();
-    const docs = this.documents(); const generation=this.revision(docs);
+    const docs = this.documents(); let generation=this.revision(docs);
     if (generation===this.generation && (!this.degradation || keywordOnly)) return;
     const chunks=projectDocuments(docs); this.degradation=undefined;
     if (this.embeddings && keywordOnly) this.degradation='Semantic projection pending';
@@ -66,6 +66,7 @@ export class SearchIndex {
       } catch (error) { signal?.throwIfAborted();this.degradation=String(error);for(const chunk of chunks) delete chunk.vector; }
     }
     signal?.throwIfAborted();
+    generation=this.revision(docs);
     await this.call('replace',{chunks,generation,model:this.embeddings?.identity ?? ''});
     this.generation=generation;this.chunks=new Map(chunks.map(chunk=>[chunk.id,chunk]));
   }
@@ -88,11 +89,13 @@ export class SearchIndex {
       for (let attempt=0;attempt<3;attempt++) {
         signal?.throwIfAborted(); await this.reconcile(signal);
         let vector: number[] | undefined;let degradation=this.degradation;
+        const embeddingSpace=this.embeddings?.identity;
         if(this.embeddings&&!degradation) {
           try { [vector]=await this.embeddings.embed([query],signal);const stored=[...this.chunks.values()].find(chunk=>chunk.vector)?.vector;
             if (!vector?.length || !vector.every(Number.isFinite) || !vector.some(value=>value!==0) || (stored && stored.length!==vector.length)) throw new Error('Query embedding mismatch');
           } catch(error) {signal?.throwIfAborted();degradation=String(error);vector=undefined;}
         }
+        if(embeddingSpace!==this.embeddings?.identity)continue;
         const response=await this.call<{generation:string;matches:WorkerMatch[]}>('search',{query,agents,tags,limit,minScore,vector,model:this.embeddings?.identity??''});
         signal?.throwIfAborted();
         const snapshot=this.notes.store.snapshot();
