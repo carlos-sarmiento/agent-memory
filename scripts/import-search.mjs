@@ -23,6 +23,16 @@ for (const name of ['hybrid', 'mmr', 'temporal-decay', 'importance', 'project-ra
       ['openclaw/plugin-sdk/memory-core-host-engine-storage', '../host/storage-types.js'],
       ['openclaw/plugin-sdk/string-coerce-runtime', '../host/string-coerce.js'],
       ['../test-helpers.js', '../../../tests/upstream-harness.js'],
+      ...(name === 'hybrid' && suffix === '.ts' ? [
+        ['export type HybridSearchResult<TSource extends HybridSource = HybridSource> = {', 'export type HybridSearchResult<TSource extends HybridSource = HybridSource> = {\n  id?: string;'],
+        ['  vectorWeight: number;', '  preserveChunkIdentity?: boolean;\n  vectorWeight: number;'],
+        ['    const result = {\n      path: entry.path,', '    const result = {\n      ...(params.preserveChunkIdentity ? { id: entry.id } : {}),\n      path: entry.path,'],
+        ['"source" | "path" | "startLine" | "endLine"', '"source" | "path" | "startLine" | "endLine" | "id"'],
+        ['function hybridResultRangeKey(entry: HybridResultRange): string {', 'function hybridResultRangeKey(entry: HybridResultRange, preserveChunkIdentity = false): string {'],
+        ['  return `${entry.source}:${entry.path}:${entry.startLine}:${entry.endLine}`;', '  return (preserveChunkIdentity ? entry.id : undefined) ?? `${entry.source}:${entry.path}:${entry.startLine}:${entry.endLine}`;'],
+        ['  maxResults: number;', '  preserveChunkIdentity?: boolean;\n  maxResults: number;'],
+        ['hybridResultRangeKey(entry)', 'hybridResultRangeKey(entry, params.preserveChunkIdentity)'],
+      ] : []),
     ]);
   }
 }

@@ -60,3 +60,38 @@ The synthetic API race test forces 100 concurrent stale-revision appends with
 explicit retries. Removing the note revision guard makes its conflict assertion
 fail. The guard is restored before the passing validation run. Client tests
 exercise bounded responses, deadlines, strict schemas and retry identity.
+
+## Retrieval and shared projection
+
+`import-retrieval.mjs` copies the full keyword/path retrieval and bounded vector
+fallback, query expansion, FTS schema helpers and their dependencies. All 36
+original manager-search tests and 27 multilingual query-expansion tests retain
+their assertions. The schema test boundary creates the service projection;
+the vector-extension test loads the real pinned extension as a development
+fixture. Service acceleration remains disabled pending scoped equivalence tests.
+
+The keyword manager's retrieval, fallback and final-ranking methods are extracted
+with the TypeScript AST. Provider lifecycle and automatic-recall discovery are
+replaced by the explicit worker host. Database failures propagate to unavailable
+search instead of being swallowed as empty memory. The worker uses a temporary
+scoped chunk view, preserving one global FTS corpus for BM25. Internal source
+partitions qualify agent and source kind, then restore the original source kind
+before ranking. User paths remain unchanged for temporal decay.
+
+Hybrid merging and selection accept an explicit `preserveChunkIdentity` option.
+The service enables it to retain IDs across agents and same-line chunks; its
+default preserves every original caller/test. No score formula changes. MMR's
+upstream positional identity already distinguishes same-line chunks. Chunk IDs
+include the ordinal required by the amended implementation plan.
+
+Synthetic fixtures exercise 10 agents with 1,000 notes each, deterministic
+recorded vectors, sparse tag-AND matches, explicit scopes, curated entry tags,
+deletes and relocation without SQLite. Restore compares exact metadata and
+ordering; temporal scores allow four decimal places because real elapsed time
+continues to decay dated notes. Moving agent/tag filters after top-k causes the
+sparse-target assertion to fail; restoring the scoped view passes.
+
+The HTTP embedding adapter validates finite nonzero vectors, dimensions, indexed
+response order, bounded batches, explicit credentials, cancellation and cache
+identity. It rejects a changed embedding space instead of mixing vectors.
+Actual provider validation and durable recall recording remain outstanding.

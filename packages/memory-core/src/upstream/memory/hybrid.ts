@@ -14,6 +14,7 @@ type HybridSource = string;
 type ExactPathSpecificity = 0 | 1 | 2 | 3;
 
 export type HybridSearchResult<TSource extends HybridSource = HybridSource> = {
+  id?: string;
   path: string;
   startLine: number;
   endLine: number;
@@ -88,6 +89,7 @@ export function scoreExactPathTieForTemporalDecay(contentScore: number): number 
 export async function mergeHybridResults<TSource extends HybridSource>(params: {
   vector: HybridVectorResult<TSource>[];
   keyword: HybridKeywordResult<TSource>[];
+  preserveChunkIdentity?: boolean;
   vectorWeight: number;
   textWeight: number;
   isNonTextMediaPath?: (path: string) => boolean;
@@ -227,6 +229,7 @@ export async function mergeHybridResults<TSource extends HybridSource>(params: {
             : 1
         : contentScore;
     const result = {
+      ...(params.preserveChunkIdentity ? { id: entry.id } : {}),
       path: entry.path,
       startLine: entry.startLine,
       endLine: entry.endLine,
@@ -336,16 +339,17 @@ export async function mergeHybridResults<TSource extends HybridSource>(params: {
 
 type HybridResultRange<TSource extends HybridSource = HybridSource> = Pick<
   HybridSearchResult<TSource>,
-  "source" | "path" | "startLine" | "endLine"
+  "source" | "path" | "startLine" | "endLine" | "id"
 >;
 
-function hybridResultRangeKey(entry: HybridResultRange): string {
-  return `${entry.source}:${entry.path}:${entry.startLine}:${entry.endLine}`;
+function hybridResultRangeKey(entry: HybridResultRange, preserveChunkIdentity = false): string {
+  return (preserveChunkIdentity ? entry.id : undefined) ?? `${entry.source}:${entry.path}:${entry.startLine}:${entry.endLine}`;
 }
 
 export function selectHybridSearchResults<TSource extends HybridSource>(params: {
   merged: HybridSearchResult<TSource>[];
   keyword: HybridResultRange<TSource>[];
+  preserveChunkIdentity?: boolean;
   maxResults: number;
   minScore: number;
 }): HybridSearchResult<TSource>[] {
@@ -355,23 +359,23 @@ export function selectHybridSearchResults<TSource extends HybridSource>(params: 
     return selected;
   }
 
-  const keywordKeys = new Set(params.keyword.map((entry) => hybridResultRangeKey(entry)));
+  const keywordKeys = new Set(params.keyword.map((entry) => hybridResultRangeKey(entry, params.preserveChunkIdentity)));
   if (strict.length === 0) {
     // Preserve the established all-lexical fallback when every weighted score
     // is below the configured threshold.
     return params.merged
-      .filter((entry) => entry.score >= 0 && keywordKeys.has(hybridResultRangeKey(entry)))
+      .filter((entry) => entry.score >= 0 && keywordKeys.has(hybridResultRangeKey(entry, params.preserveChunkIdentity)))
       .slice(0, params.maxResults);
   }
 
   // Strict recall owns the result window. MMR-ranked keyword-only hits may use
   // spare capacity, but must never displace a qualifying result.
-  const seen = new Set(selected.map((entry) => hybridResultRangeKey(entry)));
+  const seen = new Set(selected.map((entry) => hybridResultRangeKey(entry, params.preserveChunkIdentity)));
   for (const entry of params.merged) {
     if (selected.length === params.maxResults) {
       break;
     }
-    const key = hybridResultRangeKey(entry);
+    const key = hybridResultRangeKey(entry, params.preserveChunkIdentity);
     if (
       entry.score < params.minScore &&
       entry.vectorScore === 0 &&

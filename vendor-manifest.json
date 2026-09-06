@@ -6,7 +6,7 @@
       "source": "extensions/memory-core/src/memory/hybrid.ts",
       "destination": "packages/memory-core/src/upstream/memory/hybrid.ts",
       "source_sha256": "5b1a72c59f0d1594ffcafb10d9a6bf62afcbe6114a57e0614222b9ab9ec707c3",
-      "port_sha256": "4f817058f6204bbcb40460b5982496c3e2f54767dd5f05449e22905cd6246861",
+      "port_sha256": "d72538777ff6c5b1fe86cb4ad4b0885cdc6039857fd4e361f453e8c440baf1b2",
       "changes": [
         {
           "from": "openclaw/plugin-sdk/memory-core-host-engine-storage",
@@ -19,6 +19,38 @@
         {
           "from": "../test-helpers.js",
           "to": "../../../tests/upstream-harness.js"
+        },
+        {
+          "from": "export type HybridSearchResult<TSource extends HybridSource = HybridSource> = {",
+          "to": "export type HybridSearchResult<TSource extends HybridSource = HybridSource> = {\n  id?: string;"
+        },
+        {
+          "from": "  vectorWeight: number;",
+          "to": "  preserveChunkIdentity?: boolean;\n  vectorWeight: number;"
+        },
+        {
+          "from": "    const result = {\n      path: entry.path,",
+          "to": "    const result = {\n      ...(params.preserveChunkIdentity ? { id: entry.id } : {}),\n      path: entry.path,"
+        },
+        {
+          "from": "\"source\" | \"path\" | \"startLine\" | \"endLine\"",
+          "to": "\"source\" | \"path\" | \"startLine\" | \"endLine\" | \"id\""
+        },
+        {
+          "from": "function hybridResultRangeKey(entry: HybridResultRange): string {",
+          "to": "function hybridResultRangeKey(entry: HybridResultRange, preserveChunkIdentity = false): string {"
+        },
+        {
+          "from": "  return `${entry.source}:${entry.path}:${entry.startLine}:${entry.endLine}`;",
+          "to": "  return (preserveChunkIdentity ? entry.id : undefined) ?? `${entry.source}:${entry.path}:${entry.startLine}:${entry.endLine}`;"
+        },
+        {
+          "from": "  maxResults: number;",
+          "to": "  preserveChunkIdentity?: boolean;\n  maxResults: number;"
+        },
+        {
+          "from": "hybridResultRangeKey(entry)",
+          "to": "hybridResultRangeKey(entry, params.preserveChunkIdentity)"
         }
       ]
     },
@@ -297,6 +329,141 @@
         "six original chunking/annotation test cases; assertions unchanged"
       ],
       "changes": []
+    },
+    {
+      "source": "extensions/memory-core/src/memory/manager-search.ts",
+      "destination": "packages/memory-core/src/upstream/memory/manager-search.ts",
+      "source_sha256": "5b02a93d31e394d94061fc717e784b552076c51771b0041a0d4aa8fb617e5074",
+      "port_sha256": "33a405c466899c0a7526305cc14b9e7bd04de432864298b5935b3dcbaf753e8c",
+      "changes": [
+        {
+          "from": "openclaw/plugin-sdk/memory-core-host-engine-foundation",
+          "to": "../normalization/utf16-slice.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/memory-core-host-engine-storage",
+          "to": "../host/retrieval-storage.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/string-coerce-runtime",
+          "to": "../host/string-coerce.js"
+        },
+        {
+          "from": "type SearchSource = MemorySource;",
+          "to": "type SearchSource = string;"
+        }
+      ]
+    },
+    {
+      "source": "extensions/memory-core/src/memory/manager-search-knn.ts",
+      "destination": "packages/memory-core/src/upstream/memory/manager-search-knn.ts",
+      "source_sha256": "65d7cd3ed712c8eaee181ed7a7c0afb89a7700915d5ad4b0d461e87a2b06abdb",
+      "port_sha256": "c6dd802a3da37d9ca6b2b39545f55db6f0339f74ae37a3f546b6bc00c453efa2",
+      "changes": [
+        {
+          "from": "openclaw/plugin-sdk/memory-core-host-engine-foundation",
+          "to": "../normalization/utf16-slice.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/memory-core-host-engine-storage",
+          "to": "../host/retrieval-storage.js"
+        }
+      ]
+    },
+    {
+      "source": "extensions/memory-core/src/memory/vector-blob.ts",
+      "destination": "packages/memory-core/src/upstream/memory/vector-blob.ts",
+      "source_sha256": "da1f14bc728523c0d30e809934b4784b5d61eddc56a8e323d8272f44f57b519a",
+      "port_sha256": "da1f14bc728523c0d30e809934b4784b5d61eddc56a8e323d8272f44f57b519a",
+      "changes": []
+    },
+    {
+      "source": "extensions/memory-core/src/memory/search-deadline.ts",
+      "destination": "packages/memory-core/src/upstream/memory/search-deadline.ts",
+      "source_sha256": "3c600d64a3cde1567e10d7302c616e9d383d3dff17b784a31b72471ddfc898cc",
+      "port_sha256": "3c600d64a3cde1567e10d7302c616e9d383d3dff17b784a31b72471ddfc898cc",
+      "changes": []
+    },
+    {
+      "source": "packages/memory-host-sdk/src/host/query-expansion.ts",
+      "destination": "packages/memory-core/src/upstream/host/query-expansion.ts",
+      "source_sha256": "7233728394d3c43d5607500c90a9d47f1ad4c6a37eabd8d3ff4e23c49c2189a9",
+      "port_sha256": "728c02e19c7e6db6ae80058fbbc1f5b807513ad37814a1ee39a33fa8df718c72",
+      "changes": [
+        {
+          "from": "@openclaw/normalization-core/string-coerce",
+          "to": "../normalization/string-coerce.js"
+        }
+      ]
+    },
+    {
+      "source": "packages/memory-host-sdk/src/host/query-expansion.test.ts",
+      "destination": "packages/memory-core/src/upstream/host/query-expansion.test.ts",
+      "source_sha256": "c65b799ed55f08046e0de93321239bab6818b07400aaa1afaf6a7330248feb8c",
+      "port_sha256": "c65b799ed55f08046e0de93321239bab6818b07400aaa1afaf6a7330248feb8c",
+      "changes": []
+    },
+    {
+      "source": "packages/memory-host-sdk/src/host/memory-schema-fts.ts",
+      "destination": "packages/memory-core/src/upstream/host/memory-schema-fts.ts",
+      "source_sha256": "1d6e73864d1865a9976af76d54eb016b6ce1ad7b24718637d09ecaa2d4436a4a",
+      "port_sha256": "1d6e73864d1865a9976af76d54eb016b6ce1ad7b24718637d09ecaa2d4436a4a",
+      "changes": []
+    },
+    {
+      "source": "extensions/memory-core/src/memory/manager-search.test.ts",
+      "destination": "packages/memory-core/src/upstream/memory/manager-search.test.ts",
+      "source_sha256": "2549369733db5e532b37ec931bee93b1e52b1ff038ad84ac475699509be5f5f6",
+      "port_sha256": "febe72e1141c765ef7c5bd795aee3888764e889fabc4c1fa42974d8d9c494410",
+      "changes": [
+        {
+          "from": "@openclaw/normalization-core",
+          "to": "../normalization/expect.js"
+        },
+        {
+          "from": "openclaw/plugin-sdk/memory-core-host-engine-storage",
+          "to": "../../../tests/retrieval-harness.js"
+        }
+      ]
+    },
+    {
+      "source": "extensions/memory-core/src/memory/manager-keyword-retrieval.ts",
+      "destination": "packages/memory-core/src/upstream/memory/manager-keyword-retrieval.ts",
+      "source_sha256": "65a381508d4aa812b48f321f158988cb19a9c451e673e9c5438dcbf492f49cf5",
+      "port_sha256": "24dab8138db32c151897dcab563d0a44400c89e5b6eb8ed4bd313d33bfc6ed6d",
+      "symbols": [
+        "KeywordSearchHit",
+        "keywordHitHasBody",
+        "compareKeywordSearchHits",
+        "SNIPPET_MAX_CHARS",
+        "KEYWORD_FALLBACK_SEARCH_TERM_LIMIT",
+        "EXACT_PATH_CANDIDATE_LIMIT",
+        "selectScoredResults",
+        "rankKeywordOnlyResults",
+        "finalizeKeywordOnlyResults",
+        "searchKeyword",
+        "searchKeywordWithFallback",
+        "resolveKeywordFallbackTerms",
+        "mergeKeywordSearchHits",
+        "limitKeywordSearchHits"
+      ],
+      "changes": [
+        {
+          "boundary": "Provider lifecycle replaced with explicit scoped SQLite host. Preserve IDs in host output. Query failure propagates instead of falsely reporting no matches."
+        },
+        {
+          "from": "protected async finalizeKeywordOnlyResults",
+          "to": "async finalizeKeywordOnlyResults"
+        },
+        {
+          "from": "protected async searchKeywordWithFallback",
+          "to": "async searchKeywordWithFallback"
+        },
+        {
+          "from": ".catch(() => [])",
+          "to": ""
+        }
+      ]
     }
   ]
 }

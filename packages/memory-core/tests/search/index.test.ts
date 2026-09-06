@@ -1,0 +1,65 @@
+import { mkdtemp, rm, cp } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { expect, it } from 'vitest';
+// Exercise compiled worker and client together, as shipped.
+import { SearchIndex } from '../../dist/search/index.js';
+import { MarkdownStore } from '../../dist/storage/store.js';
+import { NoteRepository } from '../../dist/storage/notes.js';
+import { renderMarkdown } from '../../dist/storage/markdown.js';
+import { randomUUID } from 'node:crypto';
+
+it('scopes both paths before top-k across 10 agents and 10,000 canonical notes, then rebuilds a relocated Markdown clone',async()=>{
+ const root=await mkdtemp(join(tmpdir(),'memory-search-'));const store=await MarkdownStore.open(join(root,'repo'));const notes=new NoteRepository(store);
+ const agents=Array.from({length:10},(_,i)=>`agent${i}`);let index: SearchIndex|undefined;let restored:MarkdownStore|undefined;
+ const embeddings={identity:'synthetic-recorded-v1',async embed(texts:string[]){return texts.map(text=>text.includes('needle')?[0.6,0.8]:[1,0]);}};
+ try {
+  const changes=new Map<string,string>();
+  for(const agent of agents)for(let n=0;n<1000;n++){
+   const target=n===999;const path=`agents/${agent}/memory/2026-09-06-${n}.md`;
+   changes.set(path,renderMarkdown({schema_version:1,id:randomUUID(),agent_id:agent,tags:target?['project:rare','topic:needle']:[],created_at:'2026-09-06T00:00:00.000Z',updated_at:'2026-09-06T00:00:00.000Z',provenance:{originClass:'owner',sessionKind:'interactive',observedAt:1788652800000}},target?`needle ${agent} sparse match.`:`global ${agent} distracting stronger candidate ${n}.`));
+  }
+  await store.mutate(()=>({changes,result:null}));
+  index=await SearchIndex.open(notes,agents,join(root,'cache'),embeddings);
+  const own=await index.search('agent0',{query:'global',tags:['topic:needle','project:rare']});
+  expect(own.matches).toHaveLength(1);expect(own.matches[0]?.agent_id).toBe('agent0');expect(own.mode).toBe('hybrid');
+  const foreign=await index.search('agent0',{query:'global',agents:['agent9'],tags:['project:rare']});
+  expect(foreign.matches).toHaveLength(1);expect(foreign.matches[0]?.agent_id).toBe('agent9');
+  const all=await index.search('agent0',{query:'global',agents:'all',tags:['project:rare','topic:needle'],limit:50});
+  expect(all.matches).toHaveLength(10);expect(new Set(all.matches.map(match=>match.agent_id)).size).toBe(10);
+  const and=await index.search('agent0',{query:'global',agents:'all',tags:['project:rare','missing'],limit:50});expect(and.matches).toEqual([]);
+  await index.close();index=undefined;await store.close();
+  await cp(join(root,'repo'),join(root,'clone'),{recursive:true});await rm(join(root,'cache'),{recursive:true});
+  restored=await MarkdownStore.open(join(root,'clone'));index=await SearchIndex.open(new NoteRepository(restored),agents,join(root,'cache'),embeddings);
+  const rebuilt=(await index.search('agent0',{query:'global',tags:['topic:needle','project:rare']})).matches;
+  expect(rebuilt.map(({score,...match})=>match)).toEqual(own.matches.map(({score,...match})=>match));
+  expect(rebuilt[0]!.score).toBeCloseTo(own.matches[0]!.score,4);
+ }finally{await index?.close();await restored?.close();await store.close();await rm(root,{recursive:true,force:true});}
+},120000);
+
+it('keeps same-line chunks distinct and enforces curated per-entry tags on body and exact-path recall',async()=>{
+ const root=await mkdtemp(join(tmpdir(),'memory-search-'));const store=await MarkdownStore.open(join(root,'repo'));const notes=new NoteRepository(store);let index:SearchIndex|undefined;
+ try{
+  const first=await notes.write('a',{operation:'create',path:'MEMORY.md',content:'- Alpha orchard.',tags:['alpha']},'one');
+  await notes.write('a',{operation:'append',path:'MEMORY.md',content:'- Beta orchard.',tags:['beta'],expected_revision:first.revision},'two');
+  index=await SearchIndex.open(notes,['a'],join(root,'cache'));
+  for(const query of ['orchard','MEMORY.md']){
+   const response=await index.search('a',{query,tags:['beta']});
+   expect(response.matches).toHaveLength(1);expect(response.matches[0]?.snippet).toContain('Beta');expect(response.matches[0]?.tags).toEqual(['beta']);
+  }
+  const note=await notes.write('a',{operation:'create',content:'unique orchid '.repeat(500)},'long');
+  const response=await index.search('a',{query:'orchid',limit:50,min_score:0});
+  expect(response.matches.filter(match=>match.path===note.path).length).toBeGreaterThan(1);
+  expect(new Set(response.matches.map(match=>`${match.start_line}:${match.end_line}`)).size).toBeLessThan(response.matches.length);
+  await notes.delete('a',note.path,note.revision,'delete');expect((await index.search('a',{query:'orchid'})).matches).toEqual([]);
+ }finally{await index?.close();await store.close();await rm(root,{recursive:true,force:true});}
+},30000);
+
+it('preserves chunk identity through hybrid spare-capacity selection without collapsing identical ranges',async()=>{
+ const {mergeHybridResults,selectHybridSearchResults}=await import('../../src/upstream/memory/hybrid.js');
+ const base={path:'memory/topic.md',startLine:1,endLine:1,source:'memory',snippet:'shared source range'};
+ const keyword=[{...base,id:'first',textScore:0.9},{...base,id:'second',textScore:0.1}];
+ const merged=await mergeHybridResults({preserveChunkIdentity:true,vector:[],keyword,vectorWeight:0,textWeight:1});
+ const selected=selectHybridSearchResults({preserveChunkIdentity:true,merged,keyword,maxResults:2,minScore:0.5});
+ expect(selected.map(hit=>hit.id)).toEqual(['first','second']);
+});
