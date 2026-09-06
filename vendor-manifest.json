@@ -4503,6 +4503,34 @@
         }
       ],
       "extraction": "TypeScript AST; selected host-independent declarations"
+    },
+    {
+      "source": "extensions/memory-core/src/memory/manager-embedding-ops.ts",
+      "destination": "packages/memory-core/src/upstream/memory/recall-metadata.ts",
+      "source_sha256": "fba99c0459f5046599930370338893f12bb9b51cc09d001ca0c708b807a5500c",
+      "port_sha256": "86c0f7143767fbfd1f46f0009de9efa045e4d071264fe9bdb53609d7a295f5ef",
+      "symbols": [
+        "resolveChunkRecallMetadata"
+      ],
+      "changes": [
+        {
+          "boundary": "Extract original pure resolver, export it with local structural types. The service supplies projectScopeEligible:false; tags never become project ranking inputs."
+        }
+      ]
+    },
+    {
+      "source": "extensions/memory-core/src/memory/manager-embedding-policy.ts",
+      "destination": "packages/memory-core/src/upstream/memory/nonempty-chunks.ts",
+      "source_sha256": "3f571ee0db181423d928a2f8c2d98465354277f5f85ba9b9a943306e3cc2456e",
+      "port_sha256": "80f517e6fb4913a687916fe4a6029761143500d7da79f8403f91e6d172dbe08e",
+      "symbols": [
+        "filterNonEmptyMemoryChunks"
+      ],
+      "changes": [
+        {
+          "boundary": "Extract unchanged pure nonempty filter with local structural chunk type."
+        }
+      ]
     }
   ]
 }

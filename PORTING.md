@@ -318,3 +318,19 @@ resolves timezone transitions explicitly. A skipped time resolves to the first
 valid minute; repeated time resolves to its first occurrence. It persists each
 agent's selected UTC occurrence and completion in canonical scheduler Markdown,
 runs only the latest missed occurrence and continues after a failed agent.
+
+## Recall annotation projection
+
+`resolveChunkRecallMetadata` is extracted unchanged from upstream embedding
+operations with local structural types. The service calls it with
+`projectScopeEligible: false`; tags remain search filters. The original carrier
+stripper runs before chunking, and curated entry fragments retain their original
+entry range for metadata lookup. The original `filterNonEmptyMemoryChunks`
+removes padding-only chunks before metadata attribution and indexing. Curated
+importance and trigger values are projected into SQLite and passed through the
+ported ranking methods. Ordinary notes do not gain curated importance.
+
+The service test reuses the annotation text and importance/trigger expectations
+from upstream `memory/index.test.ts`. It replaces runtime setup and project-key
+assertions with the service contract and verifies the real worker. This is
+adapter coverage, not a claim that the entire original manager suite is imported.
