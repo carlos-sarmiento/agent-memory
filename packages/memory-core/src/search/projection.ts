@@ -1,5 +1,5 @@
 import { chunkMarkdown, MEMORY_CHUNKING_VERSION } from '../upstream/host/chunking.js';
-import { curatedEntries, type NoteDocument } from '../storage/notes.js';
+import { artifactEntries, type NoteDocument } from '../storage/notes.js';
 import { sha256, type Provenance, compareCodePoints } from '../storage/markdown.js';
 export interface IndexedChunk {
   id: string; agent: string; path: string; artifactId: string; revision: string;
@@ -10,7 +10,7 @@ export interface IndexedChunk {
 export function projectDocuments(documents: NoteDocument[]): IndexedChunk[] {
   const result: IndexedChunk[] = [];
   for (const doc of [...documents].sort((a,b) => compareCodePoints(a.agent,b.agent) || compareCodePoints(a.path,b.path))) {
-    const sources = doc.path === 'MEMORY.md' ? curatedEntries(doc.parserView).map(entry => {
+    const sources = (doc.path === 'MEMORY.md' || doc.path.startsWith('memory/.dreams/session-corpus/')) ? artifactEntries(doc.path,doc.parserView).map(entry => {
       const metadata = doc.entries.find(value => value.key === entry.key && value.text_hash === entry.text_hash);
       return { text: '\n'.repeat(entry.startLine - 1) + entry.text, tags: metadata?.tags ?? [], provenance: metadata?.provenance ?? { originClass: 'untrusted' as const, sessionKind: 'unknown' as const, observedAt: 0 } };
     }) : [{ text: doc.parserView, tags: doc.metadata.tags, provenance: doc.metadata.provenance }];

@@ -1,4 +1,4 @@
-import { canonicalArtifactProvenanceChange,effectiveArtifactProvenance } from '../dreaming/canonical-provenance.js';
+import { canonicalArtifactProvenanceChange,effectiveArtifactProvenance,canonicalArtifactProvenanceDeletion } from '../dreaming/canonical-provenance.js';
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import { MemoryError } from '../errors.js';
@@ -57,6 +57,13 @@ export function curatedEntries(body: string): Array<{ key: string; text: string;
     const promotionKey = markers.get(entry.startLine);
     return { key: promotionKey ?? sha256(JSON.stringify([text, occurrence])), text, text_hash: sha256(text), startLine: entry.startLine, endLine: entry.endLine };
   }).filter(entry => entry.text.split('\n').some(line => line.trim() && !/^\s*(?:#{1,6}\s|<!--)/.test(line)));
+}
+
+/** Generated corpus lines carry independent source provenance. */
+export function artifactEntries(path:string,body:string){
+ if(!path.startsWith('memory/.dreams/session-corpus/'))return curatedEntries(body);
+ const occurrences=new Map<string,number>();
+ return body.split('\n').flatMap((line,index)=>{const text=line.trim();if(!text)return[];const occurrence=occurrences.get(text)??0;occurrences.set(text,occurrence+1);return[{key:sha256(JSON.stringify([text,occurrence])),text,text_hash:sha256(text),startLine:index+1,endLine:index+1}];});
 }
 
 export class NoteRepository {
@@ -192,6 +199,7 @@ export class NoteRepository {
       const curated = snapshot.get(pathFor(agent, 'MEMORY.md')) ?? '';
       const references = curatedEntries(curated).filter(entry => entry.text.includes(`Source: ${path}#L`)).map(entry => ({ path: 'MEMORY.md', entry_key: entry.key }));
       const changes = new Map<string, string | null>([[pathFor(agent, path), null], [sidecar(agent, path), null]]);
+      const quarantineDeletion=canonicalArtifactProvenanceDeletion({agent,path,before:doc.parserView,snapshot});if(quarantineDeletion)changes.set(...quarantineDeletion);
       changes.set(`agents/${agent}/.state/records/note-tombstones/${sha256(path)}.md`, encodeRecord(agent, 'note-tombstones', path, { path, id: doc.metadata.id, revision: doc.revision, content_hash: sha256(doc.content), deleted_at: new Date().toISOString() }));
       return { changes, result: { deleted: path, dependent_references: references } };
     });

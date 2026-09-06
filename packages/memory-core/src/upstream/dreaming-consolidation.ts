@@ -365,7 +365,9 @@ function validateConsolidatedMemory(params: {
   return null;
 }
 
-export function applyMemoryConsolidationPlan(params: {
+import { observeConsolidationSources } from "../dreaming/consolidation-sources.js";
+export function applyMemoryConsolidationPlan(params: Parameters<typeof applyMemoryConsolidationPlanImpl>[0]) { const result = applyMemoryConsolidationPlanImpl(params); if (result) observeConsolidationSources({content: result.content, operations: params.plan.operations}); return result; }
+function applyMemoryConsolidationPlanImpl(params: {
   existingMemory: string;
   plan: MemoryConsolidationPlan;
   nowMs: number;

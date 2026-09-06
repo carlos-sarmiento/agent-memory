@@ -28,3 +28,13 @@ export function effectiveArtifactProvenance(params:{agent:string;path:string;par
  if(!stored)throw new MemoryError('storage','Invalid artifact quarantine record');
  return stored.originClass==='untrusted'||stored.fileHash!==sha256(params.parserView)?{...params.provenance,originClass:'untrusted'}:params.provenance;
 }
+
+/** Preserve upstream clear-if-current semantics when an ordinary note is deleted. */
+export function canonicalArtifactProvenanceDeletion(params:{agent:string;path:string;before:string;snapshot:Snapshot}):[string,null]|undefined{
+ const relativePath=normalizeMemoryArtifactRelativePath(params.path);if(!relativePath)return;
+ const workspaceKey=sha256(params.agent);const storeKey=`${workspaceKey}:${sha256(relativePath)}`;const path=`agents/${params.agent}/.state/records/memory-artifact-provenance/${sha256(storeKey)}.md`;
+ const bytes=params.snapshot.get(path);if(bytes===undefined)return;
+ const record=decodeRecord(bytes);if(record.agent!==params.agent||record.namespace!=='memory-artifact-provenance'||record.key!==storeKey)throw new MemoryError('storage','Artifact quarantine identity mismatch');
+ const stored=normalizeStoredProvenance(record.value as Parameters<typeof normalizeStoredProvenance>[0],{workspaceKey,relativePath,storeKey});if(!stored)throw new MemoryError('storage','Invalid artifact quarantine record');
+ return stored.fileHash===sha256(params.before)?[path,null]:undefined;
+}

@@ -1871,7 +1871,7 @@
       "source": "extensions/memory-core/src/dreaming-consolidation.ts",
       "destination": "packages/memory-core/src/upstream/dreaming-consolidation.ts",
       "source_sha256": "2b0c6c2841f6ae26964daeb9277e9d1170e793bd1465ea68dc7a464dfbc6663b",
-      "port_sha256": "93d79759c9dff49b1bc6ed966a587a79535a1c4e54b2dcc0c5a9b7993ca4fb90",
+      "port_sha256": "0eb27ba2633372d87896f91d2049f4ad2f19436a4c80b286bd8767bc5f5bc141",
       "changes": [
         {
           "from": "await Promise.all([\n    writeMemoryCoreWorkspaceEntries",
@@ -1948,6 +1948,14 @@
         {
           "from": "openclaw/plugin-sdk/runtime-store",
           "to": "./host/runtime-types.js"
+        },
+        {
+          "from": "export function applyMemoryConsolidationPlan(",
+          "to": "function applyMemoryConsolidationPlanImpl("
+        },
+        {
+          "from": "function applyMemoryConsolidationPlanImpl(",
+          "to": "import { observeConsolidationSources } from \"../dreaming/consolidation-sources.js\";\nexport function applyMemoryConsolidationPlan(params: Parameters<typeof applyMemoryConsolidationPlanImpl>[0]) { const result = applyMemoryConsolidationPlanImpl(params); if (result) observeConsolidationSources({content: result.content, operations: params.plan.operations}); return result; }\nfunction applyMemoryConsolidationPlanImpl("
         }
       ]
     },

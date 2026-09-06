@@ -19,5 +19,8 @@ it('commits note bytes and their upstream provenance together and quarantines un
   await notes.write('a',{operation:'append',path:note.path,expected_revision:note.revision,content:'A later authorized addition.'},'append-after-edit',{sessionKind:'interactive'});
   expect(notes.read('a',note.path).metadata.provenance.originClass).toBe('untrusted');
   const state=[...store.snapshot()].find(([path])=>path.includes('/memory-artifact-provenance/'))!;expect(decodeRecord(state[1]).value).toMatchObject({originClass:'untrusted'});
+  const current=notes.read('a',note.path);await notes.delete('a',note.path,current.revision,'delete');
+  expect([...store.snapshot()].some(([path])=>path.includes('/memory-artifact-provenance/'))).toBe(false);
+
  }finally{await store.close();await rm(root,{recursive:true,force:true});}
 });

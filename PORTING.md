@@ -268,3 +268,31 @@ missing, quarantined or mismatched provenance to untrusted; an API append cannot
 silently trust an external edit. The regression test performs authorized writes,
 a byte change outside the note writer, and a subsequent authorized append.
 The same original reservation/rollback tests still pass.
+
+## Private scratch publication
+
+`DreamWorkspace` copies one agent's Markdown generation outside the checkout,
+replaces ordinary-note frontmatter with blank lines, excludes invalid sources,
+and seeds daily-file quarantine from canonical provenance. Publication rejects
+symlinks, unexpected file types, invalid UTF-8 and foreign state, then commits
+through the existing whole-agent optimistic comparison. Runtime locks never
+enter the diff. Existing metadata line counts are preserved, including compact
+frontmatter; legacy files stay legacy and untrusted instead of shifting citations.
+
+An observation around the unchanged consolidation-plan function captures its
+validated operations and resulting content. Only an observation whose full
+content matches the final artifact contributes prior-entry tags. Sidecars inherit
+source-tag unions and retained prior-entry tags without the input tag-count cap.
+Corpus sidecars and search projection operate per original rendered line so a
+trusted line cannot lend authority to adjacent untrusted source text.
+
+Five synthetic scratch tests cover tagged promotion, replay, foreign-byte
+preservation, concurrent foreground writes during inference, rejected stale
+publication, source-line stability, validated merge tag inheritance and separate
+corpus-line provenance. Conditional provenance deletion uses the upstream
+clear-if-current rule so deleting a file does not retain a matching stale record.
+
+Mutation evidence: removing only the append origin guard survived because the
+controller also enables the consolidation eligibility guard. Disabling both
+trust predicates admitted the tainted candidate; the actual controller assertion
+failed with two promotions instead of one. Both predicates were restored.
