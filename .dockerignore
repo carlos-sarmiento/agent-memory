@@ -1,0 +1,9 @@
+.git
+node_modules
+**/node_modules
+**/dist
+**/*.test.ts
+**/tests
+.cache
+coverage
+**/*.tsbuildinfo
