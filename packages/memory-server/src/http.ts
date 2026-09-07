@@ -1,4 +1,5 @@
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
+import type { createNebartva } from './nebartva.js';
 import { handleMemoryMcp } from './mcp.js';
 import { buildContext } from './context.js';
 import { createHash, timingSafeEqual } from 'node:crypto';
@@ -6,8 +7,9 @@ import { z } from 'zod';
 import type { SessionRepository } from './sessions.js';
 import * as api from '@oripoto/memory-client';
 import { MemoryError, type NoteRepository, type SearchIndex } from '@oripoto/memory-core';
-export interface AgentCredential { token: string; timezone?: string }
+export interface AgentCredential { token?: string; timezone?: string }
 export interface HttpOptions {
+  nebartva?: ReturnType<typeof createNebartva>;
   notes: NoteRepository; index: SearchIndex; agents: Record<string,AgentCredential>;
   contextMaxChars?: number;
   mcp?: { enabled: boolean; allowed_origins: string[] };
@@ -21,25 +23,34 @@ const digest=(value:string)=>createHash('sha256').update(value).digest();
 function encode(response:ServerResponse,status:number,value:unknown){
  const bytes=JSON.stringify(value);response.writeHead(status,{'content-type':'application/json; charset=utf-8','cache-control':'no-store','x-content-type-options':'nosniff'});response.end(bytes);
 }
-async function body(request:IncomingMessage){
+const bodies = new WeakMap<IncomingMessage, Buffer>();
+async function rawBody(request: IncomingMessage): Promise<Buffer> {
+ const existing = bodies.get(request); if(existing) return existing;
  const chunks:Buffer[]=[];let bytes=0;
  for await(const part of request){const chunk=Buffer.from(part);bytes+=chunk.length;if(bytes>2*1024*1024)throw new MemoryError('too_large','Request exceeds 2 MiB');chunks.push(chunk);}
- if(!bytes)throw new MemoryError('validation','JSON body required');
- try{return JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(Buffer.concat(chunks)));}catch{throw new MemoryError('validation','Invalid UTF-8 JSON');}
+ const result=Buffer.concat(chunks); bodies.set(request,result);return result;
+}
+async function body(request: IncomingMessage) {
+ const bytes=await rawBody(request);
+ if(!bytes.length)throw new MemoryError('validation','JSON body required');
+ try{return JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes));}catch{throw new MemoryError('validation','Invalid UTF-8 JSON');}
 }
 export function createMemoryHttpServer(options:HttpOptions){
  const tokens=Object.entries(options.agents).map(([agent,credential])=>{
-  api.agentId.parse(agent);if(credential.token.length<43||/[\r\n]/.test(credential.token))throw new Error('Agent tokens must encode at least 32 random bytes');
+  api.agentId.parse(agent);if(options.nebartva)return {agent,hash:digest('')};if(!credential.token || credential.token.length<43||/[\r\n]/.test(credential.token))throw new Error('Agent tokens must encode at least 32 random bytes');
   return {agent,hash:digest(credential.token)};
  });
  if(!tokens.length)throw new Error('At least one named agent required');
- if(new Set(tokens.map(value=>value.hash.toString('hex'))).size!==tokens.length)throw new Error('Agent tokens must be unique');
+ if(!options.nebartva && new Set(tokens.map(value=>value.hash.toString('hex'))).size!==tokens.length)throw new Error('Agent tokens must be unique');
  const server=createServer((request,response)=>{void(async()=>{
   const url=new URL(request.url??'/','http://memory.local');
   if(url.search)throw new MemoryError('validation','Query parameters are not supported');
   if(request.method==='GET'&&(url.pathname==='/health'||url.pathname==='/ready')){const ready=options.ready?.()??true;encode(response,url.pathname==='/ready'&&!ready?503:200,{ready});return;}
+  if(url.pathname==='/grants/validate' && options.nebartva && request.method==='POST'){encode(response,200,options.nebartva.validate(request,await body(request)));return;}
   const authorization=request.headers.authorization??'';const supplied=digest(authorization.startsWith('Bearer ')?authorization.slice(7):'');
-  let agent:string|undefined;for(const token of tokens)if(timingSafeEqual(supplied,token.hash))agent=token.agent;
+  let agent:string|undefined;
+  if(options.nebartva)agent=await options.nebartva.authenticate(request,await rawBody(request));
+  else for(const token of tokens)if(timingSafeEqual(supplied,token.hash))agent=token.agent;
   if(!agent)throw new MemoryError('authentication','Invalid memory credential');
   if(options.ready&&!options.ready())throw new MemoryError('not_ready','Memory service is not ready');
   if(url.pathname==='/mcp' && options.mcp?.enabled){

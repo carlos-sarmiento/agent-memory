@@ -2,6 +2,7 @@ import { lstat, mkdir, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { Server } from 'node:http';
 import { MarkdownStore, NoteRepository, SearchIndex, HttpEmbeddings, createSearchRecallRecorder } from '@oripoto/memory-core';
+import { createNebartva } from './nebartva.js';
 import { loadConfig, durationMs } from './config.js';
 import { createMemoryHttpServer } from './http.js';
 import { SessionRepository } from './sessions.js';
@@ -66,7 +67,11 @@ export async function startService(loaded: Awaited<ReturnType<typeof loadConfig>
       runner = new DreamRunner({ store, sessions, scratchRoot, agents, upstream: config.dreaming.upstream, complete: (request, signal) => completion.complete(request, signal), logger: { info() {}, warn() {}, error() {} } });
       scheduler = new DreamScheduler({ store, agents, frequency: config.dreaming.frequency, timezone: config.dreaming.timezone, run: agent => runner!.run(agent) });
     }
-    http = createMemoryHttpServer({ notes, index, agents, sessions, mcp: config.mcp, ready: healthy, status: async agent => ({ agent_id: agent, ready: healthy(), index: index!.status(), dreaming: runner?.status(agent) ?? { enabled: false }, ingestion: { sessions: sessions.corpus(agent).length }, snapshots: snapshots?.status() ?? { enabled: false } }) });
+    http = createMemoryHttpServer({ nebartva: config.nebartva ? createNebartva({
+      authorityUrl: config.nebartva.authority_url, serviceId: config.nebartva.service_id,
+      serviceToken: loaded.nebartvaServiceToken!, validationToken: loaded.nebartvaValidationToken!,
+      agents: Object.keys(agents), timeoutMs: config.nebartva.timeout_ms,
+    }) : undefined, notes, index, agents, sessions, mcp: config.mcp, ready: healthy, status: async agent => ({ agent_id: agent, ready: healthy(), index: index!.status(), dreaming: runner?.status(agent) ?? { enabled: false }, ingestion: { sessions: sessions.corpus(agent).length }, snapshots: snapshots?.status() ?? { enabled: false } }) });
     admin = createAdminServer({ token: loaded.adminToken, agents: Object.keys(agents), jobs, notes, ready: healthy, status,
       reindex: async () => { await store.refresh(); return index!.reindex({ force: true, signal: cancellation.signal }); },
       dream: async agent => { if (!runner) throw new Error('Dreaming disabled'); return runner.run(agent); },

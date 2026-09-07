@@ -1,0 +1,85 @@
+import { createServer } from 'node:http';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { createHash, randomBytes } from 'node:crypto';
+import { afterEach, expect, it } from 'vitest';
+import { startService } from '../src/service.js';
+import { serviceConfigSchema } from '../src/config.js';
+
+const cleanups: Array<() => Promise<unknown>> = [];
+afterEach(async () => { for (const cleanup of cleanups.splice(0).reverse()) await cleanup(); });
+// Synthetic compact claims are accepted only by the controlled test authority.
+const compact = (value: unknown) => `e30.${Buffer.from(JSON.stringify(value)).toString('base64url')}.c2ln`;
+const proof = (agent = 'a', audience = 'agent-memory') => compact({ version: 'nebartva.request-attestation.v1', aud: audience, assertion: compact({ version: 'nebartva.local-session.v1', aud: 'nebartva-local-signer', agent_id: agent }) });
+async function fixture() {
+  let decision: unknown = { version: 'nebartva.request-authorization.v1', allowed: true, grant_id: 'test-grant', scope: 'agent', expires_at: null, retry: false };
+  const observed: any[] = [];
+  const authority = createServer((request, response) => { void (async () => {
+    const chunks: Buffer[] = []; for await (const chunk of request) chunks.push(Buffer.from(chunk));
+    observed.push({ headers: request.headers, body: JSON.parse(Buffer.concat(chunks).toString()) });
+    response.setHeader('Content-Type', 'application/json'); response.end(JSON.stringify(decision));
+  })(); });
+  await new Promise<void>(resolve => authority.listen(0, '127.0.0.1', resolve));
+  cleanups.push(() => new Promise<void>(resolve => { authority.closeAllConnections(); authority.close(() => resolve()); }));
+  const root = await mkdtemp(join(tmpdir(), 'memory-nebartva-')); cleanups.push(() => rm(root, { recursive: true, force: true }));
+  const config = serviceConfigSchema.parse({ repository_root: join(root, 'repo'), cache_root: join(root, 'cache'),
+    agents: { a: {}, b: {} }, admin: { token_file: '/unused' }, dreaming: { enabled: false }, git: { enabled: false }, mcp: { enabled: true },
+    nebartva: { authority_url: 'https://authority.example', service_token_file: '/unused', validation_token_file: '/unused' },
+  });
+  config.bind.host = '127.0.0.1'; config.bind.port = 0; config.admin.port = 0;
+  config.nebartva!.authority_url = `http://127.0.0.1:${(authority.address() as { port: number }).port}`;
+  const serviceToken = randomBytes(32).toString('hex'), validationToken = randomBytes(32).toString('hex');
+  const service = await startService({ config, agents: { a: { timezone: 'UTC' }, b: { timezone: 'UTC' } }, adminToken: randomBytes(32).toString('hex'), nebartvaServiceToken: serviceToken, nebartvaValidationToken: validationToken });
+  cleanups.push(() => service.close());
+  const base = `http://127.0.0.1:${(service.http.address() as { port: number }).port}`;
+  const request = (path: string, body?: unknown, headers: Record<string, string> = {}) => fetch(base + path, { method: body === undefined ? 'GET' : 'POST', headers: { 'nebartva-request': proof(), 'content-type': 'application/json', 'idempotency-key': 'test-operation', accept: 'application/json, text/event-stream', ...headers }, body: body === undefined ? undefined : JSON.stringify(body) });
+  return { base, request, observed, serviceToken, validationToken, decision: (value: unknown) => { decision = value; }, stopAuthority: () => new Promise<void>(resolve => { authority.closeAllConnections(); authority.close(() => resolve()); }) };
+}
+it('binds exact REST bytes and routes only the authorized agent; ignores bearer identity', async () => {
+  const f = await fixture(); const body = { operation: 'create', content: 'Nebartva note', tags: ['test'] };
+  const result = await f.request('/v1/write', body, { authorization: 'Bearer unrelated' }); expect(result.status).toBe(200);
+  const note = await result.json(); expect(note.agent_id).toBe('a');
+  expect(f.observed[0].headers.authorization).toBe(`Bearer ${f.serviceToken}`);
+  expect(f.observed[0].body).toMatchObject({ version: 'nebartva.request-authorization.v1', capability: { type: 'memory.access', payload: { resource: 'memory' }, scope: 'agent' }, observed_request: { method: 'POST', path_query: '/v1/write', body_sha256: createHash('sha256').update(JSON.stringify(body)).digest('base64url'), idempotency_key: 'test-operation' } });
+  expect((await (await f.request('/v1/write', body)).json()).id).toBe(note.id);
+  expect((await f.request('/v1/identity', undefined, { 'nebartva-request': proof('b') })).status).toBe(200);
+  const foreign = await (await f.request('/v1/get', { path: note.path, agent: 'a' }, { 'nebartva-request': proof('b') })).json(); expect(foreign.text).toContain('Nebartva note');
+});
+it('requires fresh online decisions and fails closed on denial, malformed responses and outage', async () => {
+  const f = await fixture(); expect((await f.request('/v1/identity')).status).toBe(200);
+  f.decision({ version: 'nebartva.request-authorization.v1', allowed: false, reason: 'no_grant', expires_at: null, retry: false });
+  expect((await f.request('/v1/identity')).status).toBe(403);
+  f.decision({ allowed: true }); expect((await f.request('/v1/identity')).status).toBe(503);
+  await f.stopAuthority(); expect((await f.request('/v1/identity')).status).toBe(503);
+});
+it('rejects missing, duplicate, wrong audience and unknown identities without bearer fallback', async () => {
+  const f = await fixture();
+  expect((await fetch(f.base + '/v1/identity', { headers: { authorization: 'Bearer unused' } })).status).toBe(401);
+  expect(f.observed).toHaveLength(0);
+  expect((await f.request('/v1/identity', undefined, { 'nebartva-request': proof('unknown') })).status).toBe(401);
+  expect((await f.request('/v1/identity', undefined, { 'nebartva-request': proof('a', 'another-service') })).status).toBe(401);
+  expect((await f.request('/v1/identity', undefined, { 'nebartva-request': proof() + ', ' + proof() })).status).toBe(401);
+});
+it('authenticates callbacks separately and canonicalizes only the documented grant', async () => {
+  const f = await fixture(); const input = { agent_id: 'a', session_fingerprint: 'test', type: 'memory.access', payload: { resource: 'memory' }, requested: { scope: 'agent', standing: true } };
+  expect((await f.request('/grants/validate', input)).status).toBe(401);
+  const headers = { authorization: `Bearer ${f.validationToken}` };
+  expect(await (await f.request('/grants/validate', input, headers)).json()).toMatchObject({ valid: true, canonical_type: 'memory.access' });
+  expect(await (await f.request('/grants/validate', { ...input, requested: { scope: 'agent', standing: true, ttl_seconds: 0 } }, headers)).json()).toEqual({ valid: false });
+  expect(f.observed).toHaveLength(0);
+});
+it('binds complete MCP bodies and requires explicit write idempotency', async () => {
+  const f = await fixture();
+  const rpc = (args: unknown) => ({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'memory_write', arguments: args } });
+  const missing = await (await f.request('/mcp', rpc({ operation: 'create', content: 'test' }))).json(); expect(missing.result.isError).toBe(true);
+  const body = rpc({ operation: 'create', content: 'test', request_id: 'mcp-operation' });
+  const first = await (await f.request('/mcp', body)).json(); const second = await (await f.request('/mcp', body)).json();
+  expect(first.result.isError).not.toBe(true); expect(second.result.structuredContent.id).toBe(first.result.structuredContent.id);
+  expect(f.observed.at(-1).body.observed_request.body_sha256).toBe(createHash('sha256').update(JSON.stringify(body)).digest('base64url'));
+});
+it('rejects mixed bearer/Nebartva mode and non-HTTPS authority configuration', () => {
+  const base = { repository_root: '/repo', cache_root: '/cache', agents: { a: { token_file: '/token' } }, admin: { token_file: '/admin' }, dreaming: { enabled: false } };
+  expect(serviceConfigSchema.safeParse({ ...base, nebartva: { authority_url: 'https://authority.example', service_token_file: '/service', validation_token_file: '/callback' } }).success).toBe(false);
+  expect(serviceConfigSchema.safeParse({ ...base, agents: { a: {} }, nebartva: { authority_url: 'http://authority.example', service_token_file: '/service', validation_token_file: '/callback' } }).success).toBe(false);
+});

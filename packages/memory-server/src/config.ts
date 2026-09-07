@@ -28,15 +28,25 @@ export const serviceConfigSchema = z.strictObject({
     enabled: z.boolean().default(false),
     allowed_origins: z.array(origin).default([]),
   }).prefault({}),
+  nebartva: z.strictObject({
+    authority_url: baseUrl.refine(value => new URL(value).protocol === 'https:', 'Nebartva requires HTTPS'),
+    service_id: agentId.default('agent-memory'),
+    service_token_file: absolutePath,
+    validation_token_file: absolutePath,
+    timeout_ms: z.number().int().min(100).max(30000).default(5000),
+  }).optional(),
   repository_root: absolutePath,
   cache_root: absolutePath,
-  agents: z.record(agentId, z.strictObject({ token_file: absolutePath, timezone: timezone.optional(), dream_model: z.string().trim().min(1).optional() })).refine(value => Object.keys(value).length > 0, 'At least one agent required'),
+  agents: z.record(agentId, z.strictObject({ token_file: absolutePath.optional(), timezone: timezone.optional(), dream_model: z.string().trim().min(1).optional() })).refine(value => Object.keys(value).length > 0, 'At least one agent required'),
   admin: z.strictObject({ host: z.literal('127.0.0.1').default('127.0.0.1'), port: port.default(8081), token_file: absolutePath }),
   inference: z.strictObject({ base_url: baseUrl, token_file: absolutePath, model: z.string().trim().min(1).default('MainModel'), context_window: z.number().int().min(4097).default(32768) }).optional(),
   embeddings: z.strictObject({ enabled: z.boolean().default(false), base_url: baseUrl.optional(), token_file: absolutePath.optional(), model: z.string().trim().min(1).optional() }).prefault({}),
   dreaming: z.strictObject({ enabled: z.boolean().default(true), frequency: z.string().default('0 3 * * *'), timezone: timezone.default('America/Chicago'), upstream: z.record(z.string(), z.unknown()).default({}) }).prefault({}),
   git: z.strictObject({ enabled: z.boolean().default(true), interval: duration.default('1h'), remote: z.string().regex(/^[a-zA-Z0-9][a-zA-Z0-9_.-]*$/).default('origin'), branch: z.string().min(1).default('main'), push: z.boolean().default(true) }).prefault({}),
 }).superRefine((value, ctx) => {
+  for (const [id, agent] of Object.entries(value.agents)) {
+    if (value.nebartva ? agent.token_file !== undefined : agent.token_file === undefined) ctx.addIssue({ code: 'custom', path: ['agents', id, 'token_file'], message: 'Agent token files are required only in bearer mode and forbidden in Nebartva mode' });
+  }
   if (value.dreaming.enabled && !value.inference) ctx.addIssue({ code: 'custom', path: ['inference'], message: 'Dreaming requires explicit inference configuration' });
   if (value.embeddings.enabled && (!value.embeddings.base_url || !value.embeddings.token_file || !value.embeddings.model)) ctx.addIssue({ code: 'custom', path: ['embeddings'], message: 'Enabled embeddings require URL, token file and model' });
   try { durationMs(value.git.interval); } catch { ctx.addIssue({ code: 'custom', path: ['git', 'interval'], message: 'Invalid snapshot interval' }); }
@@ -75,12 +85,12 @@ export async function loadConfig(path: string) {
   config.repository_root = await physicalPath(resolve(config.repository_root));
   config.cache_root = await physicalPath(resolve(config.cache_root));
   if (inside(config.repository_root, config.cache_root) || inside(config.cache_root, config.repository_root)) throw new Error('Repository and cache roots must be disjoint');
-  const credentialPaths = [config.admin.token_file, ...Object.values(config.agents).map(agent => agent.token_file), config.inference?.token_file, config.embeddings.token_file].filter((value): value is string => value !== undefined);
+  const credentialPaths = [config.admin.token_file, ...Object.values(config.agents).map(agent => agent.token_file), config.inference?.token_file, config.embeddings.token_file, config.nebartva?.service_token_file, config.nebartva?.validation_token_file].filter((value): value is string => value !== undefined);
   for (const credentialPath of credentialPaths) if (inside(config.repository_root, await physicalPath(credentialPath))) throw new Error('Credentials cannot be stored inside the memory repository');
-  const agents: Record<string, { token: string; timezone: string; dream_model?: string }> = {};
+  const agents: Record<string, { token?: string; timezone: string; dream_model?: string }> = {};
   const hashes = new Set<string>();
   const unique = (value: string) => { const hash = createHash('sha256').update(value).digest('hex'); if (hashes.has(hash)) throw new Error('Agent and admin credentials must be unique'); hashes.add(hash); return value; };
   const adminToken = unique(await token(config.admin.token_file, true));
-  for (const [id, agent] of Object.entries(config.agents)) agents[id] = { token: unique(await token(agent.token_file, true)), timezone: agent.timezone ?? config.dreaming.timezone, dream_model: agent.dream_model };
-  return { config, agents, adminToken, inferenceToken: config.inference ? await token(config.inference.token_file, false) : undefined, embeddingToken: config.embeddings.enabled ? await token(config.embeddings.token_file!, false) : undefined };
+  for (const [id, agent] of Object.entries(config.agents)) agents[id] = { token: agent.token_file ? unique(await token(agent.token_file, true)) : undefined, timezone: agent.timezone ?? config.dreaming.timezone, dream_model: agent.dream_model };
+  return { config, agents, adminToken, nebartvaServiceToken: config.nebartva ? unique(await token(config.nebartva.service_token_file, true)) : undefined, nebartvaValidationToken: config.nebartva ? unique(await token(config.nebartva.validation_token_file, true)) : undefined, inferenceToken: config.inference ? await token(config.inference.token_file, false) : undefined, embeddingToken: config.embeddings.enabled ? await token(config.embeddings.token_file!, false) : undefined };
 }

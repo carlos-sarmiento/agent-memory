@@ -34,6 +34,10 @@ export async function handleMemoryMcp(options: HttpOptions, agent: string, reque
       return { isError: true, content: [{ type: 'text' as const, text: JSON.stringify({ error: detail }) }] };
     }
   };
+  const mutationId = (value: string | undefined) => {
+    if (options.nebartva && !value) throw new MemoryError('validation', 'Nebartva writes require request_id for effect idempotency');
+    return value ?? randomUUID();
+  };
   const read = { readOnlyHint: true, destructiveHint: false, openWorldHint: false };
   server.registerTool('memory_identity', { description: 'Identify the agent bound to this credential.', inputSchema: empty, outputSchema: api.identityResponse, annotations: read }, () => result(() => ({ agent_id: agent, api_version: 1 })));
   server.registerTool('memory_agents', { description: 'List agent names available for explicit cross-agent reads.', inputSchema: empty, outputSchema: api.agentsResponse, annotations: read }, () => result(() => ({ agents: Object.keys(options.agents).sort() })));
@@ -48,8 +52,8 @@ export async function handleMemoryMcp(options: HttpOptions, agent: string, reque
     description: 'Create, append or replace your own memory. Omit path to create a service-named note; explicit create paths must be MEMORY.md or memory/YYYY-MM-DD.md. Updates require the current expected_revision. Optional tags classify notes for search.',
     inputSchema: api.writeRequest.safeExtend({ request_id: requestId }), outputSchema: api.writeResponse,
     annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: false },
-  }, ({ request_id, ...input }) => result(() => options.notes.write(agent, input, request_id ?? randomUUID(), { timezone: options.agents[agent]!.timezone, indexAfterCommit: () => options.index.acknowledgeWrite() })));
-  server.registerTool('memory_delete', { description: 'Delete your own note using its current expected_revision. Other agents cannot be targeted.', inputSchema: api.deleteRequest.safeExtend({ request_id: requestId }), outputSchema: api.deleteResponse, annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: false } }, ({ request_id, ...input }) => result(() => options.notes.delete(agent, input.path, input.expected_revision, request_id ?? randomUUID())));
+  }, ({ request_id, ...input }) => result(() => options.notes.write(agent, input, mutationId(request_id), { timezone: options.agents[agent]!.timezone, indexAfterCommit: () => options.index.acknowledgeWrite() })));
+  server.registerTool('memory_delete', { description: 'Delete your own note using its current expected_revision. Other agents cannot be targeted.', inputSchema: api.deleteRequest.safeExtend({ request_id: requestId }), outputSchema: api.deleteResponse, annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: false } }, ({ request_id, ...input }) => result(() => options.notes.delete(agent, input.path, input.expected_revision, mutationId(request_id))));
   if (options.status) server.registerTool('memory_status', { description: 'Inspect service, index and dreaming status for your agent.', inputSchema: empty, annotations: read }, () => result(() => options.status!(agent)));
 
   const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true });

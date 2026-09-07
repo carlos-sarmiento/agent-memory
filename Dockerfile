@@ -1,3 +1,5 @@
+FROM ghcr.io/carlos-sarmiento/kalip-init:latest AS kalip-init
+
 FROM node:slim AS build
 WORKDIR /src
 RUN npm install --global pnpm@11.25.0
@@ -11,6 +13,8 @@ RUN apt-get update \
     && apt-get install --no-install-recommends --yes git openssh-client ca-certificates \
     && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
+COPY --from=kalip-init /usr/local/bin/kalip-init /usr/local/bin/kalip-init
+COPY --chmod=0755 scripts/container-entrypoint.sh /usr/local/bin/memory-entrypoint
 COPY --from=build /out /app
 COPY LICENSE.openclaw PORTING.md /app/
 RUN chmod -R a+rX /app \
@@ -21,5 +25,5 @@ EXPOSE 8080
 USER 1000:1000
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s \
     CMD node -e "fetch('http://127.0.0.1:8080/ready').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))"
-ENTRYPOINT ["node", "/app/dist/cli.js"]
+ENTRYPOINT ["/usr/local/bin/memory-entrypoint"]
 CMD ["serve", "--config", "/config/memory.yaml"]

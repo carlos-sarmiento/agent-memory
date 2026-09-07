@@ -156,3 +156,56 @@ MCP is an additional transport; its integration tests exercise the official SDK
 and the container validator exercises the shipped image.
 
 [PORTING.md]: PORTING.md
+
+## Kalip configuration delivery
+
+The container bundles `kalip-init` and invokes `kalip-init --mode 0600` before
+starting the server. Configure `KALIP_INIT_URL`, `KALIP_INIT_DESTINATION`, and
+`KALIP_INIT_TOKEN_FILE` together, and pass the same destination to
+`serve --config`. With a read-only root filesystem, put the destination below
+writable `/tmp`, for example `/tmp/agent-memory/memory.yaml`. Mount the bootstrap
+credential read-only and restrict it to this service's Kalip path. Kalip owns
+bootstrap validation and atomic installation; a fetch failure stops startup.
+When no Kalip settings are supplied, existing mounted configuration still works.
+
+The rendered configuration can reference protected mounted credential files.
+Credentials must remain outside the canonical Markdown repository. Config
+changes take effect on restart.
+
+## Nebartva authorization
+
+Nebartva mode uses exact-request attestations for both REST and MCP. Configure
+`nebartva.authority_url` (HTTPS), `service_id` (default `agent-memory`),
+`service_token_file`, and `validation_token_file`; `timeout_ms` defaults to 5000.
+Declare named entries in `agents` with timezone and optional dreaming model,
+without agent `token_file` fields. The modes are exclusive: bearer credentials
+cannot bypass Nebartva. The separate loopback administrator credential remains
+required for operator maintenance.
+
+Register the resource service with Nebartva and set its validation callback to
+`https://memory.example.com/grants/validate`. The authority authenticates callbacks
+using the dedicated validation token. The canonical capability is
+`memory.access`, payload `{"resource":"memory"}`, at `agent` scope. A grant
+covers self writes and deletes, own context and session ingestion, and explicit
+cross-agent reads. Both finite and standing agent grants are supported; the
+human must approve the grant through Nebartva. The service does not issue grants.
+
+Each request must carry `Nebartva-Request` from the local request signer. The
+server hashes the exact received body, observes method, path and semantic
+headers, and requests a fresh online decision. It selects the agent namespace
+from the nested identity only after the authority verifies both signatures,
+request binding and grant. Session IDs never select a different memory namespace.
+Missing grants, failed verification, malformed decisions and authority outages
+deny access. Responses are never cached as reusable authorization.
+
+For other agents, use `nebartva-mcp-proxy` with upstream
+`https://memory.example.com/mcp`, `--upstream-kind resource`,
+`--identity-mode request-attestation`, and `--service-alias agent-memory`.
+The signer needs an explicit agent/runtime/service allowlist entry. MCP protocol
+requests also require attestations and the memory grant. MCP writes and deletes
+must supply a stable `request_id`; REST mutations retain their existing
+idempotency and revision requirements. Local policy still forbids foreign writes.
+
+Enabling this mode requires a deployed authority, signer registration, service
+credentials and approved grants. A deployment using only bearer credentials is
+not Nebartva-integrated merely because the image supports the mode.
