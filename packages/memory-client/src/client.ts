@@ -3,7 +3,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import type { z } from 'zod';
 import * as schema from './schema.js';
 export interface CallOptions { signal?: AbortSignal; requestId?: string }
-export interface ClientOptions { baseUrl: string; token: string; requestTimeoutMs?: number; fetch?: typeof fetch }
+export interface ClientOptions { baseUrl: string; token?: string; authorize?: (request: Request) => Promise<Request>; requestTimeoutMs?: number; fetch?: typeof fetch }
 export class MemoryClientError extends Error {
   constructor(readonly code: string, message: string, readonly status: number, readonly retryable: boolean, options?: ErrorOptions) { super(message, options); this.name = 'MemoryClientError'; }
 }
@@ -14,7 +14,7 @@ export class MemoryClient {
   constructor(private readonly options: ClientOptions) {
     this.base = new URL(options.baseUrl.endsWith('/') ? options.baseUrl : options.baseUrl + '/');
     if (!['http:', 'https:'].includes(this.base.protocol) || this.base.username || this.base.password || this.base.search || this.base.hash) throw new Error('Memory URL must be HTTP(S) without credentials, query or fragment');
-    if (!options.token || /[\r\n]/.test(options.token)) throw new Error('Memory token is required');
+    if (Boolean(options.token) === Boolean(options.authorize) || /[\r\n]/.test(options.token ?? '')) throw new Error('Exactly one memory authentication method is required');
     this.fetch = options.fetch ?? globalThis.fetch; this.timeout = options.requestTimeoutMs ?? 10000;
     if (!Number.isSafeInteger(this.timeout) || this.timeout <= 0) throw new Error('Memory timeout must be a positive integer');
   }
@@ -44,7 +44,12 @@ export class MemoryClient {
     for (let attempt = 0; attempt < 3; attempt++) {
       signal.throwIfAborted();
       try {
-        const response = await this.fetch(new URL(`v1/${route}`, this.base), { method: input === undefined ? 'GET' : 'POST', signal, headers: { authorization: `Bearer ${this.options.token}`, accept: 'application/json', 'content-type': 'application/json', 'idempotency-key': requestId }, body: serialized });
+        let request = new Request(new URL(`v1/${route}`, this.base), { method: input === undefined ? 'GET' : 'POST', signal, headers: { ...(this.options.token ? { authorization: `Bearer ${this.options.token}` } : {}), accept: 'application/json', 'content-type': 'application/json', 'idempotency-key': requestId }, body: serialized, redirect: 'error' });
+        if (this.options.authorize) request = await this.options.authorize(request);
+        const response = await this.fetch(new URL(request.url), {
+          method: request.method, signal: request.signal, headers: Object.fromEntries(request.headers),
+          ...(serialized === undefined ? {} : { body: await request.text() }), redirect: 'error',
+        });
         if (!response.ok) {
           const retryable = [429, 502, 503, 504].includes(response.status);
           if (retryable && attempt < 2) { await response.body?.cancel(); await delay(attempt === 0 ? 250 : 1000, undefined, { signal }); continue; }

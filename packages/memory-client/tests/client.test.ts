@@ -33,3 +33,23 @@ describe('memory HTTP client (synthetic transport fixtures)', () => {
     expect(searchRequest.parse({ query: '  decision  ' })).toEqual({ query: 'decision', limit: 6, min_score: 0.35 });
   });
 });
+
+it('reauthorizes each retry without a bearer credential', async () => {
+  const authorize = vi.fn(async (request: Request) => {
+    expect(request.headers.has('authorization')).toBe(false);
+    expect(request.headers.get('idempotency-key')).toBe('stable');
+    request.headers.set('Nebartva-Request', String(authorize.mock.calls.length));
+    return request;
+  });
+  const fetcher = vi.fn<typeof fetch>().mockResolvedValueOnce(new Response('', { status: 503 })).mockResolvedValueOnce(Response.json(identity));
+  await new MemoryClient({ baseUrl: 'https://memory.test', authorize, fetch: fetcher }).identity({ requestId: 'stable' });
+  expect(authorize).toHaveBeenCalledTimes(2);
+  expect(fetcher.mock.calls.map(([, init]) => new Headers(init?.headers).get('Nebartva-Request'))).toEqual(['1', '2']);
+});
+
+it('never sends an unsigned request when authorization fails', async () => {
+  const fetcher = vi.fn<typeof fetch>();
+  const client = new MemoryClient({ baseUrl: 'https://memory.test', authorize: async () => { throw new Error('signer unavailable'); }, fetch: fetcher });
+  await expect(client.identity()).rejects.toMatchObject({ code: 'transport' });
+  expect(fetcher).not.toHaveBeenCalled();
+});
