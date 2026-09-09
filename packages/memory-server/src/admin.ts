@@ -2,7 +2,7 @@ import { createServer } from 'node:http';
 import { createHash, randomUUID, timingSafeEqual } from 'node:crypto';
 import { z } from 'zod';
 import { agentId } from '@oripoto/memory-client';
-import { MarkdownStore, MemoryError, decodeRecord, encodeRecord, importMarkdown, type NoteRepository } from '@oripoto/memory-core';
+import { MarkdownStore, MemoryError, decodeRecord, encodeRecord, importMarkdown, importOpenClaw, type NoteRepository } from '@oripoto/memory-core';
 
 const jobSchema = z.strictObject({ id: z.string().uuid(), operation: z.enum(['reindex', 'dream', 'snapshot', 'import']), state: z.enum(['queued', 'running', 'succeeded', 'failed']), created_at: z.string().datetime(), completed_at: z.string().datetime().nullable(), result: z.unknown().optional(), error: z.string().optional() });
 type Job = z.infer<typeof jobSchema>;
@@ -37,7 +37,7 @@ export class AdminJobs {
     this.tail = this.tail.catch(() => {}).then(async () => {
       if (this.stopping) return;
       job.state = 'running'; await this.save(job);
-      try { job.result = await work(); job.state = 'succeeded'; } catch { job.state = 'failed'; job.error = 'Admin operation failed'; }
+      try { job.result = await work(); job.state = 'succeeded'; } catch (error) { job.state = 'failed'; job.error = error instanceof MemoryError ? `${error.code}: ${error.message}` : 'Admin operation failed'; }
       job.completed_at = new Date().toISOString(); await this.save(job);
     });
     // Keep a handled chain even if canonical storage fails during job completion.
@@ -77,6 +77,12 @@ export function createAdminServer(options: {
       } else if (url.pathname === '/admin/import') {
         const input = z.strictObject({ agent: agentId, source: z.string().min(1), trust_owner: z.boolean().default(false) }).parse(value); own(input.agent);
         result = await options.jobs.enqueue('import', () => importMarkdown(options.notes, input.agent, input.source, input.trust_owner));
+      } else if (url.pathname === '/admin/migrate-openclaw') {
+        const input = z.strictObject({ agent: agentId, source: z.string().min(1), apply: z.boolean().default(false), preserve_conflicts: z.boolean().default(false), expected_manifest: z.string().regex(/^[a-f0-9]{64}$/).optional() }).parse(value);
+        own(input.agent);
+        const work = () => importOpenClaw(options.notes, input.agent, input.source, { apply: input.apply, preserveConflicts: input.preserve_conflicts, ...(input.expected_manifest ? { expectedManifest: input.expected_manifest } : {}) });
+        if (!input.apply) { send(200, await work()); return; }
+        result = await options.jobs.enqueue('import', work);
       } else if (url.pathname === '/admin/reindex') { z.strictObject({}).parse(value); result = await options.jobs.enqueue('reindex', options.reindex); }
       else if (url.pathname === '/admin/snapshot') { z.strictObject({}).parse(value); result = await options.jobs.enqueue('snapshot', options.snapshot); }
       else throw new MemoryError('not_found', 'Unknown admin route');

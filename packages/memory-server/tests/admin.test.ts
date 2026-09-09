@@ -35,3 +35,33 @@ it('bounds concurrent admission atomically and serializes work without losing qu
     for (const result of submitted) if (result.status === 'fulfilled') expect(jobs.get(result.value.job_id)).toMatchObject({ state: 'succeeded' });
   } finally { resume.resolve(); jobs.stop(); await jobs.settled(); await store.close(); await rm(root, { recursive: true, force: true }); }
 }, 30000);
+
+it('exposes authenticated read-only migration previews and explicit apply jobs', async () => {
+  const { mkdir, writeFile } = await import('node:fs/promises');
+  const { NoteRepository } = await import('@oripoto/memory-core');
+  const { createAdminServer } = await import('../src/admin.js');
+  const root = await mkdtemp(join(tmpdir(), 'memory-admin-migration-')); const store = await MarkdownStore.open(join(root, 'repo'));
+  const notes = new NoteRepository(store); const jobs = new AdminJobs(store);
+  const source = join(root, 'workspace'); await mkdir(source); await writeFile(join(source, 'MEMORY.md'), '- Imported fact.\n');
+  const server = createAdminServer({ token: 'fixture-secret', agents: ['juno'], jobs, notes, ready: () => true, status: () => ({}), reindex: async () => ({}), dream: async () => ({}), snapshot: async () => ({}) });
+  await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
+  const base = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
+  const call = (body: unknown, token = 'fixture-secret') => fetch(base + '/admin/migrate-openclaw', { method: 'POST', headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' }, body: JSON.stringify(body) });
+  try {
+    const before = store.snapshot();
+    expect((await call({ agent: 'juno', source }, 'wrong')).status).toBe(401);
+    expect((await call({ agent: 'unknown', source })).status).toBe(400);
+    const response = await call({ agent: 'juno', source }); expect(response.status).toBe(200);
+    const plan = await response.json() as { manifest: string; dry_run: boolean; would_import: number };
+    expect(plan).toMatchObject({ dry_run: true, would_import: 1 }); expect(store.snapshot()).toEqual(before);
+    const applied = await call({ agent: 'juno', source, apply: true, expected_manifest: plan.manifest }); expect(applied.status).toBe(202);
+    const { job_id } = await applied.json() as { job_id: string }; await jobs.settled();
+    expect(jobs.get(job_id)).toMatchObject({ state: 'succeeded', result: { imported: 1 } });
+    expect(notes.read('juno', 'MEMORY.md').body).toBe('- Imported fact.\n');
+    await writeFile(join(source, 'MEMORY.md'), '- Changed source.\n');
+    const stale = await call({ agent: 'juno', source, apply: true, expected_manifest: plan.manifest });
+    const staleJob = await stale.json() as { job_id: string }; await jobs.settled();
+    expect(jobs.get(staleJob.job_id)).toMatchObject({ state: 'failed', error: 'conflict: Import source changed since preview' });
+    expect(notes.read('juno', 'MEMORY.md').body).toBe('- Imported fact.\n');
+  } finally { jobs.stop(); await jobs.settled(); server.closeAllConnections(); await new Promise<void>(resolve => server.close(() => resolve())); await store.close(); await rm(root, { recursive: true, force: true }); }
+});

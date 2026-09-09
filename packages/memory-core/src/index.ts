@@ -14,4 +14,4 @@ export { runShortTermDreamingPromotionIfTriggered } from './upstream/dreaming-co
 export { resolveMemoryDreamingConfig, resolveMemoryDeepDreamingConfig, MEMORY_DREAMING_SYSTEM_EVENT_TEXT } from './upstream/host/dreaming-config.js';
 export { withConsolidationSources } from './dreaming/consolidation-sources.js';
 export { HttpEmbeddings } from './search/embeddings.js';
-export { importMarkdown } from './storage/import.js';
+export { importMarkdown, importOpenClaw } from './storage/import.js';

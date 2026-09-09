@@ -149,6 +149,71 @@ The container CLI is `/app/dist/cli.js`. Commands include `status`, `reindex`,
 `--config PATH`. Import reads a service-local path and defaults to untrusted
 provenance.
 
+## Migrating OpenClaw memory
+
+Use the existing operator CLI against the running memory server. This copies
+memory into the named agent's namespace; it never deletes or edits source files.
+It does not use an LLM, merge prose, or elevate legacy content to owner-trusted
+provenance. The agent must already be configured on memory-server.
+
+Stage a stable copy of the OpenClaw workspace at a path readable by the memory
+server process (for example `/imports/juno`). `--source` is a **server-local**
+path, not a path on the machine running a remote client. Preserve an original
+backup and avoid staging files while the old agent is writing them. Temporary
+copies inside an existing service do not require a new permanent mount.
+
+Preview first; no memory or admin-job record is written:
+
+```bash
+memory-service migrate-openclaw --config /config/config.yaml \
+  --agent juno --source /imports/juno
+```
+
+The JSON report lists each source path, destination, and action (`import`,
+`unchanged`, `conflict`, or `preserve`), plus counts and a source manifest hash.
+Only workspace `MEMORY.md` and visible `memory/**/*.md` files are selected.
+Root setup files such as `AGENTS.md`, `SOUL.md`, and `TOOLS.md`, session logs,
+SQLite indexes, and hidden dreaming state are excluded. Symlinks, malformed
+UTF-8, files over 1 MiB, more than 10,000 files, and inputs over 64 MiB fail
+explicitly. Empty workspaces also fail rather than claiming a migration.
+
+Apply the reviewed manifest (replace `HASH` with the preview's `manifest`):
+
+```bash
+memory-service migrate-openclaw --config /config/config.yaml \
+  --agent juno --source /imports/juno --apply --expected-manifest HASH
+```
+
+The optional manifest check refuses changed source content, agent identity, or
+conflict policy. Destination checks run again under the storage transaction;
+any unresolved conflict aborts the whole agent import. Concurrent memory-server
+writes cannot be overwritten by a stale preview. Each agent is migrated in its
+own atomic transaction; rerunning identical input reports it as unchanged.
+
+If the server already has different content, preview with `--preserve-conflicts`
+and use that same flag and the new manifest for apply. Existing notes stay
+intact; conflicting legacy content becomes a deterministic
+`memory/openclaw-import-<hash>.md` note. Reruns reuse that note without creating
+duplicates. A conflicting `MEMORY.md` is preserved as a searchable ordinary note,
+not silently appended to the current curated memory. Review it separately if
+its facts should become curated memory.
+
+Nested files map to deterministic `memory/openclaw-path-<hash>.md` notes because
+ordinary memory-server notes use a flat directory. Tagged daily files use the
+same mapping to preserve their tags without violating the untagged daily-note
+contract. Reports retain the original path. Markdown bodies and normalized tags
+are preserved; legacy frontmatter identity, timestamps, and provenance are
+replaced with service-owned metadata.
+
+The command uses authenticated `POST /admin/migrate-openclaw`. Preview returns
+200 directly; `apply: true` returns an import job (202), which the CLI polls.
+The endpoint is available only on the existing loopback admin listener, not the
+agent MCP surface. Imported notes use normal atomic storage and index updates.
+After apply, check representative notes using `get`, query them with memory
+search, and take a normal `snapshot`. Keep the source backup until verified.
+Repeat the same process with explicit agent/source pairs for Echo, Iris,
+Nova, or other configured agents; the command never guesses an identity.
+
 ## Implementation status
 
 The core storage, search, dreaming, restoration and live harness gates passed.
