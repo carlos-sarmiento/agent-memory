@@ -51,6 +51,10 @@ it('requires fresh online decisions and fails closed on denial, malformed respon
   f.decision({ version: 'nebartva.request-authorization.v1', allowed: false, reason: 'no_grant', expires_at: null, retry: false });
   expect((await f.request('/v1/identity')).status).toBe(403);
   f.decision({ allowed: true }); expect((await f.request('/v1/identity')).status).toBe(503);
+  for (const change of [{retry:true},{expires_at:1}]) {
+    f.decision({version:'nebartva.request-authorization.v1',allowed:true,grant_id:'test-grant',scope:'agent',expires_at:null,retry:false,...change});
+    expect((await f.request('/v1/identity')).status).toBe(403);
+  }
   await f.stopAuthority(); expect((await f.request('/v1/identity')).status).toBe(503);
 });
 it('rejects missing, duplicate, wrong audience and malformed identities without bearer fallback', async () => {
@@ -98,4 +102,20 @@ it('admits a new granted agent with no configured agents and supports its write,
   expect((await callback.json()).valid).toBe(true);
   f.decision({ version: 'nebartva.request-authorization.v1', allowed: false, reason: 'no_grant', expires_at: null, retry: false });
   expect((await f.request('/v1/identity', undefined, headers)).status).toBe(403);
+});
+
+it('discovers schemas without a grant but rejects protected calls and unauthenticated discovery',async()=>{
+  const f=await fixture();
+  const identity={version:'nebartva.request-authentication.v1',authenticated:true,agent_id:'a',expires_at:Math.floor(Date.now()/1000)+60,retry:false};
+  f.decision(identity);
+  for(const method of ['initialize','tools/list']){
+    const result=await f.request('/mcp',{jsonrpc:'2.0',id:1,method,...(method==='initialize'?{params:{protocolVersion:'2025-03-26',capabilities:{},clientInfo:{name:'test',version:'1'}}}:{})});
+    expect(result.status).toBe(200);
+    expect(f.observed.at(-1).body.version).toBe('nebartva.request-authentication.v1');
+    expect(f.observed.at(-1).body).not.toHaveProperty('capability');
+  }
+  f.decision({version:'nebartva.request-authorization.v1',allowed:false,reason:'no_matching_grant',expires_at:null,retry:false});
+  expect((await f.request('/mcp',{jsonrpc:'2.0',id:2,method:'tools/call',params:{name:'memory_search',arguments:{query:'private'}}})).status).toBe(403);
+  f.decision({...identity,authenticated:false});
+  expect((await f.request('/mcp',{jsonrpc:'2.0',id:3,method:'tools/list'})).status).toBe(401);
 });
