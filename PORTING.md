@@ -68,7 +68,10 @@ fallback, query expansion, FTS schema helpers and their dependencies. All 36
 original manager-search tests and 27 multilingual query-expansion tests retain
 their assertions. The schema test boundary creates the service projection;
 the vector-extension test loads the real pinned extension as a development
-fixture. Service acceleration remains disabled pending scoped equivalence tests.
+fixture. Service retrieval now uses native cosine calculations over binary float32
+vectors. Scoped equivalence tests compare ordering, scores and provenance
+against the JavaScript fallback. Vectors are normalized before conversion to
+avoid overflow; no approximate nearest-neighbor filtering is introduced.
 
 The keyword manager's retrieval, fallback and final-ranking methods are extracted
 with the TypeScript AST. Provider lifecycle and automatic-recall discovery are
@@ -403,3 +406,18 @@ embeddings. `validate-live-dreaming.mjs` seeds three days of original recall
 records, invokes the live admin job with MainModel, and verifies a promotion,
 diary, tags, unchanged foreign bytes and zero replay promotions. Its captured
 result is `packages/memory-server/tests/fixtures/gateway-live-dreaming.json`.
+
+## Concurrent retrieval and incremental projection
+
+The service uses independent SQLite WAL readers and an incremental writer.
+Canonical change tracking avoids reparsing unchanged documents. Reader results
+carry the generation and provenance actually read in their transaction, allowing
+writes to continue without forcing readers to retry against a moving generation.
+
+`manager-search.ts` adds the optional `useNativeRank` flag to body keyword
+retrieval. The extracted keyword manager enables it to order by FTS5's native
+rank column. Scores still come from the same BM25 expression; scoped equivalence
+tests compare complete results against the original ordering path. The original
+source hashes remain in the manifest, and the two reviewed port hashes are
+updated. A bounded service cache stores raw keyword query rows by generation,
+agent/tag scope, SQL and arguments; ranking and temporal decay are not cached.

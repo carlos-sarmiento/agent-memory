@@ -603,6 +603,7 @@ export async function searchKeyword(params: {
   bm25RankToScore: (rank: number) => number;
   boostFallbackRanking?: boolean;
   rankingQuery?: string;
+  useNativeRank?: boolean;
 }): Promise<Array<SearchRowResult & { textScore: number; hasBodyMatch: true }>> {
   if (params.limit <= 0) {
     return [];
@@ -641,7 +642,7 @@ export async function searchKeyword(params: {
             `       bm25(${params.ftsTable}) AS rank\n` +
             `  FROM ${params.ftsTable}\n` +
             ` WHERE ${params.ftsTable} MATCH ?${substringClause}${liveChunkClause}${params.sourceFilter.sql}\n` +
-            ` ORDER BY rank ASC\n` +
+            ` ORDER BY ${params.useNativeRank ? `${params.ftsTable}.rank` : 'rank'} ASC\n` +
             ` LIMIT ?`,
         )
         .all(

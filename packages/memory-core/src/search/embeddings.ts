@@ -1,7 +1,6 @@
 import { mkdir, readFile, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { atomicWrite } from '../storage/atomic.js';
-import { Mutex } from '../storage/mutex.js';
 import { setTimeout as delay } from 'node:timers/promises';
 import { sha256 } from '../storage/markdown.js';
 import type { Embeddings } from './index.js';
@@ -9,8 +8,8 @@ import type { Embeddings } from './index.js';
 export class HttpEmbeddings implements Embeddings {
   private providerIdentity: string;
   get identity(): string { return sha256(JSON.stringify([this.providerIdentity,this.dimensions??null])); }
-  private readonly serial=new Mutex();
-  private loaded=false;
+  private initialization?: Promise<void>;
+  private active = 0;
   private cacheDirectory?:string;
   private dimensions?: number;
   private cache = new Map<string,number[]>();
@@ -23,21 +22,23 @@ export class HttpEmbeddings implements Embeddings {
     if(options.cacheRoot)this.cacheDirectory=join(options.cacheRoot,this.providerIdentity);
   }
   async embed(texts:string[],signal?:AbortSignal):Promise<number[][]>{
-    return this.serial.run(async()=>{
-      signal?.throwIfAborted();
-      if(!this.loaded){
-        this.loaded=true;
+    signal?.throwIfAborted();
+    if (this.active >= 32) throw new Error('Embedding capacity exhausted');
+    this.active++;
+    try {
+      this.initialization ??= (async () => {
         if(this.cacheDirectory){
           try{await mkdir(this.cacheDirectory,{recursive:true});}catch{delete this.cacheDirectory;}
           if(this.cacheDirectory)try{const value=JSON.parse(await readFile(join(this.cacheDirectory,'space.json'),'utf8'));if(Number.isInteger(value.dimensions)&&value.dimensions>0&&value.dimensions<=65536)this.dimensions=value.dimensions;}catch{}
         }
-      }
+      })();
+      await this.initialization;
       for(let attempt=0;attempt<3;attempt++){
         const result=await this.embedCoherent(texts,signal);
-        if(result)return result;
+        if(result && result.every(vector => vector.length === this.dimensions))return result;
       }
       throw new Error('Embedding dimensions changed repeatedly during one request');
-    });
+    } finally { this.active--; }
   }
   private async cached(key:string):Promise<number[]|undefined>{
     const memory=this.cache.get(key);if(memory)return[...memory];
@@ -53,8 +54,10 @@ export class HttpEmbeddings implements Embeddings {
     this.cache.set(key,[...vector]);
   }
   private async remember(text:string,vector:number[]){
-    const key=sha256(JSON.stringify([this.identity,this.dimensions,text]));this.rememberInMemory(key,vector);
-    if(this.cacheDirectory)try{await atomicWrite(join(this.cacheDirectory,`${key}.json`),JSON.stringify(vector));await atomicWrite(join(this.cacheDirectory,'space.json'),JSON.stringify({dimensions:this.dimensions}));}catch{/* Disposable cache failure does not discard valid provider output. */}
+    const dimensions=vector.length;
+    const identity=sha256(JSON.stringify([this.providerIdentity,dimensions]));
+    const key=sha256(JSON.stringify([identity,dimensions,text]));this.rememberInMemory(key,vector);
+    if(this.cacheDirectory)try{await atomicWrite(join(this.cacheDirectory,`${key}.json`),JSON.stringify(vector));await atomicWrite(join(this.cacheDirectory,'space.json'),JSON.stringify({dimensions}));}catch{/* Disposable cache failure does not discard valid provider output. */}
   }
   private async embedCoherent(texts:string[],signal?:AbortSignal):Promise<number[][]|undefined>{
     const result:number[][]=[];const missing:Array<{text:string;key:string;index:number}>=[];

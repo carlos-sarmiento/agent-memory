@@ -3,6 +3,7 @@ import { ensureMemoryChunkFtsSchema, ensureMemoryPathFtsSchema } from '../upstre
 /** Rebuildable projection only: no legacy database migration or durable state. */
 export function ensureSearchSchema(db: DatabaseSync, options: { ftsEnabled?: boolean; ftsTokenizer?: 'unicode61' | 'trigram' } = {}) {
   db.exec(`
+    CREATE TABLE IF NOT EXISTS service_index_generation (id INTEGER PRIMARY KEY CHECK(id=1), generation TEXT NOT NULL, model TEXT NOT NULL) STRICT;
     CREATE TABLE IF NOT EXISTS memory_index_sources (
       id INTEGER PRIMARY KEY, path TEXT NOT NULL, source TEXT NOT NULL,
       hash TEXT NOT NULL, mtime REAL NOT NULL, size INTEGER NOT NULL,
@@ -25,6 +26,7 @@ export function ensureSearchSchema(db: DatabaseSync, options: { ftsEnabled?: boo
       importance REAL, triggers TEXT
     ) STRICT;
     CREATE INDEX IF NOT EXISTS chunk_agent ON service_chunk_metadata(agent_id,chunk_id);
+    CREATE TABLE IF NOT EXISTS service_chunk_vectors (chunk_id TEXT PRIMARY KEY, dimensions INTEGER NOT NULL, embedding BLOB NOT NULL) STRICT;
     CREATE TABLE IF NOT EXISTS service_chunk_tags (chunk_id TEXT NOT NULL, tag TEXT NOT NULL, PRIMARY KEY(tag,chunk_id)) STRICT;
   `);
   if (options.ftsEnabled !== false) {

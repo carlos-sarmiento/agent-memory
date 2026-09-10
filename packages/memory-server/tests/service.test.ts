@@ -7,7 +7,7 @@ import { mkdtemp, mkdir, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { stringify } from 'yaml';
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import { MemoryClient } from '@oripoto/memory-client';
 const execute = promisify(execFile);
 async function freePort() { const server = createServer(); server.listen(0, '127.0.0.1'); await once(server, 'listening'); const port = (server.address() as { port: number }).port; await new Promise<void>(resolve => server.close(() => resolve())); return port; }
@@ -30,7 +30,8 @@ it('boots the compiled CLI, serves both auth surfaces, runs admin import/reindex
     expect((await fetch(base + '/v1/identity', { headers: { authorization: `Bearer ${adminToken}` } })).status).toBe(401);
     const client = new MemoryClient({ baseUrl: base, token }); expect(await client.identity()).toMatchObject({ agent_id: 'a' });
     await client.write({ operation: 'create', content: 'Orchard backups use Glacier.', tags: ['orchard'] });
-    expect((await client.search({ query: 'orchard', min_score: 0 })).recall_recorded).toBe(true);
+    expect((await client.search({ query: 'orchard', min_score: 0 })).recall_recorded).toBe(false);
+    await vi.waitFor(async () => { expect((await command('status')).index.recall_pending).toBe(0); }, { timeout: 5000 });
     const source = join(root, 'MEMORY.md'); await writeFile(source, '- Owner-curated orchard preference.\n');
     expect(await command('import', '--agent', 'a', '--source', source, '--trust-owner')).toMatchObject({ state: 'succeeded', result: { imported: 1 } });
     expect((await client.context()).text).toContain('Owner-curated');

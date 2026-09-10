@@ -334,7 +334,7 @@
       "source": "extensions/memory-core/src/memory/manager-search.ts",
       "destination": "packages/memory-core/src/upstream/memory/manager-search.ts",
       "source_sha256": "5b02a93d31e394d94061fc717e784b552076c51771b0041a0d4aa8fb617e5074",
-      "port_sha256": "33a405c466899c0a7526305cc14b9e7bd04de432864298b5935b3dcbaf753e8c",
+      "port_sha256": "6dcdbbe4bf2da385705bce54e7ff9468b326e235e329976aeef48b3a83f2f460",
       "changes": [
         {
           "from": "openclaw/plugin-sdk/memory-core-host-engine-foundation",
@@ -430,7 +430,7 @@
       "source": "extensions/memory-core/src/memory/manager-keyword-retrieval.ts",
       "destination": "packages/memory-core/src/upstream/memory/manager-keyword-retrieval.ts",
       "source_sha256": "65a381508d4aa812b48f321f158988cb19a9c451e673e9c5438dcbf492f49cf5",
-      "port_sha256": "24dab8138db32c151897dcab563d0a44400c89e5b6eb8ed4bd313d33bfc6ed6d",
+      "port_sha256": "3a23d951af987648840a9c45b581f1d908a6c712663313f9c012f8f80a316b6a",
       "symbols": [
         "KeywordSearchHit",
         "keywordHitHasBody",

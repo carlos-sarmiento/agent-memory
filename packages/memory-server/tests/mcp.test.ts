@@ -60,7 +60,9 @@ it('serves the official MCP client with shared REST storage, self scope, foreign
   const rest = new MemoryClient({ baseUrl: f.base, token: f.agents.a.token });
   expect((await rest.get({ path: 'MEMORY.md' })).text).toContain('Own orchard');
   const note = await call(a, 'memory_write', { operation: 'create', content: 'Recall orchard evidence.' });
-  expect((await call(a, 'memory_search', { query: 'orchard', min_score: 0 })).recall_recorded).toBe(true);
+  expect((await call(a, 'memory_search', { query: 'orchard', min_score: 0 })).recall_recorded).toBe(false);
+  await f.service.index.flushRecalls();
+  expect(f.service.index.recallErrorCount()).toBe(0);
   expect((await rest.get({ path: note.path })).text).toContain('Recall orchard');
 });
 

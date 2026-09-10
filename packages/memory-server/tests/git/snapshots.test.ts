@@ -22,11 +22,11 @@ it('creates scoped historical snapshots and restores tags, provenance and recall
   try {
     await snapshots.initialize();
     const note = await notes.write('a', { operation: 'create', content: 'Orchard backup storage uses Glacier.', tags: ['project-orchard'] }, 'create', { sessionKind: 'interactive' });
-    const search = await index.search('a', { query: 'orchard', tags: ['project-orchard'], min_score: 0 }, undefined, 'recall'); expect(search.recall_recorded).toBe(true);
+    const search = await index.search('a', { query: 'orchard', tags: ['project-orchard'], min_score: 0 }, undefined, 'recall'); expect(search.recall_recorded).toBe(false); await index.flushRecalls();
     const now = Date.now();
     for (const offset of [2, 1, 0]) for (const query of ['backup', 'storage', 'Glacier']) {
       vi.setSystemTime(now - offset * 86400000);
-      expect((await index.search('a', { query, min_score: 0 }, undefined, `qualifying-${offset}-${query}`)).recall_recorded).toBe(true);
+      expect((await index.search('a', { query, min_score: 0 }, undefined, `qualifying-${offset}-${query}`)).recall_recorded).toBe(false); await index.flushRecalls();
     }
     vi.useRealTimers();
     async function eligible(source: MarkdownStore) {

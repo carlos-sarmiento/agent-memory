@@ -143,6 +143,7 @@ private async searchKeyword(
       sourceFilter: this.buildSourceFilter(undefined, sourceFilterList),
       buildFtsQuery,
       bm25RankToScore,
+      useNativeRank: true,
       boostFallbackRanking: options?.boostFallbackRanking,
       rankingQuery: options?.rankingQuery,
     }).catch((err: unknown) => {

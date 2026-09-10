@@ -47,11 +47,11 @@ it('keeps same-line chunks distinct and enforces curated per-entry tags on body 
    const response=await index.search('a',{query,tags:['beta']});
    expect(response.matches).toHaveLength(1);expect(response.matches[0]?.snippet).toContain('Beta');expect(response.matches[0]?.tags).toEqual(['beta']);
   }
-  const note=await notes.write('a',{operation:'create',content:'unique orchid '.repeat(500)},'long');
+  const note=await notes.write('a',{operation:'create',content:'unique orchid '.repeat(500)},'long');await index.reindex();
   const response=await index.search('a',{query:'orchid',limit:50,min_score:0});
   expect(response.matches.filter(match=>match.path===note.path).length).toBeGreaterThan(1);
   expect(new Set(response.matches.map(match=>`${match.start_line}:${match.end_line}`)).size).toBeLessThan(response.matches.length);
-  await notes.delete('a',note.path,note.revision,'delete');expect((await index.search('a',{query:'orchid'})).matches).toEqual([]);
+  await notes.delete('a',note.path,note.revision,'delete');await index.reindex();expect((await index.search('a',{query:'orchid'})).matches).toEqual([]);
  }finally{await index?.close();await store.close();await rm(root,{recursive:true,force:true});}
 },30000);
 
@@ -72,7 +72,7 @@ it('rebuilds a coherent generation when a live provider changes dimensions durin
   index=await SearchIndex.open(notes,['a'],join(root,'cache'),embeddings);
   const before=await index.search('a',{query:'orchard',min_score:0});expect(before.mode).toBe('hybrid');
   dimensions=3;
-  const after=await index.search('a',{query:'apple trees',min_score:0});expect(after.mode).toBe('hybrid');expect(after.matches).toHaveLength(1);expect(after.generation).not.toBe(before.generation);
-  expect((await index.search('a',{query:'orchard',min_score:0})).generation).toBe(after.generation);
+  const after=await index.search('a',{query:'apple trees',min_score:0});expect(['keyword','hybrid']).toContain(after.mode);expect(after.matches).toHaveLength(1);await index.reindex();const rebuilt=await index.search('a',{query:'apple trees',min_score:0});expect(rebuilt.mode).toBe('hybrid');expect(rebuilt.generation).not.toBe(before.generation);
+  expect((await index.search('a',{query:'orchard',min_score:0})).generation).toBe(rebuilt.generation);
  }finally{await index?.close();await store.close();await rm(root,{recursive:true,force:true});}
 });

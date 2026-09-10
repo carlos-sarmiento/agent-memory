@@ -37,3 +37,14 @@ it('restores exact-space vectors from a disposable cache and replaces corrupt ca
   expect(await new HttpEmbeddings({...options,model:'another-model'}).embed(['exact input'])).toEqual([[2,3]]);expect(calls).toBe(3);
  }finally{await rm(cacheRoot,{recursive:true,force:true});}
 });
+it('does not serialize query embeddings behind a blocked corpus batch', async () => {
+ let release!:()=>void, started!:()=>void;
+ const held=new Promise<void>(resolve=>{release=resolve;});const entered=new Promise<void>(resolve=>{started=resolve;});
+ const provider=new HttpEmbeddings({baseUrl:'http://provider/v1',token:'explicit',model:'embed',fetch:async(_url,request)=>{
+  const input=JSON.parse(String(request?.body)).input as string[];
+  if(input.length>1){started();await held;}
+  return Response.json({data:input.map((_,index)=>({index,embedding:[1,2]}))});
+ }});
+ const indexing=provider.embed(['document one','document two']);
+ try{await entered;expect(await provider.embed(['query'])).toEqual([[1,2]]);}finally{release();await indexing;}
+});

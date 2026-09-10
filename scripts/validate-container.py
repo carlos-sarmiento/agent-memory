@@ -17,12 +17,15 @@ if uid <= 0 or gid <= 0:
 volumes = [name + '-data', name + '-cache']
 
 def docker(*args, **kwargs):
-    result = subprocess.run(['docker', *args], check=True, text=True, capture_output=True, **kwargs)
+    result = subprocess.run(['docker', *args], text=True, capture_output=True, **kwargs)
+    if result.returncode:
+        raise RuntimeError(f'Docker {args[0]} failed: {result.stdout}{result.stderr}')
     return (result.stdout + (result.stderr if args[0] == 'logs' else '')).strip()
 
 with tempfile.TemporaryDirectory(prefix='memory-container-') as directory:
     config = Path(directory) / 'config'
     config.mkdir(mode=0o755)
+    config.chmod(0o755)  # Do not let the caller's umask hide the mounted directory.
     for filename in ['agent-token', 'admin-token']:
         target = config / filename
         target.write_text(secrets.token_hex(32))
@@ -63,7 +66,7 @@ git:
             raise RuntimeError('Container did not become ready: ' + docker('logs', name))
         ready()
         script = r'''
-import {readFile} from 'node:fs/promises';
+import {readFile,mkdtemp,rm} from 'node:fs/promises';
 import assert from 'node:assert/strict';
 import {Client} from '@modelcontextprotocol/sdk/client/index.js';
 import {StreamableHTTPClientTransport} from '@modelcontextprotocol/sdk/client/streamableHttp.js';
@@ -95,9 +98,20 @@ for(let i=0;i<100;i++){
  await new Promise(resolve=>setTimeout(resolve,100));
 }
 assert((await readFile(`/var/lib/memory/repository/agents/validation/${write.path}`,'utf8')).includes('Container orchard evidence.'));
-console.log(JSON.stringify({uid:process.getuid(),gid:process.getgid(),write:true,search:true,mcp:true,snapshot:true}));
+const {MarkdownStore,NoteRepository,SearchIndex}=await import('@oripoto/memory-core');
+const nativeRoot=await mkdtemp('/tmp/memory-native-');
+const nativeStore=await MarkdownStore.open(nativeRoot+'/repo');
+const nativeNotes=new NoteRepository(nativeStore);
+let nativeIndex;
+try {
+ await nativeNotes.write('native',{operation:'create',content:'Native hybrid orchard verification.'},'native-note');
+ nativeIndex=await SearchIndex.open(nativeNotes,['native'],nativeRoot+'/cache',{identity:'container-native',async embed(texts){return texts.map(()=>Array(4096).fill(1));}});
+ const result=await nativeIndex.search('native',{query:'orchard',min_score:0});
+ assert.equal(result.mode,'hybrid');assert.equal(result.matches.length,1);
+} finally {await nativeIndex?.close();await nativeStore.close();await rm(nativeRoot,{recursive:true,force:true});}
+console.log(JSON.stringify({uid:process.getuid(),gid:process.getgid(),write:true,search:true,mcp:true,snapshot:true,native_hybrid:true}));
 '''.replace('EXPECTED_UID', str(uid)).replace('EXPECTED_GID', str(gid))
-        print(docker('exec', '-i', name, 'node', '--input-type=module', input=script))
+        print(docker('exec', '-i', name, 'node', input=script))
         docker('stop', '--time', '15', name)
         docker('start', name)
         ready()

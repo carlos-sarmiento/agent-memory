@@ -120,6 +120,55 @@ specific trusted origins with `mcp.allowed_origins`, for example
 CORS or replace authentication. Non-browser agent clients normally omit Origin.
 Terminate HTTPS at the deployment's reverse proxy. The agent runtime continues to use REST.
 
+## Search concurrency and indexing
+
+Searches use a pool of two to four SQLite reader workers, each with its own
+connection, query scope and WAL snapshot. Index changes commit atomically through
+one writer. Queries return citations from one published generation and never wait
+for index maintenance or recall persistence. A pending update may leave results
+at the previous generation; revision-checked `memory_get` detects changed sources.
+The cache directory must be on a local filesystem that supports SQLite WAL.
+
+Normal updates are incremental: only changed documents are parsed and rechunked.
+Only missing vectors are embedded, and only changed or removed chunks touch SQLite/FTS.
+Unchanged vectors survive keyword-only write acknowledgments. The 60-second
+reconciliation sweep detects external Markdown changes; unchanged content does
+not trigger index work. Full rebuilds occur at startup, on explicit admin reindex,
+or when forced for recovery. An embedding-space change refreshes all vectors.
+Search never rebuilds synchronously once the initial index is ready.
+
+Vector retrieval uses the packaged `sqlite-vec` extension and normalized binary
+float32 vectors, avoiding JSON decoding and JavaScript cosine scans per request.
+It performs exact cosine retrieval after agent/tag filtering. Each reader caches
+raw lexical probes within a 4 MiB/512-entry budget, keyed by generation and scope;
+final rankings and temporal decay remain uncached. `MEMORY_SEARCH_PROFILE=1`
+emits component timings without queries or memory contents.
+
+Own-memory recall bookkeeping runs in a bounded, best-effort background queue.
+`recall_recorded: false` means persistence has not been confirmed at response time;
+an identical retry returns `true` after its receipt is committed. Queued recall
+work can be dropped during shutdown or saturation. Failed bookkeeping never fails
+the read, and foreign-only reads do not enqueue recall writes. Idempotency keys
+still reject conflicting reuse while queued or after a receipt is committed.
+
+Admission is bounded at 128 active searches, 32 concurrent embedding calls and
+256 pending recall jobs. Excess searches return retryable HTTP 429; unavailable
+query embeddings fall back to keyword retrieval. Status exposes `reader_workers`,
+`active_searches`, `recall_pending`, `recall_dropped` and `last_update`, alongside
+existing error counters. Persistent embedding failures back off for 30 seconds
+between search-triggered maintenance attempts.
+
+Run the synthetic throughput benchmark after `pnpm build`:
+
+```sh
+node scripts/search-throughput.mjs
+NOTES=2084 DIMENSIONS=4096 REQUESTS=128 CONCURRENCY=16 node scripts/search-throughput.mjs
+```
+
+It reports read-only and mixed-update throughput, p50/p95/p99 latency, errors and
+recall backlog. It uses synthetic embeddings with 25 ms latency and simulated
+100 ms recall persistence; results are not a production capacity guarantee.
+
 ## Container packaging
 
 Build the image from the repository root with `docker build .`. Run

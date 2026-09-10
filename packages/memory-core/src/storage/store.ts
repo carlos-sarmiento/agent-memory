@@ -27,6 +27,25 @@ export class MarkdownStore {
   readonly root: string;
   private readonly mutex = new Mutex();
   private files = new Map<string, string>();
+  private searchVersion = 0;
+  private projectionHistory: Array<{ version: number; paths: string[] }> = [];
+  projectionChanges(since: number): string[] | undefined {
+    this.assertHealthy();
+    if (since === this.searchVersion) return [];
+    if (since < (this.projectionHistory[0]?.version ?? this.searchVersion + 1) - 1) return;
+    return [...new Set(this.projectionHistory.filter(change => change.version > since).flatMap(change => change.paths))];
+  }
+  private changedProjection(paths: string[]) {
+    const searchable = paths.filter(path => this.searchable(path));
+    if (!searchable.length) return;
+    this.projectionHistory.push({ version: ++this.searchVersion, paths: searchable });
+    if (this.projectionHistory.length > 64) this.projectionHistory.shift();
+  }
+  /** Changes to searchable documents or their attribution, excluding recall/session records. */
+  get projectionVersion(): number { this.assertHealthy(); return this.searchVersion; }
+  private searchable(path: string): boolean {
+    return /^agents\/[^/]+\/(?:MEMORY\.md$|DREAMS\.md$|memory\/|\.state\/(?:artifacts\/|records\/memory-artifact-provenance\/))/.test(path);
+  }
   private exclusions: Array<{ path: string; message: string }> = [];
   diagnostics(): Array<{ path: string; message: string }> { return this.exclusions.map(value => ({ ...value })); }
   private releaseLock?: () => Promise<void>;
@@ -59,7 +78,9 @@ export class MarkdownStore {
   snapshot(): Snapshot { this.assertHealthy(); return new Map(this.files); }
   read(path: string): string | undefined { this.assertHealthy(); return this.files.get(canonicalTarget(path)); }
   async barrier<T>(work: () => Promise<T>): Promise<T> { return this.mutex.run(async () => { this.assertHealthy(); return work(); }); }
-  async refresh(): Promise<void> { await this.barrier(async () => { this.files = await this.load(); }); }
+  async refresh(): Promise<void> { await this.barrier(async () => { const next = await this.load();
+    this.changedProjection([...new Set([...this.files.keys(), ...next.keys()])].filter(path => this.files.get(path) !== next.get(path)));
+    this.files = next; }); }
   async mutate<T>(build: (snapshot: Snapshot) => Mutation<T> | Promise<Mutation<T>>, options: { acknowledgePrepared?: boolean } = {}): Promise<T> {
     return this.barrier(async () => {
       const mutation = await build(new Map(this.files));
@@ -93,6 +114,7 @@ export class MarkdownStore {
       }
       const next = new Map(this.files);
       for (const change of changes) { if (change.content === null) next.delete(change.path); else next.set(change.path, change.content); }
+      this.changedProjection(changes.map(change => change.path));
       this.files = next;
       return mutation.result;
     });

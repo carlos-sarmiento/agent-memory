@@ -32,7 +32,7 @@ export async function startService(loaded: Awaited<ReturnType<typeof loadConfig>
   let reconcileTimer: NodeJS.Timeout | undefined; let reconciling: Promise<unknown> | undefined;
   let ready = false; let reconcileError: string | null = null; let closing: Promise<void> | undefined;
   const cancellation = new AbortController();
-  const healthy = () => { if (!ready || !index?.status().ready) return false; try { store.snapshot(); return true; } catch { return false; } };
+  const healthy = () => { if (!ready || !index?.status().ready) return false; try { void store.projectionVersion; return true; } catch { return false; } };
   const status = () => ({ ready: healthy(), index: index?.status() ?? null, dreaming: Object.fromEntries(Object.keys(agents).map(agent => [agent, runner?.status(agent) ?? { enabled: false }])), scheduler: scheduler?.status() ?? null, snapshots: snapshots?.status() ?? { enabled: false }, reconciliation: { last_error: reconcileError, diagnostics: [...store.diagnostics(), ...Object.keys(agents).flatMap(agent => notes.list(agent).diagnostics.map(value => ({ agent, ...value })))] } });
   const reconcile = () => {
     if (reconciling) return reconciling;

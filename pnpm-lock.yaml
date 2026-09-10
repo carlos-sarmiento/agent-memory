@@ -44,6 +44,9 @@ importers:
       proper-lockfile:
         specifier: ^4.1.2
         version: 4.1.2
+      sqlite-vec:
+        specifier: 0.1.9
+        version: 0.1.9
       yaml:
         specifier: ^2.8.1
         version: 2.9.0
