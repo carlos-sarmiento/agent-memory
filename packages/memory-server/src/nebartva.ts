@@ -11,7 +11,6 @@ export interface NebartvaOptions {
   serviceToken: string;
   validationToken: string;
   serviceId: string;
-  agents: string[];
   timeoutMs: number;
 }
 const decisionSchema = z.strictObject({
@@ -66,7 +65,6 @@ export function createNebartva(options: NebartvaOptions) {
         const inner = claims(outer.assertion);
         if (inner.version !== 'nebartva.local-session.v1' || inner.aud !== 'nebartva-local-signer') throw new Error();
         const agent = agentId.parse(inner.agent_id);
-        if (!options.agents.includes(agent)) throw new Error();
         return agent;
       } catch { throw new MemoryError('authentication', 'Invalid memory agent identity'); }
     },
@@ -77,7 +75,7 @@ export function createNebartva(options: NebartvaOptions) {
       const option = z.strictObject({ scope: z.literal('agent'), standing: z.boolean(), ttl_seconds: z.number().int().min(1).max(31536000).optional() })
         .refine(v => v.standing ? v.ttl_seconds === undefined : v.ttl_seconds !== undefined);
       const input = z.strictObject({ agent_id: agentId, session_fingerprint: z.string().min(1), type: z.literal(capability.type), payload: z.strictObject({ resource: z.literal('memory') }), requested: option }).safeParse(value);
-      if (!input.success || !options.agents.includes(input.data.agent_id)) return { valid: false };
+      if (!input.success) return { valid: false };
       return { valid: true, canonical_type: capability.type, canonical_payload: capability.payload,
         requested_option: input.data.requested, approval_options: [],
         display: { title: 'Shared agent memory', summary: 'Read own and explicitly selected other agents’ memories; write and delete only your own memories. Includes session ingestion and recall for dreaming.' } };

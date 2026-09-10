@@ -57,7 +57,7 @@ export async function startService(loaded: Awaited<ReturnType<typeof loadConfig>
     if (config.git.enabled) { snapshots = new GitSnapshots(store, { ...config.git, intervalMs: durationMs(config.git.interval) }); await snapshots.initialize(); }
     const embeddings = config.embeddings.enabled ? new HttpEmbeddings({ baseUrl: config.embeddings.base_url!, token: loaded.embeddingToken!, model: config.embeddings.model!, cacheRoot: join(config.cache_root, 'embeddings') }) : undefined;
     index = await SearchIndex.open(notes, Object.keys(agents), config.cache_root, embeddings);
-    index.setRecallRecorder(createSearchRecallRecorder({ store, scratchRoot, timezone: agent => agents[agent]!.timezone }));
+    index.setRecallRecorder(createSearchRecallRecorder({ store, scratchRoot, timezone: agent => agents[agent]?.timezone ?? 'UTC' }));
     // Provider availability never blocks readiness: establish the FTS projection first.
     await index.reindex({ keywordOnly: true });
     jobs = new AdminJobs(store); await jobs.recover();
@@ -70,7 +70,7 @@ export async function startService(loaded: Awaited<ReturnType<typeof loadConfig>
     http = createMemoryHttpServer({ nebartva: config.nebartva ? createNebartva({
       authorityUrl: config.nebartva.authority_url, serviceId: config.nebartva.service_id,
       serviceToken: loaded.nebartvaServiceToken!, validationToken: loaded.nebartvaValidationToken!,
-      agents: Object.keys(agents), timeoutMs: config.nebartva.timeout_ms,
+      timeoutMs: config.nebartva.timeout_ms,
     }) : undefined, notes, index, agents, sessions, mcp: config.mcp, ready: healthy, status: async agent => ({ agent_id: agent, ready: healthy(), index: index!.status(), dreaming: runner?.status(agent) ?? { enabled: false }, ingestion: { sessions: sessions.corpus(agent).length }, snapshots: snapshots?.status() ?? { enabled: false } }) });
     admin = createAdminServer({ token: loaded.adminToken, agents: Object.keys(agents), jobs, notes, ready: healthy, status,
       reindex: async () => { await store.refresh(); return index!.reindex({ force: true, signal: cancellation.signal }); },

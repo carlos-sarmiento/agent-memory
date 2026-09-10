@@ -315,7 +315,10 @@ deny access. Responses are never cached as reusable authorization.
 For other agents, use `nebartva-mcp-proxy` with upstream
 `https://memory.example.com/mcp`, `--upstream-kind resource`,
 `--identity-mode request-attestation`, and `--service-alias agent-memory`.
-The signer needs an explicit agent/runtime/service allowlist entry. MCP protocol
+The signer must trust the runtime and service. Its optional agent allowlist is
+centrally managed by Nebartva; the memory service has no agent admission list.
+Unconfigured approved agents use UTC and get their own persistent namespace.
+MCP protocol
 requests also require attestations and the memory grant. MCP writes and deletes
 must supply a stable `request_id`; REST mutations retain their existing
 idempotency and revision requirements. Local policy still forbids foreign writes.

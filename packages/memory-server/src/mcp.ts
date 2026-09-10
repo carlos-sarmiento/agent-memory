@@ -20,7 +20,7 @@ export async function handleMemoryMcp(options: HttpOptions, agent: string, reque
   const cancelled = new AbortController();
   const empty = z.strictObject({});
   const own = (target = agent) => {
-    if (!options.agents[target]) throw new MemoryError('validation', 'Unknown agent');
+    if (!Object.hasOwn(options.agents, target)) throw new MemoryError('validation', 'Unknown agent');
     return target;
   };
   const result = async (work: () => unknown | Promise<unknown>) => {

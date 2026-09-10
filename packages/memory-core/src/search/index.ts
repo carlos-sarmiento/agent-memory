@@ -72,6 +72,13 @@ export class SearchIndex {
   private constructor(readonly notes: NoteRepository, readonly agents: string[], private worker: Worker, readonly embeddings?: Embeddings) {
     this.attach(worker);
   }
+  registerAgent(agent: string): void {
+    if (!/^[a-z0-9][a-z0-9_-]{0,63}$/.test(agent)) throw new MemoryError('validation', 'Invalid agent identity');
+    if (!this.agents.includes(agent)) {
+      this.agents.push(agent); this.agents.sort(compareCodePoints);
+      this.sourceVersion = -1;
+    }
+  }
   private attach(worker: Worker) {
     worker.on('message', message => {
       const pending = this.pending.get(message.id); if (!pending) return;
@@ -91,6 +98,10 @@ export class SearchIndex {
     const path = join(cacheRoot, 'index.sqlite');
     const worker = new Worker(new URL('./index-worker.js', import.meta.url), { workerData: { path } });
     const index = new SearchIndex(notes, [...agents].sort(compareCodePoints), worker, embeddings);
+    for (const path of notes.store.snapshot().keys()) {
+      const match = /^agents\/([a-z0-9][a-z0-9_-]{0,63})\//.exec(path);
+      if (match) index.registerAgent(match[1]!);
+    }
     try {
       await index.call('ready', {});
       for (let i = 0; i < Math.min(4, Math.max(2, availableParallelism() - 1)); i++) {

@@ -40,7 +40,7 @@ export function createMemoryHttpServer(options:HttpOptions){
   api.agentId.parse(agent);if(options.nebartva)return {agent,hash:digest('')};if(!credential.token || credential.token.length<43||/[\r\n]/.test(credential.token))throw new Error('Agent tokens must encode at least 32 random bytes');
   return {agent,hash:digest(credential.token)};
  });
- if(!tokens.length)throw new Error('At least one named agent required');
+ if(!options.nebartva&&!tokens.length)throw new Error('At least one named agent required');
  if(!options.nebartva && new Set(tokens.map(value=>value.hash.toString('hex'))).size!==tokens.length)throw new Error('Agent tokens must be unique');
  const server=createServer((request,response)=>{void(async()=>{
   const url=new URL(request.url??'/','http://memory.local');
@@ -52,6 +52,11 @@ export function createMemoryHttpServer(options:HttpOptions){
   if(options.nebartva)agent=await options.nebartva.authenticate(request,await rawBody(request));
   else for(const token of tokens)if(timingSafeEqual(supplied,token.hash))agent=token.agent;
   if(!agent)throw new MemoryError('authentication','Invalid memory credential');
+  if(options.nebartva){
+   if(!Object.hasOwn(options.agents,agent))options.agents[agent]={timezone:'UTC'};
+   options.index.registerAgent(agent);
+   for(const known of options.index.agents)if(!Object.hasOwn(options.agents,known))options.agents[known]={timezone:'UTC'};
+  }
   if(options.ready&&!options.ready())throw new MemoryError('not_ready','Memory service is not ready');
   if(url.pathname==='/mcp' && options.mcp?.enabled){
    const origin=request.headers.origin;
@@ -64,12 +69,12 @@ export function createMemoryHttpServer(options:HttpOptions){
   if(!url.pathname.startsWith('/v1/'))throw new MemoryError('not_found','Unknown route');
   const path=url.pathname.slice(4);let value:unknown;
   const cancelled=new AbortController();request.on('aborted',()=>cancelled.abort());response.on('close',()=>{if(!response.writableEnded)cancelled.abort();});
-  const own=(requested:string|undefined)=>{const target=requested??agent!;if(!options.agents[target])throw new MemoryError('validation','Unknown agent');return target;};
+  const own=(requested:string|undefined)=>{const target=requested??agent!;if(!Object.hasOwn(options.agents,target))throw new MemoryError('validation','Unknown agent');return target;};
   const requestId=()=>{const key=request.headers['idempotency-key'];if(typeof key!=='string'||!key||key.length>256)throw new MemoryError('validation','Idempotency-Key required (1–256 characters)');return key;};
   if(request.method==='GET'){
    if(request.headers['content-length']&&request.headers['content-length']!=='0')throw new MemoryError('validation','GET does not accept a body');
    if(path==='identity')value={agent_id:agent,api_version:1};
-   else if(path==='agents')value={agents:tokens.map(value=>value.agent).sort()};
+   else if(path==='agents')value={agents:Object.keys(options.agents).sort()};
    else if(path==='context')value=buildContext({notes:options.notes,agent,timezone:options.agents[agent]!.timezone,maxChars:options.contextMaxChars});
    else if(/^sessions\/[^/]+\/cursor$/.test(path)&&options.sessions){let id;try{id=decodeURIComponent(path.split('/')[1]!);}catch{throw new MemoryError('validation','Invalid encoded session ID');}value=options.sessions.cursor(agent,id);}
    else if(/^sessions\/[^/]+\/flush$/.test(path)&&options.sessions){let id;try{id=decodeURIComponent(path.split('/')[1]!);}catch{throw new MemoryError('validation','Invalid encoded session ID');}value=options.sessions.flushCheckpoint(agent,id,options.agents[agent]!.timezone);}
