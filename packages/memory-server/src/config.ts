@@ -41,6 +41,7 @@ export const serviceConfigSchema = z.strictObject({
   admin: z.strictObject({ host: z.literal('127.0.0.1').default('127.0.0.1'), port: port.default(8081), token_file: absolutePath }),
   inference: z.strictObject({ base_url: baseUrl, token_file: absolutePath, model: z.string().trim().min(1).default('MainModel'), context_window: z.number().int().min(4097).default(32768) }).optional(),
   embeddings: z.strictObject({ enabled: z.boolean().default(false), base_url: baseUrl.optional(), token_file: absolutePath.optional(), model: z.string().trim().min(1).optional() }).prefault({}),
+  reconciliation: z.strictObject({ interval: duration.default('1h') }).prefault({}),
   dreaming: z.strictObject({ enabled: z.boolean().default(true), frequency: z.string().default('0 3 * * *'), timezone: timezone.default('America/Chicago'), upstream: z.record(z.string(), z.unknown()).default({}) }).prefault({}),
   git: z.strictObject({ enabled: z.boolean().default(true), interval: duration.default('1h'), remote: z.string().regex(/^[a-zA-Z0-9][a-zA-Z0-9_.-]*$/).default('origin'), branch: z.string().min(1).default('main'), push: z.boolean().default(true) }).prefault({}),
 }).superRefine((value, ctx) => {
@@ -50,6 +51,7 @@ export const serviceConfigSchema = z.strictObject({
   }
   if (value.dreaming.enabled && !value.inference) ctx.addIssue({ code: 'custom', path: ['inference'], message: 'Dreaming requires explicit inference configuration' });
   if (value.embeddings.enabled && (!value.embeddings.base_url || !value.embeddings.token_file || !value.embeddings.model)) ctx.addIssue({ code: 'custom', path: ['embeddings'], message: 'Enabled embeddings require URL, token file and model' });
+  try { durationMs(value.reconciliation.interval); } catch { ctx.addIssue({ code: 'custom', path: ['reconciliation', 'interval'], message: 'Invalid reconciliation interval' }); }
   try { durationMs(value.git.interval); } catch { ctx.addIssue({ code: 'custom', path: ['git', 'interval'], message: 'Invalid snapshot interval' }); }
   try {
     if (value.dreaming.frequency.trim().split(/\s+/).length !== 5) throw new Error();

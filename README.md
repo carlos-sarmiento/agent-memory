@@ -131,10 +131,11 @@ The cache directory must be on a local filesystem that supports SQLite WAL.
 
 Normal updates are incremental: only changed documents are parsed and rechunked.
 Only missing vectors are embedded, and only changed or removed chunks touch SQLite/FTS.
-Unchanged vectors survive keyword-only write acknowledgments. The 60-second
-reconciliation sweep detects external Markdown changes; unchanged content does
-not trigger index work. Full rebuilds occur at startup, on explicit admin reindex,
-or when forced for recovery. An embedding-space change refreshes all vectors.
+Unchanged vectors survive keyword-only write acknowledgments. The reconciliation
+sweep detects external Markdown changes hourly by default; configure
+`reconciliation.interval` when another cadence is required. Unchanged content
+does not trigger index work. Full rebuilds occur at startup, on explicit admin
+reindex, or when forced for recovery. An embedding-space change refreshes all vectors.
 Search never rebuilds synchronously once the initial index is ready.
 
 Vector retrieval uses the packaged `sqlite-vec` extension and normalized binary

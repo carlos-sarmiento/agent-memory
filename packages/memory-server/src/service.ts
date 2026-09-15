@@ -79,9 +79,9 @@ export async function startService(loaded: Awaited<ReturnType<typeof loadConfig>
     });
     await listen(http, config.bind.port, config.bind.host); await listen(admin, config.admin.port, config.admin.host);
     ready = true;
-    reconcileTimer = setInterval(() => { void reconcile(); }, 60000); reconcileTimer.unref();
+    reconcileTimer = setInterval(() => { void reconcile(); }, durationMs(config.reconciliation.interval)); reconcileTimer.unref();
     snapshots?.start(); scheduler?.start();
-    if (embeddings) void reconcile();
+    if (embeddings) void index.reindex();
     return { http, admin, store, notes, index, status, close };
   } catch (error) { await close(); throw error; }
 }
