@@ -1,7 +1,7 @@
 {
   "name": "@oripoto/shared-memory-workspace",
   "private": true,
-  "version": "2026.9.15-1",
+  "version": "2026.9.15-2",
   "type": "module",
   "packageManager": "pnpm@11.25.0",
   "engines": {

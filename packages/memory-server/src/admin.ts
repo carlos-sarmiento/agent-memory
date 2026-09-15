@@ -28,6 +28,10 @@ export class AdminJobs {
     });
   }
   async recover() { for (const job of this.jobs()) if (!job.completed_at) await this.save({ ...job, state: 'failed', completed_at: new Date().toISOString(), error: 'Operation interrupted by service restart' }); }
+  list(limit = 50) {
+    if (!Number.isSafeInteger(limit) || limit < 1 || limit > 100) throw new MemoryError('validation', 'Invalid admin job limit');
+    return this.jobs().sort((a, b) => b.created_at.localeCompare(a.created_at) || b.id.localeCompare(a.id)).slice(0, limit);
+  }
   get(id: string) { const job = this.jobs().find(job => job.id === id); if (!job) throw new MemoryError('not_found', 'Unknown admin job'); return job; }
   async enqueue(operation: Job['operation'], work: () => Promise<unknown>) {
     if (this.stopping) throw new MemoryError('not_ready', 'Admin jobs are stopping');

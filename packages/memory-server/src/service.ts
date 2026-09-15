@@ -71,15 +71,18 @@ export async function startService(loaded: Awaited<ReturnType<typeof loadConfig>
       runner = new DreamRunner({ store, history, scratchRoot, agents, upstream: config.dreaming.upstream, complete: (request, signal) => completion.complete(request, signal), logger: { info() {}, warn() {}, error() {} } });
       scheduler = new DreamScheduler({ store, agents, frequency: config.dreaming.frequency, timezone: config.dreaming.timezone, run: agent => runner!.run(agent) });
     }
+    const reindex = async () => { await store.refresh(); return index!.reindex({ force: true, signal: cancellation.signal }); };
+    const dream = async (agent: string) => { if (!runner) throw new Error('Dreaming disabled'); return runner.run(agent); };
+    const snapshot = async () => { if (!snapshots) throw new Error('Git snapshots disabled'); return snapshots.snapshot(); };
     http = createMemoryHttpServer({ nebartva: config.nebartva ? createNebartva({
       authorityUrl: config.nebartva.authority_url, serviceId: config.nebartva.service_id,
       serviceToken: loaded.nebartvaServiceToken!, validationToken: loaded.nebartvaValidationToken!,
       timeoutMs: config.nebartva.timeout_ms,
-    }) : undefined, notes, index, agents, sessions, mcp: config.mcp, ready: healthy, status: async agent => ({ agent_id: agent, ready: healthy(), index: index!.status(), dreaming: runner?.status(agent) ?? { enabled: false }, ingestion: { source: 'agentsview', stores_conversations: false }, snapshots: snapshots?.status() ?? { enabled: false } }) });
+    }) : undefined, notes, index, agents, sessions, mcp: config.mcp, ready: healthy, status: async agent => ({ agent_id: agent, ready: healthy(), index: index!.status(), dreaming: runner?.status(agent) ?? { enabled: false }, ingestion: { source: 'agentsview', stores_conversations: false }, snapshots: snapshots?.status() ?? { enabled: false } }),
+      dashboard: { agents: Object.keys(agents), notes, jobs, ready: healthy, status, reindex, dream, snapshot },
+    });
     admin = createAdminServer({ token: loaded.adminToken, agents: Object.keys(agents), jobs, notes, ready: healthy, status,
-      reindex: async () => { await store.refresh(); return index!.reindex({ force: true, signal: cancellation.signal }); },
-      dream: async agent => { if (!runner) throw new Error('Dreaming disabled'); return runner.run(agent); },
-      snapshot: async () => { if (!snapshots) throw new Error('Git snapshots disabled'); return snapshots.snapshot(); },
+      reindex, dream, snapshot,
     });
     await listen(http, config.bind.port, config.bind.host); await listen(admin, config.admin.port, config.admin.host);
     ready = true;
