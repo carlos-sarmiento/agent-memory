@@ -1,0 +1,152 @@
+import { StrictMode, useEffect, useMemo, useState } from 'react';
+import { createRoot } from 'react-dom/client';
+import '@astryxdesign/core/reset.css';
+import '@astryxdesign/core/astryx.css';
+import '@astryxdesign/theme-neutral/theme.css';
+import { neutralTheme } from '@astryxdesign/theme-neutral/built';
+import { Theme } from '@astryxdesign/core/theme';
+import { AppShell } from '@astryxdesign/core/AppShell';
+import { TopNav, TopNavHeading } from '@astryxdesign/core/TopNav';
+import { Layout, LayoutContent, LayoutHeader, LayoutPanel } from '@astryxdesign/core/Layout';
+import { VStack, HStack, StackItem } from '@astryxdesign/core/Stack';
+import { Grid } from '@astryxdesign/core/Grid';
+import { Card } from '@astryxdesign/core/Card';
+import { Section } from '@astryxdesign/core/Section';
+import { Heading, Text } from '@astryxdesign/core/Text';
+import { Button } from '@astryxdesign/core/Button';
+import { Link } from '@astryxdesign/core/Link';
+import { StatusDot } from '@astryxdesign/core/StatusDot';
+import { Badge } from '@astryxdesign/core/Badge';
+import { Tab, TabList } from '@astryxdesign/core/TabList';
+import { List, ListItem } from '@astryxdesign/core/List';
+import { TextInput } from '@astryxdesign/core/TextInput';
+import { Markdown } from '@astryxdesign/core/Markdown';
+import { EmptyState } from '@astryxdesign/core/EmptyState';
+import { useMediaQuery } from '@astryxdesign/core/hooks';
+import { ArrowPathIcon, CircleStackIcon, DocumentDuplicateIcon, MoonIcon } from '@heroicons/react/24/outline';
+
+interface NoteSummary { path: string; id: string; tags: string[]; updated_at: string; lines: number }
+interface NoteDetail { agent_id: string; path: string; content: string; revision: string; tags: string[] }
+interface Job { id: string; operation: string; state: 'queued'|'running'|'succeeded'|'failed'; created_at: string; error?: string }
+interface ServiceStatus {
+  ready: boolean; agents: string[]; index: { ready?: boolean; documents?: number } | null;
+  dreaming: Record<string, { enabled?: boolean; running?: boolean }>;
+  scheduler: { enabled?: boolean; last_error?: string|null } | null;
+  snapshots: { enabled?: boolean; last_error?: string|null } | null;
+  reconciliation: { last_error?: string|null; diagnostics?: unknown[] };
+}
+
+async function api<T>(path: string, init?: RequestInit): Promise<T> {
+  const response = await fetch(`/ui/api${path}`, { ...init, headers: { 'content-type': 'application/json', ...init?.headers } });
+  const value = await response.json() as T & { error?: { message?: string } };
+  if (!response.ok) throw new Error(value.error?.message ?? 'Request failed');
+  return value;
+}
+function encodePath(path: string) {
+  const bytes = new TextEncoder().encode(path); let raw = '';
+  for (const byte of bytes) raw += String.fromCharCode(byte);
+  return btoa(raw).replaceAll('+', '-').replaceAll('/', '_').replace(/=+$/, '');
+}
+function health(enabled: boolean|undefined, error: string|null|undefined) {
+  if (error) return { variant: 'error' as const, label: 'Attention' };
+  if (enabled === false) return { variant: 'neutral' as const, label: 'Disabled' };
+  return { variant: 'success' as const, label: 'Operational' };
+}
+
+function Metric({ label, value, state }: { label: string; value: string; state: { variant: 'success'|'warning'|'error'|'neutral'|'accent'; label: string } }) {
+  return <Card padding={4} minHeight={112}>
+    <VStack gap={4}>
+      <HStack gap={2} vAlign="center"><StatusDot variant={state.variant} label={state.label} /><Text type="supporting">{label}</Text></HStack>
+      <Heading level={2}>{value}</Heading>
+      <Text type="supporting" color="secondary">{state.label}</Text>
+    </VStack>
+  </Card>;
+}
+
+function App() {
+  const [status, setStatus] = useState<ServiceStatus|null>(null);
+  const [jobs, setJobs] = useState<Job[]>([]);
+  const [agent, setAgent] = useState('');
+  const [notes, setNotes] = useState<NoteSummary[]>([]);
+  const [note, setNote] = useState<NoteDetail|null>(null);
+  const [filter, setFilter] = useState('');
+  const [message, setMessage] = useState('');
+  const [error, setError] = useState('');
+  const compact = useMediaQuery('(max-width: 880px)');
+
+  const refreshStatus = async () => {
+    try { const next = await api<ServiceStatus>('/status'); setStatus(next); setAgent(current => current || next.agents[0] || ''); setError(''); }
+    catch (cause) { setError((cause as Error).message); }
+  };
+  const refreshJobs = async () => { try { setJobs((await api<{jobs: Job[]}>('/jobs')).jobs); } catch (cause) { setError((cause as Error).message); } };
+  useEffect(() => { void refreshStatus(); void refreshJobs(); const timer = window.setInterval(() => { void refreshStatus(); void refreshJobs(); }, 15000); return () => window.clearInterval(timer); }, []);
+  useEffect(() => {
+    if (!agent) return;
+    setNote(null); setFilter('');
+    void api<{notes: NoteSummary[]}>(`/agents/${encodeURIComponent(agent)}/notes`).then(value => {
+      setNotes(value.notes); const first = value.notes[0]; if (first) void openNote(agent, first.path);
+    }).catch(cause => setError((cause as Error).message));
+  }, [agent]);
+  const openNote = async (owner: string, path: string) => {
+    try { setNote(await api<NoteDetail>(`/agents/${encodeURIComponent(owner)}/notes/${encodePath(path)}`)); setError(''); }
+    catch (cause) { setError((cause as Error).message); }
+  };
+  const run = async (operation: 'dream'|'reindex'|'snapshot') => {
+    const body: Record<string,string> = { operation }; if (operation === 'dream') body.agent = agent;
+    try { const result = await api<{job_id:string}>('/actions', { method: 'POST', body: JSON.stringify(body) }); setMessage(`${operation} queued · ${result.job_id.slice(0, 8)}`); setError(''); await refreshJobs(); }
+    catch (cause) { setError((cause as Error).message); }
+  };
+  const visibleNotes = useMemo(() => notes.filter(item => item.path.toLowerCase().includes(filter.toLowerCase())), [notes, filter]);
+  const index = status?.index?.ready ? { variant: 'success' as const, label: 'Search ready' } : { variant: 'warning' as const, label: 'Building' };
+  const scheduler = health(status?.scheduler?.enabled, status?.scheduler?.last_error);
+  const snapshots = health(status?.snapshots?.enabled, status?.snapshots?.last_error);
+  const reconciliation = status?.reconciliation?.last_error ? { variant: 'error' as const, label: 'Failed' } : { variant: 'success' as const, label: 'Clean' };
+  const actions = <HStack gap={compact ? 2 : 4} vAlign="center">
+    <Button label={compact ? 'Dream' : `Run ${agent || 'agent'} dream`} variant="primary" icon={<MoonIcon />} isDisabled={!agent || !status?.ready} clickAction={() => run('dream')} />
+    <Button label="Reindex" variant="secondary" icon={<ArrowPathIcon />} isDisabled={!status?.ready} clickAction={() => run('reindex')} />
+    <Button label="Snapshot" variant="secondary" icon={<CircleStackIcon />} isDisabled={!status?.ready} clickAction={() => run('snapshot')} />
+  </HStack>;
+  const introduction = <VStack gap={1}>
+    <Heading level={1}>Memory observatory</Heading>
+    <Text color="secondary">Curated knowledge and operations for four agents. Conversation transcripts remain in AgentsView.</Text>
+  </VStack>;
+
+  const noteList = <VStack gap={3} height="100%">
+    <TextInput label="Filter memory files" isLabelHidden value={filter} onChange={setFilter} placeholder="Filter memory files" hasClear size="sm" width="100%" />
+    <HStack gap={2} vAlign="center"><Heading level={3}>Memory files</Heading><Badge label={visibleNotes.length} variant="neutral" /></HStack>
+    <StackItem size="fill">
+      {visibleNotes.length ? <List density="compact" hasDividers header={<Text type="supporting">Files for {agent}</Text>}>
+        {visibleNotes.map(item => <ListItem key={item.id} label={item.path} description={`${item.lines} lines · ${item.updated_at.slice(0, 10)}`} isSelected={note?.path === item.path} onClick={() => void openNote(agent, item.path)} />)}
+      </List> : <EmptyState title="No memory files match" description="Clear the filter to see this agent's archive." isCompact />}
+    </StackItem>
+  </VStack>;
+  const reader = <VStack gap={4} height="100%">
+    <HStack gap={3} vAlign="center">
+      <StackItem size="fill"><VStack gap={1}><Text type="supporting" color="accent">{agent || 'Agent'} memory</Text><Heading level={2}>{note?.path ?? 'Select a memory file'}</Heading></VStack></StackItem>
+      <Button label="Copy memory file" variant="secondary" size="sm" icon={<DocumentDuplicateIcon />} isDisabled={!note} clickAction={async () => { if (note) { await navigator.clipboard.writeText(note.content); setMessage('Memory file copied'); } }} />
+    </HStack>
+    {note ? <Markdown headingLevelStart={3} contentWidth="68ch" autolink="gfm">{note.content}</Markdown> : <EmptyState title="Select a memory file" description="Choose a file from the archive to inspect its curated contents." />}
+  </VStack>;
+  const jobList = <VStack gap={3} height="100%">
+    <HStack gap={2} vAlign="center"><StackItem size="fill"><Heading level={3}>Recent operations</Heading></StackItem><Button label="Refresh operations" isIconOnly icon={<ArrowPathIcon />} variant="ghost" size="sm" onClick={() => void refreshJobs()} /></HStack>
+    {jobs.length ? <List density="compact" hasDividers header={<Text type="supporting">Latest background jobs</Text>}>
+      {jobs.map(job => <ListItem key={job.id} label={job.operation} description={job.error ?? new Date(job.created_at).toLocaleString()} endContent={<HStack gap={2} vAlign="center"><StatusDot variant={job.state === 'failed' ? 'error' : job.state === 'succeeded' ? 'success' : 'warning'} label={job.state} isPulsing={job.state === 'running'} /><Text type="supporting">{job.state}</Text></HStack>} />)}
+    </List> : <EmptyState title="No operations yet" description="Dream, reindex, and snapshot jobs will appear here." isCompact />}
+  </VStack>;
+
+  return <Theme theme={neutralTheme} mode="system">
+    <AppShell height="fill" variant="section" contentPadding={0} topNav={<TopNav label="Shared Memory navigation" heading={<TopNavHeading heading="Shared Memory" headingHref="/ui/" logo={<CircleStackIcon />} />} endContent={<HStack gap={compact ? 2 : 3} vAlign="center"><StatusDot variant={status?.ready ? 'success' : 'error'} label={status?.ready ? 'Service ready' : 'Service unavailable'} isPulsing={!status?.ready} />{!compact && <Text type="supporting">{status?.ready ? 'All systems ready' : 'Connecting'}</Text>}<Link href="https://agentsview.example.com" target="_blank" rel="noreferrer">{compact ? 'AgentsView ↗' : 'Transcripts in AgentsView ↗'}</Link></HStack>} />}>
+      <Layout height="fill" padding={4} defaultHasDividers header={<LayoutHeader><VStack gap={4}>{compact ? <VStack gap={4}>{introduction}{actions}</VStack> : <HStack gap={4} vAlign="center"><StackItem size="fill">{introduction}</StackItem>{actions}</HStack>}{error ? <Text color="accent">{error}</Text> : message ? <Text color="secondary">{message}</Text> : null}</VStack></LayoutHeader>} content={<LayoutContent padding={0}>
+        <VStack gap={0} height="100%">
+          <Section padding={4} dividers={['bottom']}><Grid columns={{ minWidth: 180, max: 4, repeat: 'fit' }} gap={3}><Metric label="Search index" value={status?.index?.documents == null ? (status?.index?.ready ? 'Ready' : 'Loading') : `${status.index.documents} documents`} state={index} /><Metric label="Dream scheduler" value={status?.scheduler?.enabled === false ? 'Disabled' : 'Active'} state={scheduler} /><Metric label="Git snapshots" value={status?.snapshots?.enabled === false ? 'Disabled' : 'Active'} state={snapshots} /><Metric label="Reconciliation" value={`${status?.reconciliation?.diagnostics?.length ?? 0} diagnostics`} state={reconciliation} /></Grid></Section>
+          <Section padding={0} dividers={['bottom']}><TabList value={agent} onChange={setAgent} role="tablist" hasDivider layout="fill" size="md">{(status?.agents ?? []).map(name => <Tab key={name} value={name} label={name[0]!.toUpperCase() + name.slice(1)} panelId="agent-memory-panel" endContent={<StatusDot variant={status?.dreaming[name]?.running ? 'accent' : 'success'} label={status?.dreaming[name]?.running ? 'Dreaming' : 'Ready'} isPulsing={status?.dreaming[name]?.running} />} />)}</TabList></Section>
+          <StackItem size="fill">{compact ? <Layout height="fill" content={<LayoutContent padding={4} label="Memory archive"><VStack gap={6}>{noteList}{reader}<Section padding={0}>{jobList}</Section></VStack></LayoutContent>} /> : <Layout height="fill" start={<LayoutPanel width={330} hasDivider padding={4} label="Memory files">{noteList}</LayoutPanel>} content={<LayoutContent padding={6} label="Memory file" role="tabpanel">{reader}</LayoutContent>} end={<LayoutPanel width={360} hasDivider padding={4} label="Recent operations">{jobList}</LayoutPanel>} />}</StackItem>
+        </VStack>
+      </LayoutContent>} />
+    </AppShell>
+  </Theme>;
+}
+
+const root = document.getElementById('root');
+if (!root) throw new Error('Dashboard root is missing');
+createRoot(root).render(<StrictMode><App /></StrictMode>);

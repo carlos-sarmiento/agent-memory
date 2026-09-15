@@ -39,7 +39,7 @@ describe('shared memory dashboard', () => {
     const redirect = await fetch(base + '/ui', { redirect: 'manual' });
     expect(redirect.status).toBe(308); expect(redirect.headers.get('location')).toBe('/ui/');
     const shell = await fetch(base + '/ui/'); expect(shell.status).toBe(200);
-    expect(await shell.text()).toContain('The quiet machinery');
+    expect(await shell.text()).toContain('<title>Shared Memory</title>');
     expect(shell.headers.get('content-security-policy')).toContain("frame-ancestors 'none'");
     expect((await fetch(base + '/ui/assets/dashboard.css')).headers.get('content-type')).toContain('text/css');
     expect((await fetch(base + '/ui/assets/dashboard.js')).headers.get('content-type')).toContain('text/javascript');

@@ -1,16 +1,16 @@
 {
   "name": "@oripoto/shared-memory-workspace",
   "private": true,
-  "version": "2026.9.15-2",
+  "version": "2026.9.15-3",
   "type": "module",
   "packageManager": "pnpm@11.25.0",
   "engines": {
     "node": ">=24"
   },
   "scripts": {
-    "build": "tsc --build",
-    "typecheck": "tsc --build",
-    "test": "vitest run",
+    "build": "tsc --build && pnpm --filter @oripoto/memory-server build:ui",
+    "typecheck": "tsc --build && pnpm --filter @oripoto/memory-server typecheck:ui",
+    "test": "pnpm --filter @oripoto/memory-server build:ui && vitest run",
     "test:port": "vitest run packages/memory-core/src/upstream",
     "test:storage": "vitest run packages/memory-core/tests/storage",
     "test:search": "vitest run packages/memory-core/tests/search",
