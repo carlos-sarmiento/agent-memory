@@ -16,7 +16,10 @@ describe('durable store (synthetic service fixtures)', () => {
     const root = await temporary(); const store = await open(root);
     await store.mutate(() => ({ changes: new Map([['agents/a/MEMORY.md', 'old']]), result: undefined }));
     const previous = store.snapshot();
+    expect(store.snapshot()).toBe(previous);
+    expect(() => (previous as Map<string, string>).set('agents/a/MEMORY.md', 'tampered')).toThrow(TypeError);
     await store.mutate(() => ({ changes: new Map([['agents/a/MEMORY.md', 'new'], ['agents/a/DREAMS.md', 'diary']]), result: undefined }));
+    expect(store.snapshot()).not.toBe(previous);
     expect(previous.get('agents/a/MEMORY.md')).toBe('old');
     expect(previous.has('agents/a/DREAMS.md')).toBe(false);
     expect(store.read('agents/a/DREAMS.md')).toBe('diary');

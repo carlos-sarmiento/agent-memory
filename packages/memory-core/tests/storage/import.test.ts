@@ -15,7 +15,7 @@ it('copies atomically, defaults to untrusted and permits owner trust only throug
     await importMarkdown(notes, 'b', source, true); expect(notes.read('b', 'memory/note.md').metadata.provenance.originClass).toBe('owner');
     expect((await importMarkdown(notes, 'a', source)).unchanged).toBe(2);
     const before = store.snapshot(); await writeFile(join(source, 'additional.md'), 'Would be new.\n'); await writeFile(join(source, 'note.md'), 'Conflicting bytes.\n');
-    await expect(importMarkdown(notes, 'a', source)).rejects.toMatchObject({ code: 'conflict' }); expect(store.snapshot()).toEqual(before);
+    await expect(importMarkdown(notes, 'a', source)).rejects.toMatchObject({ code: 'conflict' }); expect(new Map(store.snapshot())).toEqual(new Map(before));
     expect(await readFile(join(source, 'MEMORY.md'), 'utf8')).toBe('- An imported orchard fact.\n');
     await symlink(join(source, 'note.md'), join(source, 'linked.md')); await expect(importMarkdown(notes, 'c', source)).rejects.toMatchObject({ code: 'forbidden' });
   } finally { await store.close(); await rm(root, { recursive: true, force: true }); }
@@ -35,7 +35,7 @@ it('previews OpenClaw memory only, then atomically migrates and safely reruns', 
     const before = store.snapshot();
     const preview = await importOpenClaw(notes, 'juno', source);
     expect(preview).toMatchObject({ dry_run: true, imported: 0, would_import: 3, conflicts: 0 });
-    expect(store.snapshot()).toEqual(before);
+    expect(new Map(store.snapshot())).toEqual(new Map(before));
     const applied = await importOpenClaw(notes, 'juno', source, { apply: true, expectedManifest: preview.manifest! });
     expect(applied).toMatchObject({ imported: 3, unchanged: 0 });
     expect(notes.read('juno', applied.files!.find(file => file.source_path === 'memory/projects/orchard.md')!.path).metadata).toMatchObject({ tags: ['orchard'], provenance: { originClass: 'untrusted' } });
@@ -48,7 +48,7 @@ it('previews OpenClaw memory only, then atomically migrates and safely reruns', 
     await expect(importOpenClaw(notes, 'juno', source, { apply: true, expectedManifest: preview.manifest! })).rejects.toMatchObject({ code: 'conflict' });
     expect((await importOpenClaw(notes, 'juno', source)).conflicts).toBe(1);
     await expect(importOpenClaw(notes, 'juno', source, { apply: true })).rejects.toMatchObject({ code: 'conflict' });
-    expect(store.snapshot()).toEqual(stable);
+    expect(new Map(store.snapshot())).toEqual(new Map(stable));
     const preserved = await importOpenClaw(notes, 'juno', source, { apply: true, preserveConflicts: true });
     expect(preserved).toMatchObject({ imported: 1, unchanged: 2 });
     const path = preserved.files!.find(file => file.action === 'preserve')!.path;

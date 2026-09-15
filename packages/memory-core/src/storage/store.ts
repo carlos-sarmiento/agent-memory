@@ -22,11 +22,25 @@ export interface StoreOptions {
   lease?: { stale: number; update: number };
 }
 
+function immutableSnapshot(source: Map<string, string>): Snapshot {
+  let view: ReadonlyMap<string, string>;
+  view = new Proxy(source, { get(target, property) {
+    if (property === 'forEach') return (callback: (value: string, key: string, map: ReadonlyMap<string, string>) => void, thisArg?: unknown) => {
+      for (const [key, value] of target) callback.call(thisArg, value, key, view);
+    };
+    if (property === 'set' || property === 'delete' || property === 'clear') return undefined;
+    const value = Reflect.get(target, property, target);
+    return typeof value === 'function' ? value.bind(target) : value;
+  } });
+  return view;
+}
+
 export class MarkdownStore {
   private readonly receiptFlights=new Map<string,{hash:string;promise:Promise<unknown>}>();
   readonly root: string;
   private readonly mutex = new Mutex();
   private files = new Map<string, string>();
+  private published: Snapshot = immutableSnapshot(this.files);
   private searchVersion = 0;
   private projectionHistory: Array<{ version: number; paths: string[] }> = [];
   projectionChanges(since: number): string[] | undefined {
@@ -67,7 +81,7 @@ export class MarkdownStore {
       if (journalInfo.isSymbolicLink() || !journalInfo.isDirectory()) throw new MemoryError('forbidden', 'Invalid transaction directory');
       await syncDirectory(canonical);
       await store.recover();
-      store.files = await store.load();
+      store.publish(await store.load());
       return store;
     } catch (error) { await store.releaseLock?.().catch(() => {}); throw error; }
   }
@@ -75,15 +89,16 @@ export class MarkdownStore {
     if (this.closed) throw new MemoryError('not_ready', 'Memory store is closed');
     if (this.fault) throw new MemoryError('storage', 'Memory store requires recovery', { cause: this.fault });
   }
-  snapshot(): Snapshot { this.assertHealthy(); return new Map(this.files); }
+  private publish(files: Map<string, string>) { this.files = files; this.published = immutableSnapshot(files); }
+  snapshot(): Snapshot { this.assertHealthy(); return this.published; }
   read(path: string): string | undefined { this.assertHealthy(); return this.files.get(canonicalTarget(path)); }
   async barrier<T>(work: () => Promise<T>): Promise<T> { return this.mutex.run(async () => { this.assertHealthy(); return work(); }); }
   async refresh(): Promise<void> { await this.barrier(async () => { const next = await this.load();
     this.changedProjection([...new Set([...this.files.keys(), ...next.keys()])].filter(path => this.files.get(path) !== next.get(path)));
-    this.files = next; }); }
+    this.publish(next); }); }
   async mutate<T>(build: (snapshot: Snapshot) => Mutation<T> | Promise<Mutation<T>>, options: { acknowledgePrepared?: boolean } = {}): Promise<T> {
     return this.barrier(async () => {
-      const mutation = await build(new Map(this.files));
+      const mutation = await build(this.published);
       const changes = [...mutation.changes].map(([path, content]) => ({ path: canonicalTarget(path), content, old_hash: this.files.has(path) ? sha256(this.files.get(path)!) : null }))
         .filter(change => change.content === null ? change.old_hash !== null : sha256(change.content) !== change.old_hash)
         .sort((a, b) => a.path < b.path ? -1 : a.path > b.path ? 1 : 0);
@@ -115,7 +130,7 @@ export class MarkdownStore {
       const next = new Map(this.files);
       for (const change of changes) { if (change.content === null) next.delete(change.path); else next.set(change.path, change.content); }
       this.changedProjection(changes.map(change => change.path));
-      this.files = next;
+      this.publish(next);
       return mutation.result;
     });
   }

@@ -53,7 +53,7 @@ it('exposes authenticated read-only migration previews and explicit apply jobs',
     expect((await call({ agent: 'unknown', source })).status).toBe(400);
     const response = await call({ agent: 'juno', source }); expect(response.status).toBe(200);
     const plan = await response.json() as { manifest: string; dry_run: boolean; would_import: number };
-    expect(plan).toMatchObject({ dry_run: true, would_import: 1 }); expect(store.snapshot()).toEqual(before);
+    expect(plan).toMatchObject({ dry_run: true, would_import: 1 }); expect(new Map(store.snapshot())).toEqual(new Map(before));
     const applied = await call({ agent: 'juno', source, apply: true, expected_manifest: plan.manifest }); expect(applied.status).toBe(202);
     const { job_id } = await applied.json() as { job_id: string }; await jobs.settled();
     expect(jobs.get(job_id)).toMatchObject({ state: 'succeeded', result: { imported: 1 } });

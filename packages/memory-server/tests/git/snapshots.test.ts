@@ -48,7 +48,7 @@ it('creates scoped historical snapshots and restores tags, provenance and recall
     const destination = join(root, 'restored'); await git(root, ['clone', '--no-local', repo, destination]); await git(destination, ['checkout', '--detach', first.commit!]);
     restored = await MarkdownStore.open(destination);
     expect(await eligible(restored)).toEqual(beforeEligibility);
-    expect(restored.snapshot()).toEqual(new Map(historical));
+    expect(new Map(restored.snapshot())).toEqual(new Map(historical));
     const restoredNotes = new NoteRepository(restored); expect(restoredNotes.read('a', note.path).metadata.provenance.originClass).toBe('agent');
     rebuilt = await SearchIndex.open(restoredNotes, ['a'], join(root, 'empty-restored-cache'));
     const result = await rebuilt.search('a', { query: 'orchard', tags: ['project-orchard'], min_score: 0 }); expect(result.matches).toHaveLength(1); expect(result.matches[0]!.revision).toBe(note.revision);
