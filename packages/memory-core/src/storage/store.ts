@@ -22,25 +22,83 @@ export interface StoreOptions {
   lease?: { stale: number; update: number };
 }
 
-function immutableSnapshot(source: Map<string, string>): Snapshot {
-  let view: ReadonlyMap<string, string>;
-  view = new Proxy(source, { get(target, property) {
-    if (property === 'forEach') return (callback: (value: string, key: string, map: ReadonlyMap<string, string>) => void, thisArg?: unknown) => {
-      for (const [key, value] of target) callback.call(thisArg, value, key, view);
-    };
-    if (property === 'set' || property === 'delete' || property === 'clear') return undefined;
-    const value = Reflect.get(target, property, target);
-    return typeof value === 'function' ? value.bind(target) : value;
-  } });
-  return view;
+const missing = Symbol('missing');
+type PriorValue = string | typeof missing;
+
+// The newest generation reads the canonical map directly. When it advances,
+// retain only the replaced preimages so existing readers still see their
+// immutable generation without cloning every canonical entry on every write.
+class ImmutableSnapshot implements ReadonlyMap<string, string> {
+  private next?: ImmutableSnapshot;
+  private prior?: ReadonlyMap<string, PriorValue>;
+  constructor(private readonly source: Map<string, string>, private readonly generationSize = source.size) {}
+  advance(changes: ReadonlyArray<{ path: string; content: string | null }>): ImmutableSnapshot {
+    if (this.next) throw new MemoryError('storage', 'Memory snapshot generation was already advanced');
+    const prior = new Map<string, PriorValue>(); let size = this.generationSize;
+    for (const change of changes) {
+      const existed = this.source.has(change.path);
+      prior.set(change.path, existed ? this.source.get(change.path)! : missing);
+      if (existed && change.content === null) size--;
+      else if (!existed && change.content !== null) size++;
+    }
+    this.prior = prior;
+    return this.next = new ImmutableSnapshot(this.source, size);
+  }
+  get size(): number { return this.generationSize; }
+  get(key: string): string | undefined {
+    let generation: ImmutableSnapshot = this;
+    while (generation.next) {
+      if (generation.prior!.has(key)) { const value = generation.prior!.get(key)!; return value === missing ? undefined : value; }
+      generation = generation.next;
+    }
+    return generation.source.get(key);
+  }
+  has(key: string): boolean {
+    let generation: ImmutableSnapshot = this;
+    while (generation.next) {
+      if (generation.prior!.has(key)) return generation.prior!.get(key)! !== missing;
+      generation = generation.next;
+    }
+    return generation.source.has(key);
+  }
+  private *historicalEntries(): Generator<[string, string]> {
+    const prior = new Map<string, PriorValue>(); let generation: ImmutableSnapshot = this;
+    while (generation.next) {
+      for (const [key, value] of generation.prior!) if (!prior.has(key)) prior.set(key, value);
+      generation = generation.next;
+    }
+    for (const [key, current] of generation.source) {
+      const value = prior.get(key);
+      if (value !== missing) yield [key, value ?? current];
+      prior.delete(key);
+    }
+    for (const [key, value] of prior) if (value !== missing) yield [key, value];
+  }
+  entries(): MapIterator<[string, string]> { return this.next ? this.historicalEntries() : this.source.entries(); }
+  keys(): MapIterator<string> {
+    if (!this.next) return this.source.keys();
+    const entries = this.historicalEntries();
+    return (function* (): Generator<string, undefined> { for (const [key] of entries) yield key; return undefined; })();
+  }
+  values(): MapIterator<string> {
+    if (!this.next) return this.source.values();
+    const entries = this.historicalEntries();
+    return (function* (): Generator<string, undefined> { for (const [, value] of entries) yield value; return undefined; })();
+  }
+  forEach(callback: (value: string, key: string, map: ReadonlyMap<string, string>) => void, thisArg?: unknown): void {
+    for (const [key, value] of this) callback.call(thisArg, value, key, this);
+  }
+  [Symbol.iterator](): MapIterator<[string, string]> { return this.entries(); }
 }
+
+function immutableSnapshot(source: Map<string, string>): ImmutableSnapshot { return new ImmutableSnapshot(source); }
 
 export class MarkdownStore {
   private readonly receiptFlights=new Map<string,{hash:string;promise:Promise<unknown>}>();
   readonly root: string;
   private readonly mutex = new Mutex();
   private files = new Map<string, string>();
-  private published: Snapshot = immutableSnapshot(this.files);
+  private published = immutableSnapshot(this.files);
   private searchVersion = 0;
   private projectionHistory: Array<{ version: number; paths: string[] }> = [];
   projectionChanges(since: number): string[] | undefined {
@@ -127,10 +185,10 @@ export class MarkdownStore {
         if(options.acknowledgePrepared&&prepared)return mutation.result;
         throw new MemoryError('storage', 'Memory transaction interrupted; restart to recover its outcome', { cause: error });
       }
-      const next = new Map(this.files);
-      for (const change of changes) { if (change.content === null) next.delete(change.path); else next.set(change.path, change.content); }
+      const next = this.published.advance(changes);
+      for (const change of changes) { if (change.content === null) this.files.delete(change.path); else this.files.set(change.path, change.content); }
       this.changedProjection(changes.map(change => change.path));
-      this.publish(next);
+      this.published = next;
       return mutation.result;
     });
   }

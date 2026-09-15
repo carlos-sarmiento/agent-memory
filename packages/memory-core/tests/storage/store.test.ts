@@ -22,7 +22,12 @@ describe('durable store (synthetic service fixtures)', () => {
     expect(store.snapshot()).not.toBe(previous);
     expect(previous.get('agents/a/MEMORY.md')).toBe('old');
     expect(previous.has('agents/a/DREAMS.md')).toBe(false);
-    expect(store.read('agents/a/DREAMS.md')).toBe('diary');
+    const second = store.snapshot();
+    await store.mutate(() => ({ changes: new Map([['agents/a/MEMORY.md', null], ['agents/a/DREAMS.md', 'revised']]), result: undefined }));
+    expect(new Map(previous)).toEqual(new Map([['agents/a/MEMORY.md', 'old']]));
+    expect(new Map(second)).toEqual(new Map([['agents/a/MEMORY.md', 'new'], ['agents/a/DREAMS.md', 'diary']]));
+    expect(new Map(store.snapshot())).toEqual(new Map([['agents/a/DREAMS.md', 'revised']]));
+    expect(store.read('agents/a/DREAMS.md')).toBe('revised');
     expect(await readdir(join(root, '.transactions'))).toEqual([]);
   });
   it('keeps 100 concurrent revision-checked appends without losing updates', async () => {
