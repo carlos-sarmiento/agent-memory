@@ -52,7 +52,11 @@ export class DreamScheduler {
   private ticking?: Promise<void>;
   private stopping = false;
   private lastError: string | null = null;
-  constructor(private options: { store: MarkdownStore; frequency: string; timezone: string; agents: Record<string, { timezone?: string }>; run: (agent: string) => Promise<DreamRunResult>; onError?: () => void }) {}
+  constructor(private options: {
+    store: MarkdownStore; frequency: string; timezone: string; agents: Record<string, { timezone?: string }>;
+    run: (agent: string, context: { trigger: 'scheduled'; scheduledAt: string }) => Promise<DreamRunResult>;
+    beforeSweep?: () => Promise<void>; afterSweep?: () => Promise<void>; onError?: () => void;
+  }) {}
   status() { return { running: this.ticking !== undefined, last_error: this.lastError }; }
   private read(agent: string) {
     const bytes = this.options.store.read(`agents/${agent}/.state/scheduler.md`); if (!bytes) return;
@@ -67,21 +71,25 @@ export class DreamScheduler {
     this.ticking = task; return task;
   }
   private async sweep(now: Date) {
-    for (const agent of Object.keys(this.options.agents).sort()) {
-      if (this.stopping) return;
+    const due = Object.keys(this.options.agents).sort().map(agent => {
       const timezone = this.options.agents[agent]!.timezone ?? this.options.timezone;
-      const occurrence = latestOccurrence(this.options.frequency, timezone, now);
-      const prior = this.read(agent);
-      if (prior?.frequency === this.options.frequency && prior.timezone === timezone && prior.completed_at && prior.scheduled_at >= occurrence.scheduled_at) continue;
+      const occurrence = latestOccurrence(this.options.frequency, timezone, now); const prior = this.read(agent);
+      return { agent, timezone, occurrence, needed: !(prior?.frequency === this.options.frequency && prior.timezone === timezone && prior.completed_at && prior.scheduled_at >= occurrence.scheduled_at) };
+    }).filter(value => value.needed);
+    if (!due.length) return;
+    await this.options.beforeSweep?.();
+    for (const { agent, timezone, occurrence } of due) {
+      if (this.stopping) return;
       const state: z.infer<typeof stateSchema> = { ...occurrence, frequency: this.options.frequency, timezone, started_at: new Date().toISOString(), completed_at: null, state: 'running' };
       const path = `agents/${agent}/.state/scheduler.md`;
       const write = () => this.options.store.mutate(() => ({ changes: new Map([[path, encodeRecord(agent, 'scheduler', 'dreaming', state)]]), result: undefined }));
       await write();
-      try { state.state = (await this.options.run(agent)).state; } catch { state.state = 'failed'; }
+      try { state.state = (await this.options.run(agent, { trigger: 'scheduled', scheduledAt: occurrence.scheduled_at })).state; } catch { state.state = 'failed'; }
       // Shutdown leaves the occurrence unfinished for recovery on next startup.
       if (this.stopping) return;
       state.completed_at = new Date().toISOString(); await write();
     }
+    await this.options.afterSweep?.();
   }
   start() {
     if (this.timer || this.stopping) return;

@@ -15,6 +15,10 @@ type Transaction = z.infer<typeof transactionSchema>;
 export type Changes = ReadonlyMap<string, string | null>;
 export type Snapshot = ReadonlyMap<string, string>;
 export interface Mutation<T> { changes: Changes; result: T }
+export interface AgentCommitHooks {
+  beforeCommit?: () => Promise<void> | void;
+  afterCommit?: () => Promise<void> | void;
+}
 export interface StoreOptions {
   /** Fault-injection boundary used by child-process crash tests. */
   onBoundary?: (boundary: 'refresh-loaded' | 'prepared' | 'installed' | 'completed', index: number) => Promise<void> | void;
@@ -164,7 +168,7 @@ export class MarkdownStore {
       this.publish(next);
     });
   }
-  async mutate<T>(build: (snapshot: Snapshot) => Mutation<T> | Promise<Mutation<T>>, options: { acknowledgePrepared?: boolean } = {}): Promise<T> {
+  async mutate<T>(build: (snapshot: Snapshot) => Mutation<T> | Promise<Mutation<T>>, options: { acknowledgePrepared?: boolean; afterCommit?: () => Promise<void> | void } = {}): Promise<T> {
     return this.barrier(async () => {
       const mutation = await build(this.published);
       const changes = [...mutation.changes].map(([path, content]) => ({ path: canonicalTarget(path), content, old_hash: this.files.has(path) ? sha256(this.files.get(path)!) : null }))
@@ -199,19 +203,21 @@ export class MarkdownStore {
       for (const change of changes) { if (change.content === null) this.files.delete(change.path); else this.files.set(change.path, change.content); }
       this.changedProjection(changes.map(change => change.path));
       this.published = next;
+      await options.afterCommit?.();
       return mutation.result;
     });
   }
-  async commitAgentSnapshot(agent: string, expected: Snapshot, changes: Changes, signal?: AbortSignal): Promise<void> {
+  async commitAgentSnapshot(agent: string, expected: Snapshot, changes: Changes, signal?: AbortSignal, hooks: AgentCommitHooks = {}): Promise<void> {
     const prefix = `agents/${agent}/`;
-    await this.mutate(current => {
+    await this.mutate(async current => {
       signal?.throwIfAborted();
       const before = new Map([...expected].filter(([path]) => path.startsWith(prefix)));
       const now = new Map([...current].filter(([path]) => path.startsWith(prefix)));
       if (before.size !== now.size || [...before].some(([path, value]) => now.get(path) !== value)) throw new MemoryError('conflict', 'Dream source changed before commit');
       if ([...changes.keys()].some(path => !path.startsWith(prefix))) throw new MemoryError('forbidden', 'Dreaming cannot modify another namespace');
+      await hooks.beforeCommit?.();
       return { changes, result: undefined };
-    });
+    }, { afterCommit: hooks.afterCommit });
   }
   async idempotent<T>(agent: string, key: string, request: unknown, build: (snapshot: Snapshot) => Mutation<T> | Promise<Mutation<T>>, finish?: (result:T)=>Promise<T>): Promise<T> {
     const path = `agents/${agent}/.state/receipts/${sha256(key)}.md`;

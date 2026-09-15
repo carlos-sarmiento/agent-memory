@@ -44,7 +44,7 @@ export const serviceConfigSchema = z.strictObject({
   reconciliation: z.strictObject({ interval: duration.default('1h') }).prefault({}),
   dreaming: z.strictObject({ enabled: z.boolean().default(true), frequency: z.string().default('0 3 * * *'), timezone: timezone.default('America/Chicago'), upstream: z.record(z.string(), z.unknown()).default({}) }).prefault({}),
   agentsview: z.strictObject({ base_url: baseUrl, lookback_days: z.number().int().min(1).max(365).default(30) }).optional(),
-  git: z.strictObject({ enabled: z.boolean().default(true), interval: duration.default('1h'), remote: z.string().regex(/^[a-zA-Z0-9][a-zA-Z0-9_.-]*$/).default('origin'), branch: z.string().min(1).default('main'), push: z.boolean().default(true) }).prefault({}),
+  git: z.strictObject({ enabled: z.boolean().default(true), remote: z.string().regex(/^[a-zA-Z0-9][a-zA-Z0-9_.-]*$/).default('origin'), branch: z.string().min(1).default('main'), push: z.boolean().default(true) }).prefault({}),
 }).superRefine((value, ctx) => {
   if (!value.nebartva && !Object.keys(value.agents).length) ctx.addIssue({ code: 'custom', path: ['agents'], message: 'At least one bearer credential required' });
   for (const [id, agent] of Object.entries(value.agents)) {
@@ -55,7 +55,6 @@ export const serviceConfigSchema = z.strictObject({
   if (value.dreaming.enabled) for (const [id, agent] of Object.entries(value.agents)) if (!agent.agentsview_machine) ctx.addIssue({ code: 'custom', path: ['agents', id, 'agentsview_machine'], message: 'Dreaming agents require an AgentsView machine identity' });
   if (value.embeddings.enabled && (!value.embeddings.base_url || !value.embeddings.token_file || !value.embeddings.model)) ctx.addIssue({ code: 'custom', path: ['embeddings'], message: 'Enabled embeddings require URL, token file and model' });
   try { durationMs(value.reconciliation.interval); } catch { ctx.addIssue({ code: 'custom', path: ['reconciliation', 'interval'], message: 'Invalid reconciliation interval' }); }
-  try { durationMs(value.git.interval); } catch { ctx.addIssue({ code: 'custom', path: ['git', 'interval'], message: 'Invalid snapshot interval' }); }
   try {
     if (value.dreaming.frequency.trim().split(/\s+/).length !== 5) throw new Error();
     CronExpressionParser.parse(value.dreaming.frequency, { tz: value.dreaming.timezone });

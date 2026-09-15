@@ -22,12 +22,19 @@ import { List, ListItem } from '@astryxdesign/core/List';
 import { TextInput } from '@astryxdesign/core/TextInput';
 import { Markdown } from '@astryxdesign/core/Markdown';
 import { EmptyState } from '@astryxdesign/core/EmptyState';
+import { DateInput } from '@astryxdesign/core/DateInput';
+import type { ISODateString } from '@astryxdesign/core/Calendar';
+import { SegmentedControl, SegmentedControlItem } from '@astryxdesign/core/SegmentedControl';
+import { CodeBlock } from '@astryxdesign/core/CodeBlock';
 import { useMediaQuery } from '@astryxdesign/core/hooks';
-import { ArrowPathIcon, CircleStackIcon, DocumentDuplicateIcon, MoonIcon } from '@heroicons/react/24/outline';
+import { ArrowPathIcon, CircleStackIcon, ClockIcon, DocumentDuplicateIcon, MoonIcon } from '@heroicons/react/24/outline';
 
 interface NoteSummary { path: string; id: string; tags: string[]; updated_at: string; lines: number }
 interface NoteDetail { agent_id: string; path: string; content: string; revision: string; tags: string[] }
 interface Job { id: string; operation: string; state: 'queued'|'running'|'succeeded'|'failed'; created_at: string; error?: string }
+interface FileDelta { path: string; operation: 'added'|'modified'|'deleted'; before: string|null; after: string|null }
+interface DreamRun { run_id: string; agent: string; trigger: 'scheduled'|'manual'; scheduled_at: string|null; started_at: string; completed_at: string; local_date: string; candidates: number; applied: number; degraded: number; file_count: number; files?: FileDelta[] }
+interface ChangeHistory { agent_id: string; date: string|null; dates: string[]; runs: DreamRun[]; files: FileDelta[] }
 interface ServiceStatus {
   ready: boolean; agents: string[]; index: { ready?: boolean; documents?: number } | null;
   dreaming: Record<string, { enabled?: boolean; running?: boolean }>;
@@ -52,6 +59,7 @@ function health(enabled: boolean|undefined, error: string|null|undefined) {
   if (enabled === false) return { variant: 'neutral' as const, label: 'Disabled' };
   return { variant: 'success' as const, label: 'Operational' };
 }
+const isoDate = (value: string|undefined) => value as ISODateString|undefined;
 
 function Metric({ label, value, state }: { label: string; value: string; state: { variant: 'success'|'warning'|'error'|'neutral'|'accent'; label: string } }) {
   return <Card padding={4} minHeight={112}>
@@ -72,7 +80,13 @@ function App() {
   const [filter, setFilter] = useState('');
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
-  const compact = useMediaQuery('(max-width: 880px)');
+  const [view, setView] = useState('memory');
+  const [changeMode, setChangeMode] = useState('daily');
+  const [history, setHistory] = useState<ChangeHistory|null>(null);
+  const [changeDate, setChangeDate] = useState('');
+  const [dream, setDream] = useState<DreamRun|null>(null);
+  const [delta, setDelta] = useState<FileDelta|null>(null);
+  const compact = useMediaQuery('(max-width: 55em)');
 
   const refreshStatus = async () => {
     try { const next = await api<ServiceStatus>('/status'); setStatus(next); setAgent(current => current || next.agents[0] || ''); setError(''); }
@@ -87,6 +101,17 @@ function App() {
       setNotes(value.notes); const first = value.notes[0]; if (first) void openNote(agent, first.path);
     }).catch(cause => setError((cause as Error).message));
   }, [agent]);
+  useEffect(() => {
+    if (!agent || view !== 'changes') return;
+    const selectedDate = changeDate ? `/${changeDate}` : '';
+    void api<ChangeHistory>(`/agents/${encodeURIComponent(agent)}/changes${selectedDate}`).then(value => {
+      setHistory(value); if (!changeDate && value.date) setChangeDate(value.date); setDream(null); setDelta(value.files[0] ?? null);
+    }).catch(cause => setError((cause as Error).message));
+  }, [agent, changeDate, view]);
+  useEffect(() => {
+    const run = history?.runs[0]; if (changeMode !== 'dream' || !run) { setDream(null); if (changeMode === 'daily') setDelta(history?.files[0] ?? null); return; }
+    void api<DreamRun>(`/agents/${encodeURIComponent(agent)}/dreams/${run.run_id}`).then(value => { setDream(value); setDelta(value.files?.[0] ?? null); }).catch(cause => setError((cause as Error).message));
+  }, [agent, changeMode, history]);
   const openNote = async (owner: string, path: string) => {
     try { setNote(await api<NoteDetail>(`/agents/${encodeURIComponent(owner)}/notes/${encodePath(path)}`)); setError(''); }
     catch (cause) { setError((cause as Error).message); }
@@ -133,14 +158,37 @@ function App() {
       {jobs.map(job => <ListItem key={job.id} label={job.operation} description={job.error ?? new Date(job.created_at).toLocaleString()} endContent={<HStack gap={2} vAlign="center"><StatusDot variant={job.state === 'failed' ? 'error' : job.state === 'succeeded' ? 'success' : 'warning'} label={job.state} isPulsing={job.state === 'running'} /><Text type="supporting">{job.state}</Text></HStack>} />)}
     </List> : <EmptyState title="No operations yet" description="Dream, reindex, and snapshot jobs will appear here." isCompact />}
   </VStack>;
+  const openDream = async (run: DreamRun) => {
+    try { const value = await api<DreamRun>(`/agents/${encodeURIComponent(agent)}/dreams/${run.run_id}`); setDream(value); setDelta(value.files?.[0] ?? null); setError(''); }
+    catch (cause) { setError((cause as Error).message); }
+  };
+  const activeFiles = changeMode === 'daily' ? history?.files ?? [] : dream?.files ?? [];
+  const changeList = <VStack gap={4} height="100%">
+    <DateInput label="Agent-local date" value={isoDate(changeDate || undefined)} onChange={value => setChangeDate(value ?? '')} min={isoDate(history?.dates.at(-1))} max={isoDate(history?.dates[0])} size="sm" />
+    <SegmentedControl label="Change scope" value={changeMode} onChange={setChangeMode} layout="fill" size="sm"><SegmentedControlItem value="daily" label="Whole day" /><SegmentedControlItem value="dream" label="One dream" /></SegmentedControl>
+    {changeMode === 'dream' && <VStack gap={2}><HStack gap={2} vAlign="center"><Heading level={3}>Dreams</Heading><Badge label={history?.runs.length ?? 0} variant="neutral" /></HStack>
+      {history?.runs.length ? <List density="compact" hasDividers>{history.runs.map(run => <ListItem key={run.run_id} label={new Date(run.completed_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} description={`${run.trigger} · ${run.file_count} files · ${run.applied} applied`} isSelected={dream?.run_id === run.run_id} onClick={() => void openDream(run)} />)}</List> : <EmptyState title="No dreams on this date" description="Choose another day to inspect its runs." isCompact />}
+    </VStack>}
+    <VStack gap={2}><HStack gap={2} vAlign="center"><Heading level={3}>Changed files</Heading><Badge label={activeFiles.length} variant="neutral" /></HStack>
+      {activeFiles.length ? <List density="compact" hasDividers>{activeFiles.map(file => <ListItem key={file.path} label={file.path.replace(`agents/${agent}/`, '')} description={file.operation} isSelected={delta?.path === file.path} onClick={() => setDelta(file)} endContent={<StatusDot variant={file.operation === 'added' ? 'success' : file.operation === 'deleted' ? 'error' : 'accent'} label={file.operation} />} />)}</List> : <EmptyState title="No curated changes" description="The dream completed without changing curated memory." isCompact />}
+    </VStack>
+  </VStack>;
+  const changeReader = <VStack gap={5} height="100%">
+    <VStack gap={1}><Text type="supporting" color="accent">{changeMode === 'daily' ? `${agent} · daily delta` : `${agent} · dream delta`}</Text><Heading level={2}>{delta?.path.replace(`agents/${agent}/`, '') ?? 'Select a changed file'}</Heading>{delta && <HStack gap={2} vAlign="center"><StatusDot variant={delta.operation === 'added' ? 'success' : delta.operation === 'deleted' ? 'error' : 'accent'} label={delta.operation} /><Text color="secondary">{delta.operation} on {changeDate}</Text></HStack>}</VStack>
+    {delta ? <Grid columns={{ minWidth: 320, max: 2, repeat: 'fit' }} gap={4}>
+      <VStack gap={2}><Heading level={3}>Before</Heading><CodeBlock code={delta.before ?? '∅'} language="markdown" title="Earlier curated memory" width="100%" maxHeight="60vh" isWrapped container="section" /></VStack>
+      <VStack gap={2}><Heading level={3}>After</Heading><CodeBlock code={delta.after ?? '∅'} language="markdown" title="Later curated memory" width="100%" maxHeight="60vh" isWrapped container="section" /></VStack>
+    </Grid> : <EmptyState title="No delta selected" description="Choose a dream and file to compare exact before and after content." />}
+  </VStack>;
 
   return <Theme theme={neutralTheme} mode="system">
     <AppShell height="fill" variant="section" contentPadding={0} topNav={<TopNav label="Shared Memory navigation" heading={<TopNavHeading heading="Shared Memory" headingHref="/ui/" logo={<CircleStackIcon />} />} endContent={<HStack gap={compact ? 2 : 3} vAlign="center"><StatusDot variant={status?.ready ? 'success' : 'error'} label={status?.ready ? 'Service ready' : 'Service unavailable'} isPulsing={!status?.ready} />{!compact && <Text type="supporting">{status?.ready ? 'All systems ready' : 'Connecting'}</Text>}<Link href="https://agentsview.example.com" target="_blank" rel="noreferrer">{compact ? 'AgentsView ↗' : 'Transcripts in AgentsView ↗'}</Link></HStack>} />}>
       <Layout height="fill" padding={4} defaultHasDividers header={<LayoutHeader><VStack gap={4}>{compact ? <VStack gap={4}>{introduction}{actions}</VStack> : <HStack gap={4} vAlign="center"><StackItem size="fill">{introduction}</StackItem>{actions}</HStack>}{error ? <Text color="accent">{error}</Text> : message ? <Text color="secondary">{message}</Text> : null}</VStack></LayoutHeader>} content={<LayoutContent padding={0}>
         <VStack gap={0} height="100%">
-          <Section padding={4} dividers={['bottom']}><Grid columns={{ minWidth: 180, max: 4, repeat: 'fit' }} gap={3}><Metric label="Search index" value={status?.index?.documents == null ? (status?.index?.ready ? 'Ready' : 'Loading') : `${status.index.documents} documents`} state={index} /><Metric label="Dream scheduler" value={status?.scheduler?.enabled === false ? 'Disabled' : 'Active'} state={scheduler} /><Metric label="Git snapshots" value={status?.snapshots?.enabled === false ? 'Disabled' : 'Active'} state={snapshots} /><Metric label="Reconciliation" value={`${status?.reconciliation?.diagnostics?.length ?? 0} diagnostics`} state={reconciliation} /></Grid></Section>
-          <Section padding={0} dividers={['bottom']}><TabList value={agent} onChange={setAgent} role="tablist" hasDivider layout="fill" size="md">{(status?.agents ?? []).map(name => <Tab key={name} value={name} label={name[0]!.toUpperCase() + name.slice(1)} panelId="agent-memory-panel" endContent={<StatusDot variant={status?.dreaming[name]?.running ? 'accent' : 'success'} label={status?.dreaming[name]?.running ? 'Dreaming' : 'Ready'} isPulsing={status?.dreaming[name]?.running} />} />)}</TabList></Section>
-          <StackItem size="fill">{compact ? <Layout height="fill" content={<LayoutContent padding={4} label="Memory archive"><VStack gap={6}>{noteList}{reader}<Section padding={0}>{jobList}</Section></VStack></LayoutContent>} /> : <Layout height="fill" start={<LayoutPanel width={330} hasDivider padding={4} label="Memory files">{noteList}</LayoutPanel>} content={<LayoutContent padding={6} label="Memory file" role="tabpanel">{reader}</LayoutContent>} end={<LayoutPanel width={360} hasDivider padding={4} label="Recent operations">{jobList}</LayoutPanel>} />}</StackItem>
+          <Section padding={4} dividers={['bottom']}><Grid columns={{ minWidth: 180, max: 4, repeat: 'fit' }} gap={3}><Metric label="Search index" value={status?.index?.documents == null ? (status?.index?.ready ? 'Ready' : 'Loading') : `${status.index.documents} documents`} state={index} /><Metric label="Dream scheduler" value={status?.scheduler?.enabled === false ? 'Disabled' : 'Active'} state={scheduler} /><Metric label="Curated Git history" value={status?.snapshots?.enabled === false ? 'Disabled' : 'Active'} state={snapshots} /><Metric label="Reconciliation" value={`${status?.reconciliation?.diagnostics?.length ?? 0} diagnostics`} state={reconciliation} /></Grid></Section>
+          <Section padding={0} dividers={['bottom']}><TabList value={view} onChange={setView} role="tablist" hasDivider layout="fill" size="md"><Tab value="memory" label="Curated memory" panelId="memory-panel" icon={<CircleStackIcon />} /><Tab value="changes" label="Dream changes" panelId="changes-panel" icon={<ClockIcon />} /></TabList></Section>
+          <Section padding={0} dividers={['bottom']}><TabList value={agent} onChange={setAgent} role="tablist" hasDivider layout="fill" size="md">{(status?.agents ?? []).map(name => <Tab key={name} value={name} label={name[0]!.toUpperCase() + name.slice(1)} panelId={view === 'memory' ? 'memory-panel' : 'changes-panel'} endContent={<StatusDot variant={status?.dreaming[name]?.running ? 'accent' : 'success'} label={status?.dreaming[name]?.running ? 'Dreaming' : 'Ready'} isPulsing={status?.dreaming[name]?.running} />} />)}</TabList></Section>
+          <StackItem size="fill">{view === 'changes' ? (compact ? <Layout height="fill" content={<LayoutContent padding={4} label="Dream changes"><VStack gap={6}>{changeList}{changeReader}</VStack></LayoutContent>} /> : <Layout height="fill" start={<LayoutPanel width={380} hasDivider padding={4} label="Change history">{changeList}</LayoutPanel>} content={<LayoutContent padding={6} label="Exact memory delta" role="tabpanel">{changeReader}</LayoutContent>} />) : (compact ? <Layout height="fill" content={<LayoutContent padding={4} label="Memory archive"><VStack gap={6}>{noteList}{reader}<Section padding={0}>{jobList}</Section></VStack></LayoutContent>} /> : <Layout height="fill" start={<LayoutPanel width={330} hasDivider padding={4} label="Memory files">{noteList}</LayoutPanel>} content={<LayoutContent padding={6} label="Memory file" role="tabpanel">{reader}</LayoutContent>} end={<LayoutPanel width={360} hasDivider padding={4} label="Recent operations">{jobList}</LayoutPanel>} />)}</StackItem>
         </VStack>
       </LayoutContent>} />
     </AppShell>

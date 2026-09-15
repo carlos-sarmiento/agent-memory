@@ -57,7 +57,7 @@ export async function startService(loaded: Awaited<ReturnType<typeof loadConfig>
     await mkdir(config.cache_root, { recursive: true });
     try { if ((await lstat(scratchRoot)).isSymbolicLink()) throw new Error('Scratch root cannot be a symlink'); } catch (error) { if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error; }
     await rm(scratchRoot, { recursive: true, force: true }); await mkdir(scratchRoot, { recursive: true });
-    if (config.git.enabled) { snapshots = new GitSnapshots(store, { ...config.git, intervalMs: durationMs(config.git.interval) }); await snapshots.initialize(); }
+    if (config.git.enabled) { snapshots = new GitSnapshots(store, config.git); await snapshots.initialize(); }
     const embeddings = config.embeddings.enabled ? new HttpEmbeddings({ baseUrl: config.embeddings.base_url!, token: loaded.embeddingToken!, model: config.embeddings.model!, cacheRoot: join(config.cache_root, 'embeddings') }) : undefined;
     index = await SearchIndex.open(notes, Object.keys(agents), config.cache_root, embeddings);
     index.setRecallRecorder(createSearchRecallRecorder({ store, scratchRoot, timezone: agent => agents[agent]?.timezone ?? 'UTC' }));
@@ -68,8 +68,13 @@ export async function startService(loaded: Awaited<ReturnType<typeof loadConfig>
       const inference = config.inference!;
       const completion = new GatewayCompletion({ baseUrl: inference.base_url, token: loaded.inferenceToken!, model: inference.model, contextWindow: inference.context_window, agents });
       const history = new AgentsViewSource({ baseUrl: config.agentsview!.base_url, lookbackDays: config.agentsview!.lookback_days, machines: Object.fromEntries(Object.entries(agents).map(([id, value]) => [id, value.agentsview_machine!])) });
-      runner = new DreamRunner({ store, history, scratchRoot, agents, upstream: config.dreaming.upstream, complete: (request, signal) => completion.complete(request, signal), logger: { info() {}, warn() {}, error() {} } });
-      scheduler = new DreamScheduler({ store, agents, frequency: config.dreaming.frequency, timezone: config.dreaming.timezone, run: agent => runner!.run(agent) });
+      runner = new DreamRunner({ store, history, scratchRoot, agents, upstream: config.dreaming.upstream, git: snapshots, complete: (request, signal) => completion.complete(request, signal), logger: { info() {}, warn() {}, error() {} } });
+      scheduler = new DreamScheduler({
+        store, agents, frequency: config.dreaming.frequency, timezone: config.dreaming.timezone,
+        run: (agent, context) => runner!.run(agent, context),
+        beforeSweep: snapshots ? async () => { try { await snapshots!.checkpoint(`Nightly checkpoint ${new Date().toISOString()}`); } catch {} await snapshots!.push(); } : undefined,
+        afterSweep: snapshots ? () => snapshots!.push() : undefined,
+      });
     }
     const reindex = async () => { await store.refresh(); return index!.reindex({ force: true, signal: cancellation.signal }); };
     const dream = async (agent: string) => { if (!runner) throw new Error('Dreaming disabled'); return runner.run(agent); };
@@ -79,7 +84,7 @@ export async function startService(loaded: Awaited<ReturnType<typeof loadConfig>
       serviceToken: loaded.nebartvaServiceToken!, validationToken: loaded.nebartvaValidationToken!,
       timeoutMs: config.nebartva.timeout_ms,
     }) : undefined, notes, index, agents, sessions, mcp: config.mcp, ready: healthy, status: async agent => ({ agent_id: agent, ready: healthy(), index: index!.status(), dreaming: runner?.status(agent) ?? { enabled: false }, ingestion: { source: 'agentsview', stores_conversations: false }, snapshots: snapshots?.status() ?? { enabled: false } }),
-      dashboard: { agents: Object.keys(agents), notes, jobs, ready: healthy, status, reindex, dream, snapshot },
+      dashboard: { agents: Object.keys(agents), notes, store, jobs, ready: healthy, status, reindex, dream, snapshot },
     });
     admin = createAdminServer({ token: loaded.adminToken, agents: Object.keys(agents), jobs, notes, ready: healthy, status,
       reindex, dream, snapshot,
@@ -87,7 +92,7 @@ export async function startService(loaded: Awaited<ReturnType<typeof loadConfig>
     await listen(http, config.bind.port, config.bind.host); await listen(admin, config.admin.port, config.admin.host);
     ready = true;
     reconcileTimer = setInterval(() => { void reconcile(); }, durationMs(config.reconciliation.interval)); reconcileTimer.unref();
-    snapshots?.start(); scheduler?.start();
+    scheduler?.start();
     if (embeddings) void index.reindex();
     return { http, admin, store, notes, index, status, close };
   } catch (error) { await close(); throw error; }

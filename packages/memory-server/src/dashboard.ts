@@ -2,8 +2,9 @@ import { readFileSync } from 'node:fs';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { z } from 'zod';
 import { agentId } from '@oripoto/memory-client';
-import { MemoryError, type NoteRepository } from '@oripoto/memory-core';
+import { MemoryError, type MarkdownStore, type NoteRepository } from '@oripoto/memory-core';
 import type { AdminJobs } from './admin.js';
+import { aggregateDailyDelta, readDreamManifests } from './dream-history.js';
 
 const agentsViewUrl = 'https://agentsview.example.com';
 const mutationSchema = z.discriminatedUnion('operation', [
@@ -61,7 +62,7 @@ function decodePath(value: string) {
 }
 
 export interface DashboardOptions {
-  agents: string[]; notes: NoteRepository; jobs: AdminJobs; ready: () => boolean; status: () => Record<string, unknown>;
+  agents: string[]; notes: NoteRepository; store: MarkdownStore; jobs: AdminJobs; ready: () => boolean; status: () => Record<string, unknown>;
   reindex: () => Promise<unknown>; dream: (agent: string) => Promise<unknown>; snapshot: () => Promise<unknown>;
 }
 
@@ -83,6 +84,20 @@ export async function handleDashboard(request: IncomingMessage, response: Server
   if (request.method === 'GET' && note) {
     const agent = decodeURIComponent(note[1]!); if (!options.agents.includes(agent)) throw new MemoryError('validation', 'Unknown dashboard agent');
     const document = options.notes.read(agent, decodePath(note[2]!)); json(response, 200, { agent_id: agent, path: document.path, content: document.content, revision: document.revision, tags: document.metadata.tags }); return;
+  }
+  const changes = /^\/ui\/api\/agents\/([^/]+)\/changes(?:\/(\d{4}-\d{2}-\d{2}))?$/.exec(url.pathname);
+  if (request.method === 'GET' && changes) {
+    const agent = decodeURIComponent(changes[1]!); if (!options.agents.includes(agent)) throw new MemoryError('validation', 'Unknown dashboard agent');
+    const requested = changes[2] ?? null;
+    const manifests = readDreamManifests(options.store, agent); const dates = [...new Set(manifests.map(value => value.local_date))].sort().reverse(); const date = requested ?? dates[0] ?? null;
+    const runs = date ? manifests.filter(value => value.local_date === date) : [];
+    json(response, 200, { agent_id: agent, date, dates, runs: runs.map(({ files, ...run }) => ({ ...run, file_count: files.length })), files: aggregateDailyDelta(runs) }); return;
+  }
+  const dream = /^\/ui\/api\/agents\/([^/]+)\/dreams\/([a-f0-9-]{36})$/.exec(url.pathname);
+  if (request.method === 'GET' && dream) {
+    const agent = decodeURIComponent(dream[1]!); if (!options.agents.includes(agent)) throw new MemoryError('validation', 'Unknown dashboard agent');
+    const manifest = readDreamManifests(options.store, agent).find(value => value.run_id === dream[2]); if (!manifest) throw new MemoryError('not_found', 'Dream run not found');
+    json(response, 200, manifest); return;
   }
   if (url.pathname === '/ui/api/actions') {
     if (!options.ready()) throw new MemoryError('not_ready', 'Memory service is not ready');

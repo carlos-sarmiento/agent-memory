@@ -7,6 +7,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { MarkdownStore, NoteRepository, SearchIndex } from '@oripoto/memory-core';
 import { AdminJobs } from '../src/admin.js';
 import { createMemoryHttpServer } from '../src/http.js';
+import { encodeDreamManifest, manifestPath, type DreamManifest } from '../src/dream-history.js';
 
 describe('shared memory dashboard', () => {
   const cleanups: Array<() => Promise<void>> = [];
@@ -20,10 +21,16 @@ describe('shared memory dashboard', () => {
     const jobs = new AdminJobs(store);
     const token = randomBytes(32).toString('base64url');
     await notes.write('nova', { operation: 'create', path: 'MEMORY.md', content: '- Remembers the orchard.\n' }, 'dashboard-fixture');
+    const manifest: DreamManifest = {
+      version: 1, run_id: '12345678-1234-4234-8234-123456789abc', agent: 'nova', trigger: 'scheduled', scheduled_at: '2026-09-15T08:00:00.000Z',
+      started_at: '2026-09-15T08:00:00.000Z', completed_at: '2026-09-15T08:01:00.000Z', local_date: '2026-09-15', candidates: 1, applied: 1, degraded: 0,
+      files: [{ path: 'agents/nova/MEMORY.md', operation: 'modified', before: '- Old orchard.\n', after: '- Remembers the orchard.\n' }],
+    };
+    await store.mutate(() => ({ changes: new Map([[manifestPath(manifest), encodeDreamManifest(manifest)]]), result: undefined }));
     const server = createMemoryHttpServer({
       notes, index, agents: { nova: { token } }, ready: () => true,
       dashboard: {
-        agents: ['nova'], notes, jobs, ready: () => true,
+        agents: ['nova'], notes, store, jobs, ready: () => true,
         status: () => ({ ready: true, index: { ready: true }, dreaming: { nova: { enabled: true } }, scheduler: { enabled: true }, snapshots: { enabled: true }, reconciliation: { last_error: null, diagnostics: [] } }),
         reindex: async () => ({ indexed: true }), dream: async agent => ({ agent }), snapshot: async () => ({ snapshot: true }),
       },
@@ -56,6 +63,11 @@ describe('shared memory dashboard', () => {
     const note = await (await fetch(`${base}/ui/api/agents/nova/notes/${encoded}`)).json() as { content: string };
     expect(note.content).toContain('Remembers the orchard');
     expect((await fetch(base + '/ui/api/agents/unknown/notes')).status).toBe(400);
+    const changeResponse = await fetch(base + '/ui/api/agents/nova/changes/2026-09-15'); const changeBody = await changeResponse.text(); expect(changeResponse.status).toBe(200);
+    const changes = JSON.parse(changeBody) as { runs: unknown[]; files: Array<{ before: string }> };
+    expect(changes.runs).toHaveLength(1); expect(changes.files[0]!.before).toContain('Old orchard');
+    const dream = await (await fetch(base + '/ui/api/agents/nova/dreams/12345678-1234-4234-8234-123456789abc')).json() as { files: unknown[] };
+    expect(dream.files).toHaveLength(1);
     expect((await fetch(base + '/ui/api/missing')).status).toBe(404);
   });
 

@@ -6,6 +6,7 @@ import {
 } from '@oripoto/memory-core';
 import type { AgentsViewSource } from './agentsview.js';
 import type { CompletionRequest } from './completion.js';
+import { createDreamManifest, encodeDreamManifest, manifestPath, type DreamManifest } from './dream-history.js';
 
 export interface DreamRunnerOptions {
   store: MarkdownStore; history: AgentsViewSource; scratchRoot: string;
@@ -13,10 +14,11 @@ export interface DreamRunnerOptions {
   upstream: Record<string, unknown>;
   complete: (request: CompletionRequest, signal: AbortSignal) => Promise<{ text: string }>;
   logger: { info(message: string): void; warn(message: string): void; error(message: string): void };
+  git?: { checkpoint: () => Promise<unknown>; commitDream: (manifest: DreamManifest) => Promise<unknown>; push: () => Promise<void> };
   /** Inject shorter clocks for cancellation/race tests. */
   deadlineMs?: number; conflictDelayMs?: number;
 }
-export interface DreamRunResult { agent: string; state: 'succeeded' | 'failed' | 'deferred'; attempts: number; candidates: number; applied: number; degraded: number; reason?: string }
+export interface DreamRunResult { agent: string; state: 'succeeded' | 'failed' | 'deferred'; attempts: number; candidates: number; applied: number; degraded: number; run_id?: string; reason?: string }
 
 /** One service-wide queue; inference never holds the canonical writer barrier. */
 export class DreamRunner {
@@ -27,16 +29,16 @@ export class DreamRunner {
   private active?: string;
   constructor(private readonly options: DreamRunnerOptions) {}
   status(agent: string) { return { running: this.active === agent, queued: this.pending.has(agent) && this.active !== agent, last_run: this.results.get(agent) ?? null }; }
-  run(agent: string): Promise<DreamRunResult> {
+  run(agent: string, context: { trigger?: 'scheduled' | 'manual'; scheduledAt?: string } = {}): Promise<DreamRunResult> {
     if (!Object.hasOwn(this.options.agents, agent)) return Promise.reject(new MemoryError('validation', 'Unknown dream agent'));
     if (this.shutdown.signal.aborted) return Promise.reject(new MemoryError('not_ready', 'Dream runner is stopping'));
     const previous = this.pending.get(agent); if (previous) return previous;
-    const running = this.tail.then(() => this.attempts(agent));
+    const running = this.tail.then(() => this.attempts(agent, context));
     this.pending.set(agent, running);
     this.tail = running.catch(() => {}).finally(() => { this.pending.delete(agent); });
     return running;
   }
-  private async attempts(agent: string): Promise<DreamRunResult> {
+  private async attempts(agent: string, context: { trigger?: 'scheduled' | 'manual'; scheduledAt?: string }): Promise<DreamRunResult> {
     this.shutdown.signal.throwIfAborted(); this.active = agent;
     const signal = AbortSignal.any([this.shutdown.signal, AbortSignal.timeout(this.options.deadlineMs ?? 300000)]);
     const result: DreamRunResult = { agent, state: 'deferred', attempts: 0, candidates: 0, applied: 0, degraded: 0 };
@@ -59,10 +61,22 @@ export class DreamRunner {
           signal.throwIfAborted();
           const changes = await scratch.changes(sweep.plans);
           signal.throwIfAborted();
-          await this.options.store.commitAgentSnapshot(agent, snapshot, changes, signal);
+          const candidates = sweep.result?.candidates ?? 0; const applied = sweep.result?.applied ?? 0; const degraded = sweep.result?.degraded ?? 0;
+          const manifest = createDreamManifest({
+            agent, trigger: context.trigger ?? 'manual', scheduledAt: context.scheduledAt, startedAt: now, completedAt: new Date(),
+            timezone: owner.timezone ?? 'UTC', candidates, applied, degraded,
+            expected: snapshot, changes,
+          });
+          const committed = new Map(changes); committed.set(manifestPath(manifest), encodeDreamManifest(manifest));
+          await this.options.store.commitAgentSnapshot(agent, snapshot, committed, signal, {
+            beforeCommit: async () => { try { await this.options.git?.checkpoint(); } catch { this.options.logger.error('Memory Git checkpoint failed before dream'); } },
+            afterCommit: async () => {
+              try { await this.options.git?.commitDream(manifest); if ((context.trigger ?? 'manual') === 'manual') await this.options.git?.push(); }
+              catch { this.options.logger.error('Memory Git dream commit failed'); }
+            },
+          });
           result.state = sweep.result?.failed ? 'failed' : 'succeeded';
-          delete result.reason;
-          result.candidates = sweep.result?.candidates ?? 0; result.applied = sweep.result?.applied ?? 0; result.degraded = sweep.result?.degraded ?? 0;
+          result.candidates = candidates; result.applied = applied; result.degraded = degraded; result.run_id = manifest.run_id; delete result.reason;
           return result;
         } catch (error) {
           if (signal.aborted) throw error;
