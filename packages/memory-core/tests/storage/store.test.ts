@@ -49,6 +49,18 @@ describe('durable store (synthetic service fixtures)', () => {
     const lines = store.read(path)!.trim().split('\n');
     expect(lines).toHaveLength(100); expect(new Set(lines).size).toBe(100);
   });
+  it('does not hold the writer barrier during refresh or publish a stale scan', async () => {
+    let loaded!: () => void; const scanned = new Promise<void>(resolve => { loaded = resolve; });
+    let resume!: () => void; const paused = new Promise<void>(resolve => { resume = resolve; });
+    const root = await temporary(); const store = await MarkdownStore.open(root, { onBoundary: async boundary => {
+      if (boundary === 'refresh-loaded') { loaded(); await paused; }
+    } }); stores.push(store);
+    const path = 'agents/a/MEMORY.md'; await store.mutate(() => ({ changes: new Map([[path, 'old']]), result: null }));
+    const refresh = store.refresh(); await scanned;
+    await store.mutate(() => ({ changes: new Map([[path, 'new']]), result: null }));
+    resume(); await refresh;
+    expect(store.read(path)).toBe('new');
+  });
   it('persists idempotent outcomes and rejects body collisions after relocation', async () => {
     const root = await temporary(); const store = await open(root); let writes = 0;
     const build = () => { writes++; return { changes: new Map([['agents/a/MEMORY.md', 'saved']]), result: { revision: 'v1' } }; };

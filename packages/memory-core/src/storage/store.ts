@@ -17,7 +17,7 @@ export type Snapshot = ReadonlyMap<string, string>;
 export interface Mutation<T> { changes: Changes; result: T }
 export interface StoreOptions {
   /** Fault-injection boundary used by child-process crash tests. */
-  onBoundary?: (boundary: 'prepared' | 'installed' | 'completed', index: number) => Promise<void> | void;
+  onBoundary?: (boundary: 'refresh-loaded' | 'prepared' | 'installed' | 'completed', index: number) => Promise<void> | void;
   /** Runtime writer lease; defaults are production values. */
   lease?: { stale: number; update: number };
 }
@@ -151,9 +151,17 @@ export class MarkdownStore {
   snapshot(): Snapshot { this.assertHealthy(); return this.published; }
   read(path: string): string | undefined { this.assertHealthy(); return this.files.get(canonicalTarget(path)); }
   async barrier<T>(work: () => Promise<T>): Promise<T> { return this.mutex.run(async () => { this.assertHealthy(); return work(); }); }
-  async refresh(): Promise<void> { await this.barrier(async () => { const next = await this.load();
-    this.changedProjection([...new Set([...this.files.keys(), ...next.keys()])].filter(path => this.files.get(path) !== next.get(path)));
-    this.publish(next); }); }
+  async refresh(): Promise<void> {
+    const observed = this.published; const next = await this.load();
+    await this.options.onBoundary?.('refresh-loaded', 0);
+    await this.barrier(async () => {
+      // A concurrent canonical write is newer than this filesystem scan. Leave
+      // that generation published and let the next reconciliation scan retry.
+      if (this.published !== observed) return;
+      this.changedProjection([...new Set([...this.files.keys(), ...next.keys()])].filter(path => this.files.get(path) !== next.get(path)));
+      this.publish(next);
+    });
+  }
   async mutate<T>(build: (snapshot: Snapshot) => Mutation<T> | Promise<Mutation<T>>, options: { acknowledgePrepared?: boolean } = {}): Promise<T> {
     return this.barrier(async () => {
       const mutation = await build(this.published);
