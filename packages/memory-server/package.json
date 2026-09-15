@@ -19,17 +19,11 @@
     "typecheck:ui": "tsc --project tsconfig.ui.json"
   },
   "dependencies": {
-    "@astryxdesign/core": "^0.6.1",
-    "@astryxdesign/theme-neutral": "^0.6.1",
     "@earendil-works/pi-ai": "0.84.4",
-    "@heroicons/react": "^2.2.0",
     "@modelcontextprotocol/sdk": "^1.30.0",
     "@oripoto/memory-client": "workspace:*",
     "@oripoto/memory-core": "workspace:*",
-    "@stylexjs/stylex": "^0.19.0",
     "cron-parser": "5.4.0",
-    "react": "^19.3.0",
-    "react-dom": "^19.3.0",
     "yaml": "^2.8.1",
     "zod": "^4.1.5"
   },
@@ -38,9 +32,15 @@
   },
   "devDependencies": {
     "@astryxdesign/cli": "^0.6.1",
+    "@astryxdesign/core": "^0.6.1",
+    "@astryxdesign/theme-neutral": "^0.6.1",
+    "@heroicons/react": "^2.2.0",
+    "@stylexjs/stylex": "^0.19.0",
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.1.1",
+    "react": "^19.3.0",
+    "react-dom": "^19.3.0",
     "vite": "^8.3.0"
   }
 }

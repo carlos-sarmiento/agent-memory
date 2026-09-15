@@ -56,18 +56,9 @@ importers:
 
   packages/memory-server:
     dependencies:
-      '@astryxdesign/core':
-        specifier: ^0.6.1
-        version: 0.6.1(@stylexjs/stylex@0.19.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
-      '@astryxdesign/theme-neutral':
-        specifier: ^0.6.1
-        version: 0.6.1(@astryxdesign/core@0.6.1(@stylexjs/stylex@0.19.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(react@19.3.0)
       '@earendil-works/pi-ai':
         specifier: 0.84.4
         version: 0.84.4(@modelcontextprotocol/sdk@1.30.0(zod@4.5.4))(ws@8.21.3)(zod@4.5.4)
-      '@heroicons/react':
-        specifier: ^2.2.0
-        version: 2.2.0(react@19.3.0)
       '@modelcontextprotocol/sdk':
         specifier: ^1.30.0
         version: 1.30.0(zod@4.5.4)
@@ -77,18 +68,9 @@ importers:
       '@oripoto/memory-core':
         specifier: workspace:*
         version: link:../memory-core
-      '@stylexjs/stylex':
-        specifier: ^0.19.0
-        version: 0.19.0
       cron-parser:
         specifier: 5.4.0
         version: 5.4.0
-      react:
-        specifier: ^19.3.0
-        version: 19.3.0
-      react-dom:
-        specifier: ^19.3.0
-        version: 19.3.0(react@19.3.0)
       yaml:
         specifier: ^2.8.1
         version: 2.9.0
@@ -99,6 +81,18 @@ importers:
       '@astryxdesign/cli':
         specifier: ^0.6.1
         version: 0.6.1(@astryxdesign/core@0.6.1(@stylexjs/stylex@0.19.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(@astryxdesign/theme-neutral@0.6.1(@astryxdesign/core@0.6.1(@stylexjs/stylex@0.19.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(react@19.3.0))(gpt-tokenizer@3.4.0)
+      '@astryxdesign/core':
+        specifier: ^0.6.1
+        version: 0.6.1(@stylexjs/stylex@0.19.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
+      '@astryxdesign/theme-neutral':
+        specifier: ^0.6.1
+        version: 0.6.1(@astryxdesign/core@0.6.1(@stylexjs/stylex@0.19.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(react@19.3.0)
+      '@heroicons/react':
+        specifier: ^2.2.0
+        version: 2.2.0(react@19.3.0)
+      '@stylexjs/stylex':
+        specifier: ^0.19.0
+        version: 0.19.0
       '@types/react':
         specifier: ^19.3.0
         version: 19.3.0
@@ -108,6 +102,12 @@ importers:
       '@vitejs/plugin-react':
         specifier: ^6.1.1
         version: 6.1.1(vite@8.3.0(@types/node@24.13.3)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.13)(yaml@2.9.0))
+      react:
+        specifier: ^19.3.0
+        version: 19.3.0
+      react-dom:
+        specifier: ^19.3.0
+        version: 19.3.0(react@19.3.0)
       vite:
         specifier: ^8.3.0
         version: 8.3.0(@types/node@24.13.3)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.13)(yaml@2.9.0)
