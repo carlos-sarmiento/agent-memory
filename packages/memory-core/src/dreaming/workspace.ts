@@ -76,6 +76,9 @@ export class DreamWorkspace{
   const recalls=await readShortTermRecallEntries({workspaceDir:this.root,nowMs:this.now.getTime()});const recalled=new Map(recalls.map(entry=>[entry.key,entry]));
   const timestamp=this.now.toISOString();const authored:Provenance={originClass:'agent',sessionKind:'unknown',observedAt:this.now.getTime()};
   for(const[path,view]of [...files].sort(([a],[b])=>compareCodePoints(a,b))){
+   // Conversation excerpts are a per-run processing buffer. AgentsView owns
+   // durable transcripts; never publish this corpus into shared memory.
+   if(path.startsWith('memory/.dreams/session-corpus/'))continue;
    if(this.baseline.get(path)===view)continue;
    if(path.startsWith('.state/')){
     const record=decodeRecord(view);if(record.agent!==this.agent)throw new MemoryError('forbidden','Dream state belongs to another agent');changes.set(prefix+path,view);continue;
@@ -107,7 +110,7 @@ export class DreamWorkspace{
    const provenance=previous?.metadata.provenance??authored;
    const ledger=canonicalArtifactProvenanceChange({agent:this.agent,path,before:previous?.parserView??'',after:ordinary(path)?parseMarkdown(content).parserView:content,provenance,snapshot:this.expected});if(ledger)changes.set(...ledger);
   }
-  for(const path of this.baseline.keys())if(!files.has(path))changes.set(prefix+path,null);
+  for(const path of this.baseline.keys())if(path.startsWith('memory/.dreams/session-corpus/')||!files.has(path))changes.set(prefix+path,null);
   return changes;
  }
  async commit(plans:ConsolidationSources[]=[]){const changes=await this.changes(plans);await this.store.commitAgentSnapshot(this.agent,this.expected,changes);return changes.size;}

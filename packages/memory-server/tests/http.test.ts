@@ -15,8 +15,6 @@ it('uses real HTTP authentication and shared client for default-self, explicit f
  const a=new MemoryClient({baseUrl,token:agents.a.token});const b=new MemoryClient({baseUrl,token:agents.b.token});
  try{
   expect(await a.identity()).toEqual({agent_id:'a',api_version:1});
-  expect(await a.sessionCursor('session / one')).toEqual({session_id:'session / one',acknowledged_seq:-1});
-  expect((await a.sessionEvents({session_id:'session / one',through_seq:0,events:[{seq:0,source_digest:'0'.repeat(64),skipped_reason:'generated'}]})).acknowledged_seq).toBe(0);
   const own=await a.write({operation:'create',path:'MEMORY.md',content:'- My orchard.'},{requestId:'original-write'});
   expect(own.indexing).toBe('ready');
   expect(await a.write({operation:'create',path:'MEMORY.md',content:'- My orchard.'},{requestId:'original-write'})).toEqual(own);

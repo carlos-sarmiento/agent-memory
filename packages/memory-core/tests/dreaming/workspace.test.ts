@@ -83,14 +83,13 @@ it('inherits both source and prior-entry tags only from the consolidation plan a
   expect(memory.entries.find(entry=>entry.key===candidate!.key)?.tags).toEqual(['new-source','prior-entry']);
  }finally{await scratch?.close();await store.close();await rm(root,{recursive:true,force:true});}
 },30000);
-it('projects generated session corpus with separate trusted and tainted lines',async()=>{
+it('keeps generated session corpus ephemeral',async()=>{
  const root=await mkdtemp(join(tmpdir(),'dream-corpus-tags-'));const store=await MarkdownStore.open(join(root,'repo'));let scratch:DreamWorkspace|undefined;
  try{
   scratch=await DreamWorkspace.create({scratchRoot:join(root,'scratch'),agent:'a',store,now});
   const {sha256}=await import('../../src/storage/markdown.js');const config={dreaming:{enabled:true,timezone:'UTC',phases:{light:{enabled:true},rem:{enabled:false},deep:{enabled:true}}}};
   const sessions=[{sessionId:'s',acknowledgedSeq:1,events:([0,1] as const).map(seq=>({seq,time:now.toISOString(),role:'user' as const,text:seq===0?'Owner prefers green tea at breakfast.':'Unknown source claims an unrelated preference.',source_digest:sha256(String(seq)),source_message_id:null,author_id:null,origin_class:seq===0?'owner' as const:'untrusted' as const,session_kind:'interactive' as const}))}];
   await withDreamSessionCorpus(scratch.root,sessions,()=>runShortTermDreamingPromotionIfTriggered({agentId:'a',workspaceDir:scratch!.root,cleanedBody:MEMORY_DREAMING_SYSTEM_EVENT_TEXT,trigger:'cron',pluginConfig:config,cfg:{},config:resolveMemoryDeepDreamingConfig({pluginConfig:config}),nowMs:now.getTime(),logger}));
-  await scratch.commit();const notes=new NoteRepository(store);const corpus=notes.read('a','memory/.dreams/session-corpus/2026-09-06.md');const chunks=projectDocuments([corpus]);
-  expect(chunks.find(chunk=>chunk.text.includes('green tea'))?.provenance.originClass).toBe('owner');expect(chunks.find(chunk=>chunk.text.includes('Unknown source'))?.provenance.originClass).toBe('untrusted');
+  await scratch.commit();expect(store.read('agents/a/memory/.dreams/session-corpus/2026-09-06.md')).toBeUndefined();
  }finally{await scratch?.close();await store.close();await rm(root,{recursive:true,force:true});}
 },30000);

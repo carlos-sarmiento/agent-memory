@@ -21,17 +21,17 @@ it('scopes both paths before top-k across 10 agents and 10,000 canonical notes, 
   }
   await store.mutate(()=>({changes,result:null}));
   index=await SearchIndex.open(notes,agents,join(root,'cache'),embeddings);
-  const own=await index.search('agent0',{query:'global',tags:['topic:needle','project:rare']});
+  const own=await index.search('agent0',{query:'global',tags:['topic:needle','project:rare'],min_score:0});
   expect(own.matches).toHaveLength(1);expect(own.matches[0]?.agent_id).toBe('agent0');expect(own.mode).toBe('hybrid');
-  const foreign=await index.search('agent0',{query:'global',agents:['agent9'],tags:['project:rare']});
+  const foreign=await index.search('agent0',{query:'global',agents:['agent9'],tags:['project:rare'],min_score:0});
   expect(foreign.matches).toHaveLength(1);expect(foreign.matches[0]?.agent_id).toBe('agent9');
-  const all=await index.search('agent0',{query:'global',agents:'all',tags:['project:rare','topic:needle'],limit:50});
+  const all=await index.search('agent0',{query:'global',agents:'all',tags:['project:rare','topic:needle'],limit:50,min_score:0});
   expect(all.matches).toHaveLength(10);expect(new Set(all.matches.map(match=>match.agent_id)).size).toBe(10);
   const and=await index.search('agent0',{query:'global',agents:'all',tags:['project:rare','missing'],limit:50});expect(and.matches).toEqual([]);
   await index.close();index=undefined;await store.close();
   await cp(join(root,'repo'),join(root,'clone'),{recursive:true});await rm(join(root,'cache'),{recursive:true});
   restored=await MarkdownStore.open(join(root,'clone'));index=await SearchIndex.open(new NoteRepository(restored),agents,join(root,'cache'),embeddings);
-  const rebuilt=(await index.search('agent0',{query:'global',tags:['topic:needle','project:rare']})).matches;
+  const rebuilt=(await index.search('agent0',{query:'global',tags:['topic:needle','project:rare'],min_score:0})).matches;
   expect(rebuilt.map(({score,...match})=>match)).toEqual(own.matches.map(({score,...match})=>match));
   expect(rebuilt[0]!.score).toBeCloseTo(own.matches[0]!.score,4);
  }finally{await index?.close();await restored?.close();await store.close();await rm(root,{recursive:true,force:true});}

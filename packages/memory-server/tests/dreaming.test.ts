@@ -5,7 +5,7 @@ import { expect, it, vi } from 'vitest';
 import { MarkdownStore, NoteRepository, DreamWorkspace, MemoryError } from '@oripoto/memory-core';
 import { recordShortTermRecalls } from '../../memory-core/dist/upstream/short-term-promotion-record.js';
 import { DreamRunner } from '../src/dreaming.js';
-import { SessionRepository } from '../src/sessions.js';
+const history = { load: async () => [] } as never;
 const logger = { info() {}, warn() {}, error() {} };
 const upstream = { phases: { light: { enabled: false }, rem: { enabled: false }, deep: { enabled: true } } };
 async function seed(store: MarkdownStore, scratchRoot: string, agent: string) {
@@ -23,7 +23,7 @@ it('keeps writes live during inference, retries fresh snapshots, coalesces a que
   const root = await mkdtemp(join(tmpdir(), 'dream-runner-')); const store = await MarkdownStore.open(join(root, 'repo'));
   const notes = new NoteRepository(store); const scratchRoot = join(root, 'scratch');
   let calls = 0; const entered = Promise.withResolvers<void>(); const resume = Promise.withResolvers<void>();
-  const runner = new DreamRunner({ store, sessions: new SessionRepository(store), scratchRoot, agents: { a: {}, b: {} }, upstream, logger, conflictDelayMs: 1,
+  const runner = new DreamRunner({ store, history, scratchRoot, agents: { a: {}, b: {} }, upstream, logger, conflictDelayMs: 1,
     complete: async request => { if (request.agentId === 'a' && calls++ === 0) { entered.resolve(); await resume.promise; } return { text: 'Invalid consolidation; use deterministic fallback.' }; },
   });
   try {
@@ -43,7 +43,7 @@ it('keeps writes live during inference, retries fresh snapshots, coalesces a que
 it('cancels outstanding inference at the sweep deadline without publishing scratch fallback effects', async () => {
   const root = await mkdtemp(join(tmpdir(), 'dream-deadline-')); const store = await MarkdownStore.open(join(root, 'repo'));
   const scratchRoot = join(root, 'scratch'); let cancelled = false;
-  const runner = new DreamRunner({ store, sessions: new SessionRepository(store), scratchRoot, agents: { a: {} }, upstream, logger, deadlineMs: 200,
+  const runner = new DreamRunner({ store, history, scratchRoot, agents: { a: {} }, upstream, logger, deadlineMs: 200,
     complete: async (_request, signal) => { await new Promise<void>((_resolve, reject) => { if (signal.aborted) reject(signal.reason); else signal.addEventListener('abort', () => { cancelled = true; reject(signal.reason); }, { once: true }); }); return { text: '' }; },
   });
   try {
@@ -56,7 +56,7 @@ it('cancels outstanding inference at the sweep deadline without publishing scrat
 it('defers after exactly three conflicts without publishing a stale diff', async () => {
   const root = await mkdtemp(join(tmpdir(), 'dream-conflicts-')); const store = await MarkdownStore.open(join(root, 'repo'));
   const scratchRoot = join(root, 'scratch');
-  const runner = new DreamRunner({ store, sessions: new SessionRepository(store), scratchRoot, agents: { a: {} }, upstream, logger, conflictDelayMs: 1, complete: async () => ({ text: 'Invalid consolidation.' }) });
+  const runner = new DreamRunner({ store, history, scratchRoot, agents: { a: {} }, upstream, logger, conflictDelayMs: 1, complete: async () => ({ text: 'Invalid consolidation.' }) });
   try {
     await seed(store, scratchRoot, 'a'); const before = [...store.snapshot()];
     const commit = vi.spyOn(store, 'commitAgentSnapshot').mockRejectedValue(new MemoryError('conflict', 'Injected competing generation'));

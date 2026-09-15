@@ -38,10 +38,8 @@ export function memoryOpenApi() {
   route('/v1/get', 'post', 'get', api.getResponse, api.getRequest);
   route('/v1/write', 'post', 'write', api.writeResponse, api.writeRequest, true, 'Self-only durable Markdown mutation. Creates omit revision; append/replace require a target and expected_revision. Content is at most 256 KiB and the resulting file at most 1 MiB. Explicit create paths are MEMORY.md or date-only daily notes.');
   route('/v1/delete', 'post', 'delete', api.deleteResponse, api.deleteRequest, true);
-  route('/v1/sessions/events', 'post', 'sessionEvents', api.sessionCursorResponse, api.sessionEventsRequest, false, 'Internal lifecycle surface. Maximum 100 items and 256 KiB serialized JSON. Each source event has at most 256 UTF-8-safe 64-KiB parts. Every intervening zero-based sequence must be text or an explicit skip. Cursor advances only over a complete contiguous prefix. Identity/digest collisions return 409.');
-  route('/v1/sessions/{session_id}/cursor', 'get', 'sessionCursor', api.sessionCursorResponse);
   route('/v1/sessions/{session_id}/flush', 'get', 'flushCheckpoint', api.flushCheckpointResponse, undefined, false, 'Internal self-only lifecycle checkpoint, initially -1. daily_path uses the agent timezone.');
-  route('/v1/sessions/flush', 'post', 'saveFlushCheckpoint', api.flushCheckpointResponse, api.flushCheckpointRequest, false, 'Internal self-only lifecycle surface. Advance monotonically only after successful pre-compaction saving. Independent of export cursor.');
+  route('/v1/sessions/flush', 'post', 'saveFlushCheckpoint', api.flushCheckpointResponse, api.flushCheckpointRequest, false, 'Internal self-only lifecycle surface. Advance monotonically only after successful pre-compaction saving. Independent of transcript history.');
   for (const path of ['/health', '/ready']) paths[path] = { get: { operationId: path.slice(1), security: [], responses: {
     '200': { description: 'Service status without note content.', content: { 'application/json': { schema: { type: 'object', properties: { ready: { type: 'boolean' } }, required: ['ready'], additionalProperties: false } } } },
     ...(path === '/ready' ? { '503': { description: 'Startup or shutdown is in progress.' } } : {}),

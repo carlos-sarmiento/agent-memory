@@ -4,11 +4,11 @@ import {
   withConsolidationSources, runShortTermDreamingPromotionIfTriggered,
   resolveMemoryDeepDreamingConfig, MEMORY_DREAMING_SYSTEM_EVENT_TEXT,
 } from '@oripoto/memory-core';
-import type { SessionRepository } from './sessions.js';
+import type { AgentsViewSource } from './agentsview.js';
 import type { CompletionRequest } from './completion.js';
 
 export interface DreamRunnerOptions {
-  store: MarkdownStore; sessions: SessionRepository; scratchRoot: string;
+  store: MarkdownStore; history: AgentsViewSource; scratchRoot: string;
   agents: Record<string, { timezone?: string; dream_model?: string }>;
   upstream: Record<string, unknown>;
   complete: (request: CompletionRequest, signal: AbortSignal) => Promise<{ text: string }>;
@@ -41,6 +41,7 @@ export class DreamRunner {
     const signal = AbortSignal.any([this.shutdown.signal, AbortSignal.timeout(this.options.deadlineMs ?? 300000)]);
     const result: DreamRunResult = { agent, state: 'deferred', attempts: 0, candidates: 0, applied: 0, degraded: 0 };
     try {
+      const sessions = await this.options.history.load(agent, new Date(), signal);
       for (let attempt = 1; attempt <= 3; attempt++) {
         signal.throwIfAborted(); result.attempts = attempt;
         const snapshot = this.options.store.snapshot(); const now = new Date();
@@ -48,7 +49,7 @@ export class DreamRunner {
         try {
           const owner = this.options.agents[agent]!;
           const pluginConfig = { dreaming: { ...this.options.upstream, enabled: true, ...(owner.timezone ? { timezone: owner.timezone } : {}) } };
-          const sweep = await withDreamSessionCorpus(scratch.root, this.options.sessions.corpus(agent, snapshot), () =>
+          const sweep = await withDreamSessionCorpus(scratch.root, sessions, () =>
             withConsolidationSources(() => runShortTermDreamingPromotionIfTriggered({
               agentId: agent, workspaceDir: scratch.root, nowMs: now.getTime(), cleanedBody: MEMORY_DREAMING_SYSTEM_EVENT_TEXT, trigger: 'cron',
               pluginConfig, config: resolveMemoryDeepDreamingConfig({ pluginConfig }), cfg: {}, logger: this.options.logger,
