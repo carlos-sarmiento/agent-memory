@@ -7,6 +7,12 @@ const legacy = [
   ['memory', '.dreams', 'session-corpus'],
 ] as const;
 
+export function isLegacyConversationPath(path: string) {
+  const parts = path.split('/');
+  if (parts[0] !== 'agents' || parts.length < 3) return false;
+  return legacy.some(prefix => prefix.every((part, index) => parts[index + 2] === part));
+}
+
 /** Idempotently remove legacy conversation mirrors before opening the store. */
 export async function purgeConversationStorage(root: string, agents: readonly string[]) {
   const discovered = await readdir(join(root, 'agents'), { withFileTypes: true }).catch((error: NodeJS.ErrnoException) => {

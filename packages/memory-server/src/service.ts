@@ -12,7 +12,7 @@ import { DreamRunner } from './dreaming.js';
 import { DreamScheduler } from './scheduler.js';
 import { GitSnapshots } from './git.js';
 import { AgentsViewSource } from './agentsview.js';
-import { purgeConversationStorage } from './storage-migration.js';
+import { isLegacyConversationPath, purgeConversationStorage } from './storage-migration.js';
 
 async function listen(server: Server, port: number, host: string) {
   await new Promise<void>((resolve, reject) => { server.once('error', reject); server.listen(port, host, () => { server.off('error', reject); resolve(); }); });
@@ -27,7 +27,7 @@ async function closeServer(server?: Server) {
 export async function startService(loaded: Awaited<ReturnType<typeof loadConfig>>) {
   const { config, agents } = loaded;
   await purgeConversationStorage(config.repository_root, Object.keys(agents));
-  const store = await MarkdownStore.open(config.repository_root);
+  const store = await MarkdownStore.open(config.repository_root, { ignoreRecoveryChange: isLegacyConversationPath });
   const notes = new NoteRepository(store); const sessions = new SessionRepository(store);
   let index: SearchIndex | undefined; let snapshots: GitSnapshots | undefined;
   let runner: DreamRunner | undefined; let scheduler: DreamScheduler | undefined;

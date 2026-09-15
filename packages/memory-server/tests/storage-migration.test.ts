@@ -2,7 +2,18 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, it } from 'vitest';
-import { purgeConversationStorage } from '../src/storage-migration.js';
+import { isLegacyConversationPath, purgeConversationStorage } from '../src/storage-migration.js';
+
+it.each([
+  ['agents/nova/.state/sessions/a/0.md', true],
+  ['agents/nova/.state/records/session-export-cursor/a.md', true],
+  ['agents/nova/memory/.dreams/session-corpus/2026-09-14.md', true],
+  ['agents/nova/MEMORY.md', false],
+  ['agents/nova/.state/records/session-export-cursors/a.md', false],
+  ['.state/sessions/a/0.md', false],
+])('classifies retired conversation path %s', (path, expected) => {
+  expect(isLegacyConversationPath(path)).toBe(expected);
+});
 
 it('removes only legacy conversation mirrors and ephemeral corpus', async () => {
   const root = await mkdtemp(join(tmpdir(), 'memory-conversation-purge-'));

@@ -98,6 +98,25 @@ describe('durable store (synthetic service fixtures)', () => {
     await writeFile(join(root, '.transactions', journal), encodeRecord(record.agent, record.namespace, record.key, transaction));
     await expect(MarkdownStore.open(root)).rejects.toThrow('Unexplained preimage');
   });
+  it('can retire one journal path while rolling forward the remaining changes', async () => {
+    const root = await temporary();
+    const store = await MarkdownStore.open(root, { onBoundary: (at, index) => {
+      if (at === 'installed' && index === 0) throw new Error('crash');
+    } });
+    await expect(store.mutate(() => ({ changes: new Map([
+      ['agents/a/.state/records/session-export-cursor/cursor.md', 'retired'],
+      ['agents/a/MEMORY.md', 'retained'],
+    ]), result: null }))).rejects.toMatchObject({ code: 'storage' });
+    await store.close();
+    await rm(join(root, 'agents/a/.state/records/session-export-cursor'), { recursive: true, force: true });
+    const recovered = await MarkdownStore.open(root, {
+      ignoreRecoveryChange: path => path.includes('/.state/records/session-export-cursor/'),
+    });
+    stores.push(recovered);
+    expect(recovered.read('agents/a/MEMORY.md')).toBe('retained');
+    expect(recovered.read('agents/a/.state/records/session-export-cursor/cursor.md')).toBeUndefined();
+    expect(await readdir(join(root, '.transactions'))).toEqual([]);
+  });
   it.each([['prepared', 0], ['installed', 0], ['installed', 1], ['installed', 2]] as const)('rolls forward after SIGKILL at %s:%i', async (boundary, index) => {
     const root = await temporary();
     const child = spawn(process.execPath, ['--import', 'tsx', 'packages/memory-core/tests/fixtures/crash-writer.ts', root, boundary, String(index)], { stdio: ['ignore', 'pipe', 'pipe'] });

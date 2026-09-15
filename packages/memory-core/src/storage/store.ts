@@ -20,6 +20,8 @@ export interface StoreOptions {
   onBoundary?: (boundary: 'refresh-loaded' | 'prepared' | 'installed' | 'completed', index: number) => Promise<void> | void;
   /** Runtime writer lease; defaults are production values. */
   lease?: { stale: number; update: number };
+  /** Ignore retired paths while rolling forward an otherwise valid journal. */
+  ignoreRecoveryChange?: (path: string) => boolean;
 }
 
 const missing = Symbol('missing');
@@ -253,16 +255,19 @@ export class MarkdownStore {
     try { return new TextDecoder('utf-8', { fatal: true }).decode(await readFile(path)); }
     catch (error) { if ((error as NodeJS.ErrnoException).code === 'ENOENT') return null; throw error; }
   }
-  private async install(transaction: Transaction): Promise<void> {
-    // Preflight *all* paths before recovery writes any one of them.
-    for (const change of transaction.changes) {
+  private async install(transaction: Transaction, recovering = false): Promise<void> {
+    const changes = transaction.changes.filter(change => {
       canonicalTarget(change.path);
+      return !recovering || !this.options.ignoreRecoveryChange?.(change.path);
+    });
+    // Preflight *all* paths before recovery writes any one of them.
+    for (const change of changes) {
       const current = await this.diskContent(change.path);
       const hash = current === null ? null : sha256(current);
       const nextHash = change.content === null ? null : sha256(change.content);
       if (hash !== change.old_hash && hash !== nextHash) throw new MemoryError('storage', `Unexplained preimage for ${change.path}`);
     }
-    for (const [index, change] of transaction.changes.entries()) {
+    for (const [index, change] of changes.entries()) {
       const path = await safePath(this.root, change.path, true);
       if (change.content === null) await durableRemove(path);
       else await atomicWrite(path, change.content);
@@ -280,7 +285,7 @@ export class MarkdownStore {
       const transaction = transactionSchema.parse(record.value);
       if (record.namespace !== 'transaction' || record.key !== transaction.id || entry.name !== `${transaction.id}.md`) throw new MemoryError('storage', 'Invalid transaction journal identity');
       if (new Set(transaction.changes.map(c => c.path)).size !== transaction.changes.length) throw new MemoryError('storage', 'Duplicate journal target');
-      await this.install(transaction);
+      await this.install(transaction, true);
       await durableRemove(path);
     }
   }
