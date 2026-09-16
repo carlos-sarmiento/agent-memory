@@ -11,11 +11,13 @@ RUN pnpm install --frozen-lockfile && pnpm exec tsc --build --force \
 
 FROM node:slim
 RUN apt-get update \
-    && apt-get install --no-install-recommends --yes git openssh-client ca-certificates \
+    && apt-get install --no-install-recommends --yes git openssh-client ca-certificates libnss-wrapper \
+    && ln -s "$(find /usr/lib -name libnss_wrapper.so -print -quit)" /usr/local/lib/libnss_wrapper.so \
     && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
 COPY --from=kalip-init /usr/local/bin/kalip-init /usr/local/bin/kalip-init
 COPY --chmod=0755 scripts/container-entrypoint.sh /usr/local/bin/memory-entrypoint
+COPY --chmod=0444 scripts/ssh_known_hosts /etc/ssh/ssh_known_hosts
 COPY --from=build /out /app
 COPY LICENSE.openclaw PORTING.md /app/
 RUN chmod -R a+rX /app \
