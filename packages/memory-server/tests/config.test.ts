@@ -10,13 +10,15 @@ it('loads explicit offline configuration and rejects shared credentials or physi
   const root = await mkdtemp(join(tmpdir(), 'memory-config-'));
   const configPath = join(root, 'service.yaml');
   const tokenA = randomBytes(32).toString('base64url');
-  const config = { repository_root: join(root, 'repo'), cache_root: join(root, 'cache'), agents: { a: { token_file: join(root, 'a-token') } }, admin: { token_file: join(root, 'admin-token') }, dreaming: { enabled: false } };
+  const config = { repository_root: join(root, 'repo'), cache_root: join(root, 'cache'), agents: { a: { token_file: join(root, 'a-token') } }, admin: { token_file: join(root, 'admin-token') }, dreaming: { enabled: false }, git: { url: 'ssh://git@example.test/owner/memory.git', private_key: 'private-key-fixture' } };
   try {
     await writeFile(config.agents.a.token_file, tokenA + '\n');
     await writeFile(config.admin.token_file, randomBytes(32).toString('hex'));
     await writeFile(configPath, stringify(config));
     const loaded = await loadConfig(configPath);
-    expect(loaded.config).toMatchObject({ bind: { host: '0.0.0.0', port: 8080 }, mcp: { enabled: false, allowed_origins: [] }, embeddings: { enabled: false }, reconciliation: { interval: '1h' }, dreaming: { frequency: '0 3 * * *', timezone: 'America/Chicago' }, git: { push: true } });
+    expect(loaded.config).toMatchObject({ bind: { host: '0.0.0.0', port: 8080 }, mcp: { enabled: false, allowed_origins: [] }, embeddings: { enabled: false }, reconciliation: { interval: '1h' }, dreaming: { frequency: '0 3 * * *', timezone: 'America/Chicago' }, git: { push: true, url: config.git.url } });
+    expect(loaded.gitPrivateKey).toBe(config.git.private_key);
+    expect(loaded.config.git).not.toHaveProperty('private_key');
     expect(loaded.agents.a?.token).toBe(tokenA);
     await writeFile(config.admin.token_file, tokenA);
     await expect(loadConfig(configPath)).rejects.toThrow('unique');

@@ -44,7 +44,11 @@ export const serviceConfigSchema = z.strictObject({
   reconciliation: z.strictObject({ interval: duration.default('1h') }).prefault({}),
   dreaming: z.strictObject({ enabled: z.boolean().default(true), frequency: z.string().default('0 3 * * *'), timezone: timezone.default('America/Chicago'), upstream: z.record(z.string(), z.unknown()).default({}) }).prefault({}),
   agentsview: z.strictObject({ base_url: baseUrl, lookback_days: z.number().int().min(1).max(365).default(30) }).optional(),
-  git: z.strictObject({ enabled: z.boolean().default(true), remote: z.string().regex(/^[a-zA-Z0-9][a-zA-Z0-9_.-]*$/).default('origin'), branch: z.string().min(1).default('main'), push: z.boolean().default(true) }).prefault({}),
+  git: z.strictObject({
+    enabled: z.boolean().default(true), remote: z.string().regex(/^[a-zA-Z0-9][a-zA-Z0-9_.-]*$/).default('origin'),
+    branch: z.string().min(1).default('main'), push: z.boolean().default(true), url: z.string().trim().min(1).optional(),
+    private_key: z.string().min(1).max(16384).optional(),
+  }).prefault({}),
 }).superRefine((value, ctx) => {
   if (!value.nebartva && !Object.keys(value.agents).length) ctx.addIssue({ code: 'custom', path: ['agents'], message: 'At least one bearer credential required' });
   for (const [id, agent] of Object.entries(value.agents)) {
@@ -87,6 +91,7 @@ export async function loadConfig(path: string) {
   const parsed = serviceConfigSchema.safeParse(document.toJS({ maxAliasCount: 100 }));
   if (!parsed.success) throw new Error('Invalid service configuration: ' + parsed.error.issues.map(issue => `${issue.path.join('.')}: ${issue.message}`).join('; '));
   const config = parsed.data;
+  const gitPrivateKey = config.git.private_key; delete config.git.private_key;
   config.repository_root = await physicalPath(resolve(config.repository_root));
   config.cache_root = await physicalPath(resolve(config.cache_root));
   if (inside(config.repository_root, config.cache_root) || inside(config.cache_root, config.repository_root)) throw new Error('Repository and cache roots must be disjoint');
@@ -97,5 +102,5 @@ export async function loadConfig(path: string) {
   const unique = (value: string) => { const hash = createHash('sha256').update(value).digest('hex'); if (hashes.has(hash)) throw new Error('Agent and admin credentials must be unique'); hashes.add(hash); return value; };
   const adminToken = unique(await token(config.admin.token_file, true));
   for (const [id, agent] of Object.entries(config.agents)) agents[id] = { token: agent.token_file ? unique(await token(agent.token_file, true)) : undefined, timezone: agent.timezone ?? config.dreaming.timezone, dream_model: agent.dream_model, agentsview_machine: agent.agentsview_machine };
-  return { config, agents, adminToken, nebartvaServiceToken: config.nebartva ? unique(await token(config.nebartva.service_token_file, true)) : undefined, nebartvaValidationToken: config.nebartva ? unique(await token(config.nebartva.validation_token_file, true)) : undefined, inferenceToken: config.inference ? await token(config.inference.token_file, false) : undefined, embeddingToken: config.embeddings.enabled ? await token(config.embeddings.token_file!, false) : undefined };
+  return { config, agents, adminToken, gitPrivateKey, nebartvaServiceToken: config.nebartva ? unique(await token(config.nebartva.service_token_file, true)) : undefined, nebartvaValidationToken: config.nebartva ? unique(await token(config.nebartva.validation_token_file, true)) : undefined, inferenceToken: config.inference ? await token(config.inference.token_file, false) : undefined, embeddingToken: config.embeddings.enabled ? await token(config.embeddings.token_file!, false) : undefined };
 }

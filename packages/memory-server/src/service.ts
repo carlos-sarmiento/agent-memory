@@ -57,7 +57,7 @@ export async function startService(loaded: Awaited<ReturnType<typeof loadConfig>
     await mkdir(config.cache_root, { recursive: true });
     try { if ((await lstat(scratchRoot)).isSymbolicLink()) throw new Error('Scratch root cannot be a symlink'); } catch (error) { if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error; }
     await rm(scratchRoot, { recursive: true, force: true }); await mkdir(scratchRoot, { recursive: true });
-    if (config.git.enabled) { snapshots = new GitSnapshots(store, config.git); await snapshots.initialize(); }
+    if (config.git.enabled) { snapshots = new GitSnapshots(store, config.git, undefined, loaded.gitPrivateKey); await snapshots.initialize(); }
     const embeddings = config.embeddings.enabled ? new HttpEmbeddings({ baseUrl: config.embeddings.base_url!, token: loaded.embeddingToken!, model: config.embeddings.model!, cacheRoot: join(config.cache_root, 'embeddings') }) : undefined;
     index = await SearchIndex.open(notes, Object.keys(agents), config.cache_root, embeddings);
     index.setRecallRecorder(createSearchRecallRecorder({ store, scratchRoot, timezone: agent => agents[agent]?.timezone ?? 'UTC' }));

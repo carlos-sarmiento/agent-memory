@@ -1,6 +1,6 @@
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, it, vi } from 'vitest';
@@ -65,4 +65,31 @@ it('retains local history through bounded SSH push retries and stops after a rej
     rejection = true; await vi.advanceTimersByTimeAsync(300000); await snapshots.push(); expect(attempts).toBe(3); expect(snapshots.status().requires_reconciliation).toBe(true);
     await vi.advanceTimersByTimeAsync(3600000); await snapshots.push(); expect(attempts).toBe(3); expect(await git(root, ['remote', 'get-url', 'origin'])).toBe('git@example.invalid:memory.git');
   } finally { vi.useRealTimers(); await snapshots.close(); await store.close(); await rm(root, { recursive: true, force: true }); }
+});
+
+it('adds the configured SSH remote and refuses to rewrite a mismatched remote', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'memory-git-remote-')); const store = await MarkdownStore.open(root);
+  const url = 'ssh://git@example.test/owner/memory.git'; const snapshots = new GitSnapshots(store, { ...options, push: false, url });
+  try {
+    await snapshots.initialize(); expect(await git(root, ['remote', 'get-url', 'origin'])).toBe(url);
+    await git(root, ['remote', 'set-url', 'origin', 'git@example.test:other/memory.git']);
+    const restarted = new GitSnapshots(store, { ...options, push: false, url });
+    try { await expect(restarted.initialize()).rejects.toThrow('does not match'); } finally { await restarted.close(); }
+    expect(await git(root, ['remote', 'get-url', 'origin'])).toBe('git@example.test:other/memory.git');
+  } finally { await snapshots.close(); await store.close(); await rm(root, { recursive: true, force: true }); }
+});
+
+it('loads a configured private key into an ephemeral SSH agent without a key file', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'memory-git-agent-')); const keyPath = join(root, 'fixture-key');
+  await execute('ssh-keygen', ['-q', '-t', 'ed25519', '-N', '', '-f', keyPath]);
+  const privateKey = await readFile(keyPath, 'utf8'); await rm(keyPath); await rm(keyPath + '.pub');
+  const store = await MarkdownStore.open(root); let identityCount = 0;
+  const snapshots = new GitSnapshots(store, { ...options, url: 'ssh://git@example.test/owner/memory.git' }, async socket => {
+    const listing = await execute('ssh-add', ['-l'], { env: { ...process.env, SSH_AUTH_SOCK: socket } });
+    identityCount = listing.stdout.trim().split('\n').filter(Boolean).length;
+  }, privateKey);
+  try {
+    await snapshots.initialize(); await snapshots.push();
+    expect(identityCount).toBe(1); expect(snapshots.status()).toMatchObject({ mode: 'remote', last_error: null }); expect(snapshots.status().last_push).not.toBeNull();
+  } finally { await snapshots.close(); await store.close(); await rm(root, { recursive: true, force: true }); }
 });
