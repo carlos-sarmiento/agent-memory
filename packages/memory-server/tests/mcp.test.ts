@@ -1,7 +1,8 @@
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { randomBytes } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import { afterEach, expect, it, vi } from 'vitest';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
@@ -36,6 +37,23 @@ async function call(client: Client, name: string, args: Record<string, unknown> 
   expect(result.structuredContent).toBeDefined();
   return result.structuredContent as Record<string, any>;
 }
+
+it('advertises and serves the packaged skill through authenticated MCP discovery', async () => {
+  const f = await fixture();
+  const init = await f.post({ jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-03-26', capabilities: {}, clientInfo: { name: 'test', version: '1' } } });
+  expect((await init.json()).result.capabilities.extensions).toHaveProperty('io.modelcontextprotocol/skills');
+  const listed = await f.post({ jsonrpc: '2.0', id: 2, method: 'skills/list', params: {} });
+  const skill = (await listed.json()).result.skills[0];
+  expect(skill.uri).toBe('skill://agent-memory/SKILL.md');
+  const resources = await f.post({ jsonrpc: '2.0', id: 6, method: 'resources/list', params: {} });
+  expect((await resources.json()).result.resources.map((resource: { uri: string }) => resource.uri)).toContain(skill.uri);
+  const content = readFileSync(new URL('../skill/agent-memory/SKILL.md', import.meta.url), 'utf8');
+  expect(skill.resources[0]).toMatchObject({ uri: skill.uri, digest: `sha256:${createHash('sha256').update(content).digest('hex')}`, size: Buffer.byteLength(content) });
+  const read = await f.post({ jsonrpc: '2.0', id: 3, method: 'resources/read', params: { uri: skill.uri } });
+  expect((await read.json()).result.contents[0].text).toBe(content);
+  expect((await f.post({ jsonrpc: '2.0', id: 4, method: 'resources/read', params: { uri: 'skill://other/SKILL.md' } })).status).toBe(200);
+  expect((await f.post({ jsonrpc: '2.0', id: 5, method: 'skills/list', params: {} }, { authorization: '' })).status).toBe(401);
+});
 
 it('serves the official MCP client with shared REST storage, self scope, foreign reads, tags and dreaming recalls', async () => {
   const f = await fixture(); const a = await f.connect('a'); const b = await f.connect('b');

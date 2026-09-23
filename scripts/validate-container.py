@@ -73,7 +73,7 @@ import {StreamableHTTPClientTransport} from '@modelcontextprotocol/sdk/client/st
 const token=await readFile('/config/agent-token','utf8');
 const admin=await readFile('/config/admin-token','utf8');
 async function call(path,body,operator=false){
- const response=await fetch(`http://127.0.0.1:${operator?8081:8080}${path}`,{method:body===undefined?'GET':'POST',headers:{authorization:`Bearer ${operator?admin:token}`,'content-type':'application/json','idempotency-key':'container-write'},body:body===undefined?undefined:JSON.stringify(body)});
+ const response=await fetch(`http://127.0.0.1:${operator?8081:8080}${path}`,{method:body===undefined?'GET':'POST',headers:{authorization:`Bearer ${operator?admin:token}`,'content-type':'application/json','accept':'application/json, text/event-stream','idempotency-key':'container-write'},body:body===undefined?undefined:JSON.stringify(body)});
  assert(response.ok,`${path}: HTTP ${response.status}`);return response.json();
 }
 assert.equal(process.getuid(),EXPECTED_UID);assert.equal(process.getgid(),EXPECTED_GID);
@@ -83,6 +83,10 @@ assert(search.matches.some(hit=>hit.path===write.path));
 const mcp=new Client({name:'container-validation',version:'1.0.0'});
 try {
  await mcp.connect(new StreamableHTTPClientTransport(new URL('http://127.0.0.1:8080/mcp'),{requestInit:{headers:{authorization:`Bearer ${token}`}}}));
+ const listedSkill=await call('/mcp',{jsonrpc:'2.0',id:11,method:'skills/list',params:{}});
+ assert.equal(listedSkill.result.skills[0].uri,'skill://agent-memory/SKILL.md');
+ const readSkill=await call('/mcp',{jsonrpc:'2.0',id:12,method:'resources/read',params:{uri:listedSkill.result.skills[0].uri}});
+ assert(readSkill.result.contents[0].text.includes('memory.access'));
  const tools=await mcp.listTools();assert(tools.tools.some(tool=>tool.name==='memory_write'));
  const saved=await mcp.callTool({name:'memory_write',arguments:{operation:'create',content:'MCP container orchard memory.',request_id:'container-mcp-write'}});
  assert(!saved.isError);assert.equal(saved.structuredContent.agent_id,'validation');

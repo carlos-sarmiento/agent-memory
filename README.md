@@ -65,6 +65,10 @@ restore the desired Git snapshot, discard the disposable cache, and restart.
 
 ## MCP access for other agents
 
+The [agent-memory skill](packages/memory-server/skill/agent-memory/SKILL.md)
+is advertised through the MCP Skills extension. Authenticated clients can call
+`skills/list` and read `skill://agent-memory/SKILL.md` without a memory grant.
+
 Enable Streamable HTTP MCP on the existing public listener:
 
 ```yaml

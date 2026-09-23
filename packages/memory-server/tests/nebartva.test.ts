@@ -108,12 +108,16 @@ it('discovers schemas without a grant but rejects protected calls and unauthenti
   const f=await fixture();
   const identity={version:'nebartva.request-authentication.v1',authenticated:true,agent_id:'a',expires_at:Math.floor(Date.now()/1000)+60,retry:false};
   f.decision(identity);
-  for(const method of ['initialize','tools/list']){
+  for(const method of ['initialize','tools/list','skills/list','resources/list']){
     const result=await f.request('/mcp',{jsonrpc:'2.0',id:1,method,...(method==='initialize'?{params:{protocolVersion:'2025-03-26',capabilities:{},clientInfo:{name:'test',version:'1'}}}:{})});
     expect(result.status).toBe(200);
     expect(f.observed.at(-1).body.version).toBe('nebartva.request-authentication.v1');
     expect(f.observed.at(-1).body).not.toHaveProperty('capability');
   }
+  const skillRead=await f.request('/mcp',{jsonrpc:'2.0',id:4,method:'resources/read',params:{uri:'skill://agent-memory/SKILL.md'}});
+  expect(skillRead.status).toBe(200);
+  expect(f.observed.at(-1).body.version).toBe('nebartva.request-authentication.v1');
+  expect((await skillRead.json()).result.contents[0].text).toContain('memory.access');
   f.decision({version:'nebartva.request-authorization.v1',allowed:false,reason:'no_matching_grant',expires_at:null,retry:false});
   expect((await f.request('/mcp',{jsonrpc:'2.0',id:2,method:'tools/call',params:{name:'memory_search',arguments:{query:'private'}}})).status).toBe(403);
   f.decision({...identity,authenticated:false});
