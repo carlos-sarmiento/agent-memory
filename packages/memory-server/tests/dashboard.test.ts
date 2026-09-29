@@ -13,7 +13,7 @@ describe('shared memory dashboard', () => {
   const cleanups: Array<() => Promise<void>> = [];
   afterEach(async () => { while (cleanups.length) await cleanups.pop()!(); });
 
-  async function fixture() {
+  async function fixture(carlosOperator?: { email: string; trustedProxyHost: string }) {
     const root = await mkdtemp(join(tmpdir(), 'memory-dashboard-'));
     const store = await MarkdownStore.open(join(root, 'repo'));
     const notes = new NoteRepository(store);
@@ -21,24 +21,26 @@ describe('shared memory dashboard', () => {
     const jobs = new AdminJobs(store);
     const token = randomBytes(32).toString('base64url');
     await notes.write('nova', { operation: 'create', path: 'MEMORY.md', content: '- Remembers the orchard.\n' }, 'dashboard-fixture');
+    await notes.write('carlos', { operation: 'create', path: 'MEMORY.md', content: '- A private Carlos fact.\n' }, 'dashboard-fixture');
     const manifest: DreamManifest = {
       version: 1, run_id: '12345678-1234-4234-8234-123456789abc', agent: 'nova', trigger: 'scheduled', scheduled_at: '2026-09-15T08:00:00.000Z',
       started_at: '2026-09-15T08:00:00.000Z', completed_at: '2026-09-15T08:01:00.000Z', local_date: '2026-09-15', candidates: 1, applied: 1, degraded: 0,
       files: [{ path: 'agents/nova/MEMORY.md', operation: 'modified', before: '- Old orchard.\n', after: '- Remembers the orchard.\n' }],
     };
     await store.mutate(() => ({ changes: new Map([[manifestPath(manifest), encodeDreamManifest(manifest)]]), result: undefined }));
+    const visibleAgents = ['nova'];
     const server = createMemoryHttpServer({
       notes, index, agents: { nova: { token } }, ready: () => true,
       dashboard: {
-        agents: ['nova'], notes, store, jobs, ready: () => true,
-        status: () => ({ ready: true, index: { ready: true }, dreaming: { nova: { enabled: true } }, scheduler: { enabled: true }, snapshots: { enabled: true }, reconciliation: { last_error: null, diagnostics: [] } }),
+        agents: () => visibleAgents, carlosOperator, notes, store, jobs, ready: () => true,
+        status: () => ({ ready: true, index: { ready: true }, dreaming: { nova: { enabled: true } }, scheduler: { enabled: true }, snapshots: { enabled: true }, reconciliation: { last_error: 'agents/carlos/private.md', diagnostics: [{ path: 'agents/carlos/private.md', message: 'private' }, { path: 'agents/nova/MEMORY.md', message: 'public' }] } }),
         reindex: async () => ({ indexed: true }), dream: async agent => ({ agent }), snapshot: async () => ({ snapshot: true }),
       },
     });
     server.listen(0, '127.0.0.1'); await once(server, 'listening');
     const base = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
     cleanups.push(async () => { jobs.stop(); await jobs.settled(); server.closeAllConnections(); await new Promise<void>(resolve => server.close(() => resolve())); await index.close(); await store.close(); await rm(root, { recursive: true, force: true }); });
-    return { base, jobs };
+    return { base, jobs, visibleAgents };
   }
 
   it('serves the UI before agent authentication while preserving agent API authentication', async () => {
@@ -85,5 +87,59 @@ describe('shared memory dashboard', () => {
     const result = await (await fetch(base + '/ui/api/jobs')).json() as { jobs: Array<{ id: string; state: string }> };
     expect(result.jobs).toHaveLength(3); expect(result.jobs.every(job => job.state === 'succeeded')).toBe(true);
     expect((await fetch(base + '/ui/api/jobs/' + result.jobs[0]!.id)).status).toBe(200);
+  });
+
+  it('shows Carlos only to the matching account on the trusted proxy, per request', async () => {
+    const { base, visibleAgents } = await fixture({ email: 'operator@example.com', trustedProxyHost: '127.0.0.1' });
+    const status = (headers?: HeadersInit) => fetch(base + '/ui/api/status', { headers });
+    const list = (headers?: HeadersInit) => fetch(base + '/ui/api/agents/carlos/notes', { headers });
+    const notePath = Buffer.from('MEMORY.md').toString('base64url');
+    const note = (headers?: HeadersInit) => fetch(base + '/ui/api/agents/carlos/notes/' + notePath, { headers });
+    const action = (headers?: HeadersInit) => fetch(base + '/ui/api/actions', { method: 'POST', headers: { 'content-type': 'application/json', ...headers }, body: JSON.stringify({ operation: 'dream', agent: 'carlos' }) });
+    const owner = { 'x-forwarded-user': 'operator@example.com' };
+    const visitorStatus = await (await status()).json() as { agents: string[]; reconciliation: { last_error: string | null; diagnostics: Array<{path: string}> } };
+    expect(visitorStatus.agents).toEqual(['nova']);
+    expect(visitorStatus.reconciliation.last_error).toBeNull();
+    expect(visitorStatus.reconciliation.diagnostics.map(value => value.path)).toEqual(['agents/nova/MEMORY.md']);
+    expect((await list()).status).toBe(403);
+    expect((await note()).status).toBe(403);
+    expect((await fetch(base + '/ui/api/agents/carlos/changes')).status).toBe(403);
+    expect((await fetch(base + '/ui/api/agents/carlos/dreams/12345678-1234-4234-8234-123456789abc')).status).toBe(403);
+    expect((await action()).status).toBe(403);
+    expect((await list({ 'x-forwarded-user': 'agent@example.com' })).status).toBe(403);
+    visibleAgents.push('newagent'); // Carlos is not configured; the owner view discovers it independently.
+    expect((await (await status()).json()).agents).toEqual(['nova', 'newagent']);
+    const ownerStatus = await (await status(owner)).json() as { agents: string[]; reconciliation: { diagnostics: Array<{path: string}> } };
+    expect(ownerStatus.agents).toEqual(['nova', 'newagent', 'carlos']);
+    expect(ownerStatus.reconciliation.diagnostics.map(value => value.path)).toContain('agents/carlos/private.md');
+    const listing = await (await list(owner)).json() as { notes: Array<{path: string}> };
+    expect(listing.notes.map(value => value.path)).toEqual(['MEMORY.md']);
+    expect((await (await note(owner)).json()).content).toContain('A private Carlos fact');
+    expect((await action(owner)).status).toBe(503);
+    expect((await list()).status).toBe(403); // No cached authorization from the previous request.
+    expect((await fetch(base + '/ui/api/agents/%ZZ/notes')).status).toBe(400);
+  });
+
+  it('hides Carlos and unscoped dream job results from other dashboard viewers', async () => {
+    const { base, jobs } = await fixture({ email: 'operator@example.com', trustedProxyHost: '127.0.0.1' });
+    const carlos = await jobs.enqueue('dream', async () => ({ private: 'Carlos result' }), 'carlos');
+    const legacy = await jobs.enqueue('dream', async () => ({ private: 'Unknown target' }));
+    const nova = await jobs.enqueue('dream', async () => ({ public: 'Nova result' }), 'nova');
+    await jobs.settled();
+    const list = async (headers?: HeadersInit) => (await (await fetch(base + '/ui/api/jobs', { headers })).json() as { jobs: Array<{ id: string }> }).jobs.map(job => job.id);
+    const owner = { 'x-forwarded-user': 'operator@example.com' };
+    expect(await list()).toEqual([nova.job_id]);
+    expect((await fetch(base + '/ui/api/jobs/' + carlos.job_id)).status).toBe(403);
+    expect((await fetch(base + '/ui/api/jobs/' + legacy.job_id)).status).toBe(403);
+    expect((await fetch(base + '/ui/api/jobs/' + nova.job_id)).status).toBe(200);
+    expect(await list(owner)).toEqual([nova.job_id, legacy.job_id, carlos.job_id]);
+    expect((await (await fetch(base + '/ui/api/jobs/' + carlos.job_id, { headers: owner })).json()).result).toEqual({ private: 'Carlos result' });
+  });
+
+  it('rejects a claimed owner header unless it comes from the named proxy socket', async () => {
+    const { base } = await fixture({ email: 'operator@example.com', trustedProxyHost: '192.0.2.1' });
+    const headers = { 'x-forwarded-user': 'operator@example.com' };
+    expect((await (await fetch(base + '/ui/api/status', { headers })).json()).agents).toEqual(['nova']);
+    expect((await fetch(base + '/ui/api/agents/carlos/notes', { headers })).status).toBe(403);
   });
 });

@@ -84,7 +84,7 @@ export async function startService(loaded: Awaited<ReturnType<typeof loadConfig>
       serviceToken: loaded.nebartvaServiceToken!, validationToken: loaded.nebartvaValidationToken!,
       timeoutMs: config.nebartva.timeout_ms,
     }) : undefined, notes, index, agents, sessions, mcp: config.mcp, ready: healthy, jobs, dream: (target) => { if (!runner) throw new MemoryError('not_ready', 'Dreaming is not configured'); return runner.run(target); }, status: async agent => ({ agent_id: agent, ready: healthy(), index: index!.status(), dreaming: runner?.status(agent) ?? { enabled: false }, ingestion: { source: 'agentsview', stores_conversations: false }, snapshots: snapshots?.status() ?? { enabled: false } }),
-      dashboard: { agents: Object.keys(agents), notes, store, jobs, ready: healthy, status, reindex, dream, snapshot },
+      dashboard: { agents: () => Object.keys(agents), carlosOperator: config.ui ? { email: config.ui.carlos_operator_email, trustedProxyHost: config.ui.trusted_proxy_host } : undefined, notes, store, jobs, ready: healthy, status, reindex, dream, snapshot },
     });
     admin = createAdminServer({ token: loaded.adminToken, agents: Object.keys(agents), jobs, notes, ready: healthy, status,
       reindex, dream, snapshot,

@@ -1,4 +1,4 @@
-import { StrictMode, useEffect, useMemo, useState } from 'react';
+import { StrictMode, useEffect, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import '@astryxdesign/core/reset.css';
 import '@astryxdesign/core/astryx.css';
@@ -87,34 +87,79 @@ function App() {
   const [dream, setDream] = useState<DreamRun|null>(null);
   const [delta, setDelta] = useState<FileDelta|null>(null);
   const compact = useMediaQuery('(max-width: 55em)');
-
-  const refreshStatus = async () => {
-    try { const next = await api<ServiceStatus>('/status'); setStatus(next); setAgent(current => current || next.agents[0] || ''); setError(''); }
-    catch (cause) { setError((cause as Error).message); }
+  const selectedAgent = useRef('');
+  const epoch = useRef(0);
+  const requests = useRef(new AbortController());
+  const statusRequest = useRef(0);
+  const invalidateView = () => {
+    epoch.current++; requests.current.abort(); requests.current = new AbortController();
+    setNotes([]); setNote(null); setHistory(null); setDream(null); setDelta(null);
+    setChangeDate(''); setFilter(''); setJobs([]); setMessage('');
   };
-  const refreshJobs = async () => { try { setJobs((await api<{jobs: Job[]}>('/jobs')).jobs); } catch (cause) { setError((cause as Error).message); } };
-  useEffect(() => { void refreshStatus(); void refreshJobs(); const timer = window.setInterval(() => { void refreshStatus(); void refreshJobs(); }, 15000); return () => window.clearInterval(timer); }, []);
+  const selectAgent = (next: string) => {
+    if (selectedAgent.current === next) return;
+    invalidateView(); selectedAgent.current = next; setAgent(next);
+  };
+  const denied = (cause: unknown, owner: string) => {
+    if ((cause as Error).name === 'AbortError') return;
+    if (owner === 'carlos' && selectedAgent.current === owner) {
+      invalidateView(); selectedAgent.current = ''; setAgent(''); setStatus(null);
+    }
+    setError((cause as Error).message);
+  };
+  const refreshStatus = async () => {
+    const request = ++statusRequest.current;
+    try {
+      const next = await api<ServiceStatus>('/status');
+      if (request !== statusRequest.current) return;
+      if (!next.agents.includes(selectedAgent.current)) selectAgent(next.agents[0] || '');
+      setStatus(next); setError('');
+    } catch (cause) {
+      if (request !== statusRequest.current) return;
+      if (selectedAgent.current === 'carlos') selectAgent('');
+      setStatus(null); setError((cause as Error).message);
+    }
+  };
+  const refreshJobs = async () => {
+    const current = epoch.current;
+    try { const result = await api<{jobs: Job[]}>('/jobs', { signal: requests.current.signal }); if (current === epoch.current) setJobs(result.jobs); }
+    catch (cause) { if (current === epoch.current && (cause as Error).name !== 'AbortError') setError((cause as Error).message); }
+  };
+  useEffect(() => { void refreshStatus(); void refreshJobs(); const timer = window.setInterval(() => { void refreshStatus(); void refreshJobs(); }, 15000); return () => { window.clearInterval(timer); requests.current.abort(); }; }, []);
   useEffect(() => {
     if (!agent) return;
-    setNote(null); setFilter('');
-    void api<{notes: NoteSummary[]}>(`/agents/${encodeURIComponent(agent)}/notes`).then(value => {
-      setNotes(value.notes); const first = value.notes[0]; if (first) void openNote(agent, first.path);
-    }).catch(cause => setError((cause as Error).message));
+    const current = epoch.current; let active = true;
+    setNotes([]); setNote(null); setFilter('');
+    void api<{notes: NoteSummary[]}>(`/agents/${encodeURIComponent(agent)}/notes`, { signal: requests.current.signal }).then(value => {
+      if (!active || current !== epoch.current || selectedAgent.current !== agent) return;
+      setNotes(value.notes); const first = value.notes[0]; if (first) void openNote(agent, first.path, current);
+    }).catch(cause => { if (active && current === epoch.current) denied(cause, agent); });
+    return () => { active = false; };
   }, [agent]);
   useEffect(() => {
     if (!agent || view !== 'changes') return;
+    const current = epoch.current; let active = true;
     const selectedDate = changeDate ? `/${changeDate}` : '';
-    void api<ChangeHistory>(`/agents/${encodeURIComponent(agent)}/changes${selectedDate}`).then(value => {
+    void api<ChangeHistory>(`/agents/${encodeURIComponent(agent)}/changes${selectedDate}`, { signal: requests.current.signal }).then(value => {
+      if (!active || current !== epoch.current || selectedAgent.current !== agent) return;
       setHistory(value); if (!changeDate && value.date) setChangeDate(value.date); setDream(null); setDelta(value.files[0] ?? null);
-    }).catch(cause => setError((cause as Error).message));
+    }).catch(cause => { if (active && current === epoch.current) denied(cause, agent); });
+    return () => { active = false; };
   }, [agent, changeDate, view]);
   useEffect(() => {
     const run = history?.runs[0]; if (changeMode !== 'dream' || !run) { setDream(null); if (changeMode === 'daily') setDelta(history?.files[0] ?? null); return; }
-    void api<DreamRun>(`/agents/${encodeURIComponent(agent)}/dreams/${run.run_id}`).then(value => { setDream(value); setDelta(value.files?.[0] ?? null); }).catch(cause => setError((cause as Error).message));
+    const current = epoch.current; let active = true;
+    void api<DreamRun>(`/agents/${encodeURIComponent(agent)}/dreams/${run.run_id}`, { signal: requests.current.signal }).then(value => {
+      if (active && current === epoch.current && selectedAgent.current === agent) { setDream(value); setDelta(value.files?.[0] ?? null); }
+    }).catch(cause => { if (active && current === epoch.current) denied(cause, agent); });
+    return () => { active = false; };
   }, [agent, changeMode, history]);
-  const openNote = async (owner: string, path: string) => {
-    try { setNote(await api<NoteDetail>(`/agents/${encodeURIComponent(owner)}/notes/${encodePath(path)}`)); setError(''); }
-    catch (cause) { setError((cause as Error).message); }
+  const openNote = async (owner: string, path: string, current = epoch.current) => {
+    try {
+      const value = await api<NoteDetail>(`/agents/${encodeURIComponent(owner)}/notes/${encodePath(path)}`, { signal: requests.current.signal });
+      if (current !== epoch.current || selectedAgent.current !== owner) return;
+      setNote(value); setError('');
+    } catch (cause) { if (current === epoch.current) denied(cause, owner); }
   };
   const run = async (operation: 'dream'|'reindex'|'snapshot') => {
     const body: Record<string,string> = { operation }; if (operation === 'dream') body.agent = agent;
@@ -127,13 +172,13 @@ function App() {
   const snapshots = health(status?.snapshots?.enabled, status?.snapshots?.last_error);
   const reconciliation = status?.reconciliation?.last_error ? { variant: 'error' as const, label: 'Failed' } : { variant: 'success' as const, label: 'Clean' };
   const actions = <HStack gap={compact ? 2 : 4} vAlign="center">
-    <Button label={compact ? 'Dream' : `Run ${agent || 'agent'} dream`} variant="primary" icon={<MoonIcon />} isDisabled={!agent || !status?.ready} clickAction={() => run('dream')} />
+    <Button label={compact ? 'Dream' : `Run ${agent || 'agent'} dream`} variant="primary" icon={<MoonIcon />} isDisabled={!agent || agent === 'carlos' || !status?.ready} clickAction={() => run('dream')} />
     <Button label="Reindex" variant="secondary" icon={<ArrowPathIcon />} isDisabled={!status?.ready} clickAction={() => run('reindex')} />
     <Button label="Snapshot" variant="secondary" icon={<CircleStackIcon />} isDisabled={!status?.ready} clickAction={() => run('snapshot')} />
   </HStack>;
   const introduction = <VStack gap={1}>
     <Heading level={1}>Memory observatory</Heading>
-    <Text color="secondary">Curated knowledge and operations for four agents. Conversation transcripts remain in AgentsView.</Text>
+    <Text color="secondary">Curated knowledge and operations for agents. Conversation transcripts remain in AgentsView.</Text>
   </VStack>;
 
   const noteList = <VStack gap={3} height="100%">
@@ -159,8 +204,12 @@ function App() {
     </List> : <EmptyState title="No operations yet" description="Dream, reindex, and snapshot jobs will appear here." isCompact />}
   </VStack>;
   const openDream = async (run: DreamRun) => {
-    try { const value = await api<DreamRun>(`/agents/${encodeURIComponent(agent)}/dreams/${run.run_id}`); setDream(value); setDelta(value.files?.[0] ?? null); setError(''); }
-    catch (cause) { setError((cause as Error).message); }
+    const current = epoch.current; const owner = agent;
+    try {
+      const value = await api<DreamRun>(`/agents/${encodeURIComponent(owner)}/dreams/${run.run_id}`, { signal: requests.current.signal });
+      if (current !== epoch.current || selectedAgent.current !== owner) return;
+      setDream(value); setDelta(value.files?.[0] ?? null); setError('');
+    } catch (cause) { if (current === epoch.current) denied(cause, owner); }
   };
   const activeFiles = changeMode === 'daily' ? history?.files ?? [] : dream?.files ?? [];
   const changeList = <VStack gap={4} height="100%">
@@ -187,7 +236,7 @@ function App() {
         <VStack gap={0} height="100%">
           <Section padding={4} dividers={['bottom']}><Grid columns={{ minWidth: 180, max: 4, repeat: 'fit' }} gap={3}><Metric label="Search index" value={status?.index?.documents == null ? (status?.index?.ready ? 'Ready' : 'Loading') : `${status.index.documents} documents`} state={index} /><Metric label="Dream scheduler" value={status?.scheduler?.enabled === false ? 'Disabled' : 'Active'} state={scheduler} /><Metric label="Curated Git history" value={status?.snapshots?.enabled === false ? 'Disabled' : 'Active'} state={snapshots} /><Metric label="Reconciliation" value={`${status?.reconciliation?.diagnostics?.length ?? 0} diagnostics`} state={reconciliation} /></Grid></Section>
           <Section padding={0} dividers={['bottom']}><TabList value={view} onChange={setView} role="tablist" hasDivider layout="fill" size="md"><Tab value="memory" label="Curated memory" panelId="memory-panel" icon={<CircleStackIcon />} /><Tab value="changes" label="Dream changes" panelId="changes-panel" icon={<ClockIcon />} /></TabList></Section>
-          <Section padding={0} dividers={['bottom']}><TabList value={agent} onChange={setAgent} role="tablist" hasDivider layout="fill" size="md">{(status?.agents ?? []).map(name => <Tab key={name} value={name} label={name[0]!.toUpperCase() + name.slice(1)} panelId={view === 'memory' ? 'memory-panel' : 'changes-panel'} endContent={<StatusDot variant={status?.dreaming[name]?.running ? 'accent' : 'success'} label={status?.dreaming[name]?.running ? 'Dreaming' : 'Ready'} isPulsing={status?.dreaming[name]?.running} />} />)}</TabList></Section>
+          <Section padding={0} dividers={['bottom']}><TabList value={agent} onChange={selectAgent} role="tablist" hasDivider layout="fill" size="md">{(status?.agents ?? []).map(name => <Tab key={name} value={name} label={name[0]!.toUpperCase() + name.slice(1)} panelId={view === 'memory' ? 'memory-panel' : 'changes-panel'} endContent={<StatusDot variant={status?.dreaming[name]?.running ? 'accent' : 'success'} label={status?.dreaming[name]?.running ? 'Dreaming' : 'Ready'} isPulsing={status?.dreaming[name]?.running} />} />)}</TabList></Section>
           <StackItem size="fill">{view === 'changes' ? (compact ? <Layout height="fill" content={<LayoutContent padding={4} label="Dream changes"><VStack gap={6}>{changeList}{changeReader}</VStack></LayoutContent>} /> : <Layout height="fill" start={<LayoutPanel width={380} hasDivider padding={4} label="Change history">{changeList}</LayoutPanel>} content={<LayoutContent padding={6} label="Exact memory delta" role="tabpanel">{changeReader}</LayoutContent>} />) : (compact ? <Layout height="fill" content={<LayoutContent padding={4} label="Memory archive"><VStack gap={6}>{noteList}{reader}<Section padding={0}>{jobList}</Section></VStack></LayoutContent>} /> : <Layout height="fill" start={<LayoutPanel width={330} hasDivider padding={4} label="Memory files">{noteList}</LayoutPanel>} content={<LayoutContent padding={6} label="Memory file" role="tabpanel">{reader}</LayoutContent>} end={<LayoutPanel width={360} hasDivider padding={4} label="Recent operations">{jobList}</LayoutPanel>} />)}</StackItem>
         </VStack>
       </LayoutContent>} />

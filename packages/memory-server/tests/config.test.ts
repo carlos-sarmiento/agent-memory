@@ -49,6 +49,18 @@ it('requires complete enabled provider settings, strict outer keys, timezones an
   ]) expect(serviceConfigSchema.safeParse({ ...base, ...delta }).success).toBe(false);
 });
 
+it('requires a complete trusted proxy and Nebartva mode for Carlos operator access', () => {
+  const base = { repository_root: '/tmp/repo', cache_root: '/tmp/cache', agents: { a: { token_file: '/tmp/a' } }, admin: { token_file: '/tmp/admin' }, dreaming: { enabled: false } };
+  const ui = { carlos_operator_email: 'operator@example.com', trusted_proxy_host: 'reverse-proxy' };
+  expect(serviceConfigSchema.safeParse({ ...base, ui }).success).toBe(false);
+  const nebartva = { authority_url: 'https://nebartva.example.test', service_token_file: '/tmp/service', validation_token_file: '/tmp/validate' };
+  const { agents: _bearerAgents, ...nebartvaBase } = base;
+  expect(serviceConfigSchema.safeParse({ ...nebartvaBase, nebartva, ui }).success).toBe(true);
+  for (const bad of [{ carlos_operator_email: ui.carlos_operator_email }, { trusted_proxy_host: ui.trusted_proxy_host }, { ...ui, trusted_proxy_host: 'https://reverse-proxy' }, { ...ui, carlos_operator_email: 'not-an-email' }]) {
+    expect(serviceConfigSchema.safeParse({ ...nebartvaBase, nebartva, ui: bad }).success).toBe(false);
+  }
+});
+
 it('rejects legacy Carlos config grants so only Nebartva controls access', () => {
   const base = { repository_root: '/tmp/repo', cache_root: '/tmp/cache', agents: { a: { token_file: '/tmp/a' } }, admin: { token_file: '/tmp/admin' }, dreaming: { enabled: false } };
   expect(serviceConfigSchema.safeParse(base).success).toBe(true);

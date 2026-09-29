@@ -4,7 +4,7 @@ import { z } from 'zod';
 import { agentId } from '@oripoto/memory-client';
 import { MarkdownStore, MemoryError, decodeRecord, encodeRecord, importMarkdown, importOpenClaw, type NoteRepository } from '@oripoto/memory-core';
 
-const jobSchema = z.strictObject({ id: z.string().uuid(), operation: z.enum(['reindex', 'dream', 'snapshot', 'import']), state: z.enum(['queued', 'running', 'succeeded', 'failed']), created_at: z.string().datetime(), completed_at: z.string().datetime().nullable(), result: z.unknown().optional(), error: z.string().optional() });
+const jobSchema = z.strictObject({ id: z.string().uuid(), operation: z.enum(['reindex', 'dream', 'snapshot', 'import']), target: agentId.optional(), state: z.enum(['queued', 'running', 'succeeded', 'failed']), created_at: z.string().datetime(), completed_at: z.string().datetime().nullable(), result: z.unknown().optional(), error: z.string().optional() });
 type Job = z.infer<typeof jobSchema>;
 export class AdminJobs {
   private tail: Promise<unknown> = Promise.resolve();
@@ -43,10 +43,10 @@ export class AdminJobs {
     // Keep a handled chain even if canonical storage fails during job completion.
     void this.tail.catch(() => {});
   }
-  async enqueue(operation: Job['operation'], work: () => Promise<unknown>) {
+  async enqueue(operation: Job['operation'], work: () => Promise<unknown>, target?: string) {
     if (this.stopping) throw new MemoryError('not_ready', 'Admin jobs are stopping');
     if (this.jobs().filter(job => !job.completed_at).length >= 100) throw new MemoryError('saturated', 'Admin queue is full');
-    const job: Job = { id: randomUUID(), operation, state: 'queued', created_at: new Date().toISOString(), completed_at: null };
+    const job: Job = { id: randomUUID(), operation, ...(target ? { target: agentId.parse(target) } : {}), state: 'queued', created_at: new Date().toISOString(), completed_at: null };
     await this.save(job);
     this.schedule(job, work);
     return { job_id: job.id };
@@ -57,7 +57,7 @@ export class AdminJobs {
     const digest = createHash('sha256').update(JSON.stringify([caller, key])).digest('hex');
     const path = `.state/dream-requests/${digest}.md`;
     const receiptSchema = z.strictObject({ caller: agentId, target: agentId, job_id: z.string().uuid() });
-    const job: Job = { id: randomUUID(), operation: 'dream', state: 'queued', created_at: new Date().toISOString(), completed_at: null };
+    const job: Job = { id: randomUUID(), operation: 'dream', target, state: 'queued', created_at: new Date().toISOString(), completed_at: null };
     const outcome = await this.store.mutate(snapshot => {
       const existing = snapshot.get(path);
       if (existing) {
@@ -106,7 +106,7 @@ export function createAdminServer(options: {
         const input = z.strictObject({ agent: agentId, path: z.string().min(1) }).parse(value);
         const note = options.notes.read(own(input.agent), input.path); send(200, { agent_id: input.agent, path: input.path, content: note.content, revision: note.revision }); return;
       } else if (url.pathname === '/admin/dream') {
-        const input = z.strictObject({ agent: agentId }).parse(value); own(input.agent); result = await options.jobs.enqueue('dream', () => options.dream(input.agent));
+        const input = z.strictObject({ agent: agentId }).parse(value); own(input.agent); result = await options.jobs.enqueue('dream', () => options.dream(input.agent), input.agent);
       } else if (url.pathname === '/admin/import') {
         const input = z.strictObject({ agent: agentId, source: z.string().min(1), trust_owner: z.boolean().default(false) }).parse(value); own(input.agent);
         result = await options.jobs.enqueue('import', () => importMarkdown(options.notes, input.agent, input.source, input.trust_owner));

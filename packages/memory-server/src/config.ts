@@ -40,6 +40,8 @@ export const serviceConfigSchema = z.strictObject({
   agents: z.record(agentId, z.strictObject({ token_file: absolutePath.optional(), timezone: timezone.optional(), dream_model: z.string().trim().min(1).optional(), agentsview_machine: z.string().trim().min(1).optional() })).default({}),
 
   admin: z.strictObject({ host: z.literal('127.0.0.1').default('127.0.0.1'), port: port.default(8081), token_file: absolutePath }),
+  // The operator identity is accepted only from the named reverse proxy's socket.
+  ui: z.strictObject({ carlos_operator_email: z.email(), trusted_proxy_host: z.string().regex(/^[a-zA-Z0-9][a-zA-Z0-9.-]*$/) }).optional(),
   inference: z.strictObject({ base_url: baseUrl, token_file: absolutePath, model: z.string().trim().min(1).default('MainModel'), context_window: z.number().int().min(4097).default(32768) }).optional(),
   embeddings: z.strictObject({ enabled: z.boolean().default(false), base_url: baseUrl.optional(), token_file: absolutePath.optional(), model: z.string().trim().min(1).optional() }).prefault({}),
   reconciliation: z.strictObject({ interval: duration.default('1h') }).prefault({}),
@@ -52,6 +54,7 @@ export const serviceConfigSchema = z.strictObject({
   }).prefault({}),
 }).superRefine((value, ctx) => {
   if (!value.nebartva && !Object.keys(value.agents).length) ctx.addIssue({ code: 'custom', path: ['agents'], message: 'At least one bearer credential required' });
+  if (value.ui && !value.nebartva) ctx.addIssue({ code: 'custom', path: ['ui'], message: 'Carlos operator view requires Nebartva mode' });
   for (const [id, agent] of Object.entries(value.agents)) {
     if (value.nebartva ? agent.token_file !== undefined : agent.token_file === undefined) ctx.addIssue({ code: 'custom', path: ['agents', id, 'token_file'], message: 'Agent token files are required only in bearer mode and forbidden in Nebartva mode' });
   }
