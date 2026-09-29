@@ -48,3 +48,11 @@ it('requires complete enabled provider settings, strict outer keys, timezones an
     { inference: { base_url: 'https://user:secret@example.test', token_file: '/tmp/token' } },
   ]) expect(serviceConfigSchema.safeParse({ ...base, ...delta }).success).toBe(false);
 });
+
+it('rejects legacy Carlos config grants so only Nebartva controls access', () => {
+  const base = { repository_root: '/tmp/repo', cache_root: '/tmp/cache', agents: { a: { token_file: '/tmp/a' } }, admin: { token_file: '/tmp/admin' }, dreaming: { enabled: false } };
+  expect(serviceConfigSchema.safeParse(base).success).toBe(true);
+  for (const buckets of [{}, { carlos: { readers: ['a'] } }, { carlos: { grants: { a: { read: true } } } }, null, 'carlos']) {
+    expect(serviceConfigSchema.safeParse({ ...base, buckets }).success).toBe(false);
+  }
+});

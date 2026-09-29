@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
 import { MemoryClient } from '../src/client.js';
-import { writeRequest, searchRequest } from '../src/schema.js';
+import { writeRequest, deleteRequest, searchRequest } from '../src/schema.js';
 const identity = { agent_id: 'a', api_version: 1 };
 describe('memory HTTP client (synthetic transport fixtures)', () => {
   it('preserves the idempotency key when retrying a failed transport', async () => {
@@ -27,8 +27,10 @@ describe('memory HTTP client (synthetic transport fixtures)', () => {
     const signal = AbortSignal.abort(new Error('cancelled'));
     await expect(client.identity({ signal })).rejects.toThrow('cancelled'); expect(fetcher).not.toHaveBeenCalled();
   });
-  it('rejects model-supplied ownership and incomplete update contracts', () => {
-    expect(writeRequest.safeParse({ operation: 'create', content: 'x', agent: 'foreign' }).success).toBe(false);
+  it('accepts an optional target agent in the write contract; ownership is enforced server-side', () => {
+    const target = writeRequest.safeParse({ operation: 'create', content: 'x', agent: 'foreign' });
+    expect(target.success).toBe(true);
+    expect(deleteRequest.safeParse({ path: 'MEMORY.md', expected_revision: 'a'.repeat(64), agent: 'foreign' }).success).toBe(true);
     expect(writeRequest.safeParse({ operation: 'append', path: 'MEMORY.md', content: 'x' }).success).toBe(false);
     expect(searchRequest.parse({ query: '  decision  ' })).toEqual({ query: 'decision', limit: 6, min_score: 0.35 });
   });

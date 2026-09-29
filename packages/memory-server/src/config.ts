@@ -38,6 +38,7 @@ export const serviceConfigSchema = z.strictObject({
   repository_root: absolutePath,
   cache_root: absolutePath,
   agents: z.record(agentId, z.strictObject({ token_file: absolutePath.optional(), timezone: timezone.optional(), dream_model: z.string().trim().min(1).optional(), agentsview_machine: z.string().trim().min(1).optional() })).default({}),
+
   admin: z.strictObject({ host: z.literal('127.0.0.1').default('127.0.0.1'), port: port.default(8081), token_file: absolutePath }),
   inference: z.strictObject({ base_url: baseUrl, token_file: absolutePath, model: z.string().trim().min(1).default('MainModel'), context_window: z.number().int().min(4097).default(32768) }).optional(),
   embeddings: z.strictObject({ enabled: z.boolean().default(false), base_url: baseUrl.optional(), token_file: absolutePath.optional(), model: z.string().trim().min(1).optional() }).prefault({}),

@@ -18,7 +18,7 @@ async function fixture(agents: Record<string, { timezone: string }> = { a: { tim
   const authority = createServer((request, response) => { void (async () => {
     const chunks: Buffer[] = []; for await (const chunk of request) chunks.push(Buffer.from(chunk));
     observed.push({ headers: request.headers, body: JSON.parse(Buffer.concat(chunks).toString()) });
-    response.setHeader('Content-Type', 'application/json'); response.end(JSON.stringify(decision));
+    response.setHeader('Content-Type', 'application/json'); response.end(JSON.stringify(typeof decision === 'function' ? (decision as (body: any) => unknown)(observed.at(-1).body) : decision));
   })(); });
   await new Promise<void>(resolve => authority.listen(0, '127.0.0.1', resolve));
   cleanups.push(() => new Promise<void>(resolve => { authority.closeAllConnections(); authority.close(() => resolve()); }));
@@ -70,6 +70,8 @@ it('authenticates callbacks separately and canonicalizes only the documented gra
   expect((await f.request('/grants/validate', input)).status).toBe(401);
   const headers = { authorization: `Bearer ${f.validationToken}` };
   expect(await (await f.request('/grants/validate', input, headers)).json()).toMatchObject({ valid: true, canonical_type: 'memory.access' });
+  expect(await (await f.request('/grants/validate', { ...input, type: 'memory.carlos', payload: { resource: 'carlos' } }, headers)).json()).toMatchObject({ valid: true, canonical_type: 'memory.carlos', canonical_payload: { resource: 'carlos' } });
+  expect(await (await f.request('/grants/validate', { ...input, type: 'memory.carlos', payload: { resource: 'memory' } }, headers)).json()).toEqual({ valid: false });
   expect(await (await f.request('/grants/validate', { ...input, requested: { scope: 'agent', standing: true, ttl_seconds: 0 } }, headers)).json()).toEqual({ valid: false });
   expect(f.observed).toHaveLength(0);
 });
@@ -122,4 +124,41 @@ it('discovers schemas without a grant but rejects protected calls and unauthenti
   expect((await f.request('/mcp',{jsonrpc:'2.0',id:2,method:'tools/call',params:{name:'memory_search',arguments:{query:'private'}}})).status).toBe(403);
   f.decision({...identity,authenticated:false});
   expect((await f.request('/mcp',{jsonrpc:'2.0',id:3,method:'tools/list'})).status).toBe(401);
+});
+
+it('enforces a live Carlos grant across REST, MCP and revocation', async () => {
+  const f = await fixture({ a: { timezone: 'UTC' }, b: { timezone: 'UTC' }, carlos: { timezone: 'UTC' } });
+  let granted = false;
+  const allowed = { version: 'nebartva.request-authorization.v1', allowed: true, grant_id: 'test-grant', scope: 'agent', expires_at: null, retry: false };
+  const denied = { version: 'nebartva.request-authorization.v1', allowed: false, reason: 'no_grant', expires_at: null, retry: false };
+  f.decision((body: any) => body.capability?.type === 'memory.carlos' && !granted ? denied : allowed);
+  const fact = { operation: 'create', agent: 'carlos', content: 'Carlos private mango fact.' };
+  expect((await f.request('/v1/write', fact)).status).toBe(403);
+  expect((await f.request('/v1/context?agent=carlos')).status).toBe(403);
+  expect((await f.request('/v1/context', undefined, { 'nebartva-request': proof('carlos') })).status).toBe(403);
+  expect((await f.request('/v1/identity', undefined, { 'nebartva-request': proof('carlos') })).status).toBe(403);
+  expect((await f.request('/v1/sessions/session/flush', undefined, { 'nebartva-request': proof('carlos') })).status).toBe(403);
+  expect((await f.request('/v1/sessions/flush', {}, { 'nebartva-request': proof('carlos') })).status).toBe(403);
+  expect((await f.request('/v1/dream', { agent: 'carlos' })).status).toBe(403);
+  granted = true;
+  const created = await f.request('/v1/write', fact, { 'idempotency-key': 'create-carlos-fact' });
+  expect(created.status).toBe(200);
+  const note = await created.json(); expect(note.agent_id).toBe('carlos');
+  const query = { path: note.path, agent: 'carlos' };
+  expect((await f.request('/v1/get', query)).status).toBe(200);
+  expect((await f.request('/v1/context?agent=carlos')).status).toBe(200);
+  expect(f.observed.at(-1).body.capability).toEqual({ type: 'memory.carlos', payload: { resource: 'carlos' }, scope: 'agent' });
+  granted = false;
+  expect((await f.request('/v1/get', query)).status).toBe(403);
+  expect((await f.request('/v1/delete', { path: note.path, agent: 'carlos', expected_revision: note.revision })).status).toBe(403);
+  const all = await f.request('/v1/search', { query: 'mango', agents: 'all' }, { 'idempotency-key': 'all-no-carlos' });
+  expect(all.status).toBe(200);
+  expect(JSON.stringify(await all.json())).not.toContain('Carlos private mango fact.');
+  expect((await f.request('/v1/search', { query: 'mango', agents: ['carlos'] }, { 'idempotency-key': 'explicit-carlos' })).status).toBe(403);
+  const rpc = { jsonrpc: '2.0', id: 13, method: 'tools/call', params: { name: 'memory_get', arguments: query } };
+  expect((await (await f.request('/mcp', rpc)).json()).result.isError).toBe(true);
+  granted = true;
+  const result = await (await f.request('/mcp', rpc)).json();
+  expect(result.result.isError).not.toBe(true);
+  expect(JSON.stringify(result.result)).toContain('Carlos private mango fact.');
 });

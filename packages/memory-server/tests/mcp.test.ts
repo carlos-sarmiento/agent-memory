@@ -58,7 +58,7 @@ it('advertises and serves the packaged skill through authenticated MCP discovery
 it('serves the official MCP client with shared REST storage, self scope, foreign reads, tags and dreaming recalls', async () => {
   const f = await fixture(); const a = await f.connect('a'); const b = await f.connect('b');
   const tools = (await a.listTools()).tools;
-  expect(tools.map(tool => tool.name).sort()).toEqual(['memory_agents', 'memory_context', 'memory_delete', 'memory_get', 'memory_identity', 'memory_search', 'memory_status', 'memory_write']);
+  expect(tools.map(tool => tool.name).sort()).toEqual(['memory_agents', 'memory_context', 'memory_delete', 'memory_dream', 'memory_get', 'memory_identity', 'memory_search', 'memory_status', 'memory_write']);
   expect(tools.find(tool => tool.name === 'memory_write')?.inputSchema.additionalProperties).toBe(false);
   expect(await call(a, 'memory_identity')).toEqual({ agent_id: 'a', api_version: 1 });
   expect(await call(a, 'memory_agents')).toEqual({ agents: ['a', 'b'] });
@@ -145,4 +145,18 @@ it('aborts disconnected searches and hides unexpected internal errors', async ()
   expect(result.isError).toBe(true);
   expect(JSON.stringify(result)).not.toContain('internal-private-path');
   search.mockRestore();
+});
+
+
+it('rejects bearer-only Carlos MCP operations while retaining ordinary self access', async () => {
+  const f = await fixture();
+  const a = await f.connect('a');
+  expect((await a.callTool({ name: 'memory_context', arguments: { agent: 'carlos' } })).isError).toBe(true);
+  expect((await a.callTool({ name: 'memory_get', arguments: { agent: 'carlos', path: 'MEMORY.md' } })).isError).toBe(true);
+  expect((await a.callTool({ name: 'memory_search', arguments: { query: 'private', agents: ['carlos'] } })).isError).toBe(true);
+  expect((await a.callTool({ name: 'memory_write', arguments: { operation: 'create', agent: 'carlos', content: 'private', request_id: 'bearer-carlos-write' } })).isError).toBe(true);
+  expect((await a.callTool({ name: 'memory_delete', arguments: { agent: 'carlos', path: 'MEMORY.md', expected_revision: 'deadbeef', request_id: 'bearer-carlos-delete' } })).isError).toBe(true);
+  expect((await a.callTool({ name: 'memory_dream', arguments: { agent: 'carlos', request_id: 'bearer-carlos-dream' } })).isError).toBe(true);
+  expect((await call(a, 'memory_search', { query: 'private', agents: 'all' })).matches).toHaveLength(0);
+  expect((await call(a, 'memory_context')).agent_id).toBe('a');
 });

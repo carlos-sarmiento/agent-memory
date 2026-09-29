@@ -63,6 +63,25 @@ non-fast-forward rejection suspends pushing while local writes and snapshots
 continue. Never restore into an actively running checkout: stop the service,
 restore the desired Git snapshot, discard the disposable cache, and restart.
 
+## Carlos bucket
+
+The `carlos` namespace holds the operator's personal memory. Access requires a live
+Nebartva agent grant for `memory.carlos` with canonical payload
+`{ "resource": "carlos" }`. The ordinary `memory.access` grant authenticates
+requests but does **not** authorize this namespace, even when the caller's
+agent ID is `carlos`. The grant covers context, get, search, fact creation,
+revision-checked deletion, and manual dream triggers over REST and MCP.
+Every Carlos write must be a fact-note create without an explicit path or ID;
+append, replace, and targeted create remain forbidden.
+
+Explicit Carlos targets fail with `403 forbidden` without the grant. An
+ungranted `all` search narrows to registered non-Carlos agents; when none
+remain it fails closed. Nebartva authority failures and malformed decisions
+fail closed rather than silently narrowing. Revocation applies on the next
+request. Local `buckets`, `grants`, and `readers` config settings are
+removed and rejected by strict configuration validation. Bearer-only service
+mode cannot access the `carlos` namespace.
+
 ## MCP access for other agents
 
 The [agent-memory skill](packages/memory-server/skill/agent-memory/SKILL.md)

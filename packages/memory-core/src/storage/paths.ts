@@ -9,7 +9,7 @@ export function validateRelativePath(value: string): string {
 }
 export function canonicalTarget(value: string): string {
   validateRelativePath(value);
-  if (value !== '.gitignore' && !value.startsWith('agents/') && !value.startsWith('.state/admin-jobs/')) throw new MemoryError('forbidden', 'Path is not a canonical memory target');
+  if (value !== '.gitignore' && !value.startsWith('agents/') && !value.startsWith('.state/admin-jobs/') && !value.startsWith('.state/dream-requests/')) throw new MemoryError('forbidden', 'Path is not a canonical memory target');
   if (value !== '.gitignore' && !value.endsWith('.md')) throw new MemoryError('forbidden', 'Canonical memory targets must be Markdown');
   return value;
 }

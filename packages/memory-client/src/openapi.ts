@@ -11,11 +11,12 @@ export function memoryOpenApi() {
     schemas[name] = z.toJSONSchema(schema, { io });
   };
   addSchema('Error', api.errorResponse);
-  function route(path: string, method: 'get' | 'post', name: string, response: z.ZodType, input?: z.ZodType, idempotency = false, description?: string) {
+  function route(path: string, method: 'get' | 'post', name: string, response: z.ZodType, input?: z.ZodType, idempotency = false, description?: string, query?: { name: string; schema: z.ZodType; description: string }) {
     addSchema(`${name}Response`, response);
     if (input) addSchema(`${name}Request`, input, 'input');
     const parameters: unknown[] = [];
     if (path.includes('{session_id}')) parameters.push({ name: 'session_id', in: 'path', required: true, description: 'URL-encoded opaque agent-runtime session identity.', schema: z.toJSONSchema(api.sessionId) });
+    if (query) parameters.push({ name: query.name, in: 'query', required: false, description: query.description, schema: z.toJSONSchema(query.schema) });
     if (idempotency) parameters.push({ name: 'Idempotency-Key', in: 'header', required: true, schema: { type: 'string', minLength: 1, maxLength: 256 } });
     paths[path] = {
       ...paths[path] as object,
@@ -32,12 +33,13 @@ export function memoryOpenApi() {
   }
   route('/v1/identity', 'get', 'identity', api.identityResponse);
   route('/v1/agents', 'get', 'agents', api.agentsResponse);
-  route('/v1/context', 'get', 'context', api.contextResponse);
+  route('/v1/context', 'get', 'context', api.contextResponse, undefined, false, 'Bounded curated and recent context for the authenticated agent by default. Set agent=carlos to read the protected carlos namespace with a read grant.', { name: 'agent', schema: api.agentId, description: 'Target agent namespace. Only self or a granted carlos read is accepted.' });
   route('/v1/status', 'get', 'status', api.statusResponse);
   route('/v1/search', 'post', 'search', api.searchResponse, api.searchRequest, true, 'Reads default to self; explicit all/named agents are globally readable. Tags are AND filters. Idempotency deduplicates returned self-recall effects while retrieval stays fresh.');
   route('/v1/get', 'post', 'get', api.getResponse, api.getRequest);
   route('/v1/write', 'post', 'write', api.writeResponse, api.writeRequest, true, 'Self-only durable Markdown mutation. Creates omit revision; append/replace require a target and expected_revision. Content is at most 256 KiB and the resulting file at most 1 MiB. Explicit create paths are MEMORY.md or date-only daily notes.');
   route('/v1/delete', 'post', 'delete', api.deleteResponse, api.deleteRequest, true);
+  route('/v1/dream', 'post', 'dream', api.dreamResponse, api.dreamRequest, true, 'Enqueues a manual dream (offline consolidation) for the authenticated agent namespace, or the protected carlos namespace with a dream grant. Returns the shared admin job id.');
   route('/v1/sessions/{session_id}/flush', 'get', 'flushCheckpoint', api.flushCheckpointResponse, undefined, false, 'Internal self-only lifecycle checkpoint, initially -1. daily_path uses the agent timezone.');
   route('/v1/sessions/flush', 'post', 'saveFlushCheckpoint', api.flushCheckpointResponse, api.flushCheckpointRequest, false, 'Internal self-only lifecycle surface. Advance monotonically only after successful pre-compaction saving. Independent of transcript history.');
   for (const path of ['/health', '/ready']) paths[path] = { get: { operationId: path.slice(1), security: [], responses: {

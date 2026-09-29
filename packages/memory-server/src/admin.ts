@@ -33,11 +33,7 @@ export class AdminJobs {
     return this.jobs().sort((a, b) => b.created_at.localeCompare(a.created_at) || b.id.localeCompare(a.id)).slice(0, limit);
   }
   get(id: string) { const job = this.jobs().find(job => job.id === id); if (!job) throw new MemoryError('not_found', 'Unknown admin job'); return job; }
-  async enqueue(operation: Job['operation'], work: () => Promise<unknown>) {
-    if (this.stopping) throw new MemoryError('not_ready', 'Admin jobs are stopping');
-    if (this.jobs().filter(job => !job.completed_at).length >= 100) throw new MemoryError('saturated', 'Admin queue is full');
-    const job: Job = { id: randomUUID(), operation, state: 'queued', created_at: new Date().toISOString(), completed_at: null };
-    await this.save(job);
+  private schedule(job: Job, work: () => Promise<unknown>) {
     this.tail = this.tail.catch(() => {}).then(async () => {
       if (this.stopping) return;
       job.state = 'running'; await this.save(job);
@@ -46,7 +42,40 @@ export class AdminJobs {
     });
     // Keep a handled chain even if canonical storage fails during job completion.
     void this.tail.catch(() => {});
+  }
+  async enqueue(operation: Job['operation'], work: () => Promise<unknown>) {
+    if (this.stopping) throw new MemoryError('not_ready', 'Admin jobs are stopping');
+    if (this.jobs().filter(job => !job.completed_at).length >= 100) throw new MemoryError('saturated', 'Admin queue is full');
+    const job: Job = { id: randomUUID(), operation, state: 'queued', created_at: new Date().toISOString(), completed_at: null };
+    await this.save(job);
+    this.schedule(job, work);
     return { job_id: job.id };
+  }
+  async enqueueIdempotentDream(caller: string, target: string, key: string, work: () => Promise<unknown>) {
+    if (this.stopping) throw new MemoryError('not_ready', 'Admin jobs are stopping');
+    if (!key || key.length > 256) throw new MemoryError('validation', 'Dream request id required (1–256 characters)');
+    const digest = createHash('sha256').update(JSON.stringify([caller, key])).digest('hex');
+    const path = `.state/dream-requests/${digest}.md`;
+    const receiptSchema = z.strictObject({ caller: agentId, target: agentId, job_id: z.string().uuid() });
+    const job: Job = { id: randomUUID(), operation: 'dream', state: 'queued', created_at: new Date().toISOString(), completed_at: null };
+    const outcome = await this.store.mutate(snapshot => {
+      const existing = snapshot.get(path);
+      if (existing) {
+        const record = decodeRecord(existing);
+        if (record.agent !== '@service' || record.namespace !== 'dream-request' || record.key !== digest) throw new MemoryError('storage', 'Dream request identity mismatch');
+        const receipt = receiptSchema.parse(record.value);
+        if (receipt.caller !== caller || receipt.target !== target) throw new MemoryError('conflict', 'Dream request id reused for a different target');
+        return { changes: new Map<string, string | null>(), result: { job_id: receipt.job_id, created: false } };
+      }
+      if (this.jobs(snapshot).filter(value => !value.completed_at).length >= 100) throw new MemoryError('saturated', 'Admin queue is full');
+      const receipt = { caller, target, job_id: job.id };
+      return { changes: new Map<string, string | null>([
+        [path, encodeRecord('@service', 'dream-request', digest, receipt)],
+        [`.state/admin-jobs/${job.id}.md`, encodeRecord('@service', 'admin-job', job.id, job)],
+      ]), result: { job_id: job.id, created: true } };
+    });
+    if (outcome.created) this.schedule(job, work);
+    return { job_id: outcome.job_id };
   }
   stop() { this.stopping = true; }
   async settled() { await this.tail.catch(() => {}); }

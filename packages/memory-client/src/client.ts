@@ -21,6 +21,10 @@ export class MemoryClient {
   identity(options?: CallOptions) { return this.call('identity', undefined, schema.identityResponse, options); }
   agents(options?: CallOptions) { return this.call('agents', undefined, schema.agentsResponse, options); }
   context(options?: CallOptions) { return this.call('context', undefined, schema.contextResponse, options); }
+  /** Bounded context for the target namespace: self, or the carlos namespace with a read grant. */
+  contextFor(agent: string, options?: CallOptions) { return this.call(`context?agent=${encodeURIComponent(schema.agentId.parse(agent))}`, undefined, schema.contextResponse, options); }
+  /** Enqueue a manual dream for the self namespace, or the carlos namespace with a dream grant. */
+  dream(input?: schema.DreamRequest, options?: CallOptions) { return this.call('dream', schema.dreamRequest.parse(input ?? {}), schema.dreamResponse, options); }
   status(options?: CallOptions) { return this.call('status', undefined, schema.statusResponse, options); }
   search(input: schema.SearchRequest, options?: CallOptions) { return this.call('search', schema.searchRequest.parse(input), schema.searchResponse, options); }
   get(input: schema.GetRequest, options?: CallOptions) { return this.call('get', schema.getRequest.parse(input), schema.getResponse, options); }

@@ -1,7 +1,7 @@
 import { lstat, mkdir, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { Server } from 'node:http';
-import { MarkdownStore, NoteRepository, SearchIndex, HttpEmbeddings, createSearchRecallRecorder } from '@oripoto/memory-core';
+import { MarkdownStore, MemoryError, NoteRepository, SearchIndex, HttpEmbeddings, createSearchRecallRecorder } from '@oripoto/memory-core';
 import { createNebartva } from './nebartva.js';
 import { loadConfig, durationMs } from './config.js';
 import { createMemoryHttpServer } from './http.js';
@@ -83,7 +83,7 @@ export async function startService(loaded: Awaited<ReturnType<typeof loadConfig>
       authorityUrl: config.nebartva.authority_url, serviceId: config.nebartva.service_id,
       serviceToken: loaded.nebartvaServiceToken!, validationToken: loaded.nebartvaValidationToken!,
       timeoutMs: config.nebartva.timeout_ms,
-    }) : undefined, notes, index, agents, sessions, mcp: config.mcp, ready: healthy, status: async agent => ({ agent_id: agent, ready: healthy(), index: index!.status(), dreaming: runner?.status(agent) ?? { enabled: false }, ingestion: { source: 'agentsview', stores_conversations: false }, snapshots: snapshots?.status() ?? { enabled: false } }),
+    }) : undefined, notes, index, agents, sessions, mcp: config.mcp, ready: healthy, jobs, dream: (target) => { if (!runner) throw new MemoryError('not_ready', 'Dreaming is not configured'); return runner.run(target); }, status: async agent => ({ agent_id: agent, ready: healthy(), index: index!.status(), dreaming: runner?.status(agent) ?? { enabled: false }, ingestion: { source: 'agentsview', stores_conversations: false }, snapshots: snapshots?.status() ?? { enabled: false } }),
       dashboard: { agents: Object.keys(agents), notes, store, jobs, ready: healthy, status, reindex, dream, snapshot },
     });
     admin = createAdminServer({ token: loaded.adminToken, agents: Object.keys(agents), jobs, notes, ready: healthy, status,
@@ -94,6 +94,6 @@ export async function startService(loaded: Awaited<ReturnType<typeof loadConfig>
     reconcileTimer = setInterval(() => { void reconcile(); }, durationMs(config.reconciliation.interval)); reconcileTimer.unref();
     scheduler?.start();
     if (embeddings) void index.reindex();
-    return { http, admin, store, notes, index, status, close };
+    return { http, admin, store, notes, index, jobs, status, close };
   } catch (error) { await close(); throw error; }
 }
