@@ -53,3 +53,30 @@ export function assertCarlosFactWrite(
     throw new MemoryError('forbidden', 'Carlos writes are limited to fact-note creates without an explicit target');
   }
 }
+
+const namesCarlos = (value: unknown): boolean => value === CARLOS_AGENT_ID || (Array.isArray(value) && value.includes(CARLOS_AGENT_ID));
+
+/**
+ * Classifies an unauthenticated request before its single Nebartva decision.
+ *
+ * Nebartva records one decision per request attestation, so a request cannot
+ * be authorized for memory.access and then again for memory.carlos. Requests
+ * that target the carlos namespace are authorized once with memory.carlos.
+ * The result only selects which capability to ask for; the authority still
+ * verifies the attestation, and the routes still enforce every carlos rule.
+ */
+export function requestTargetsCarlos(method: string, pathname: string, searchParams: URLSearchParams, raw: Buffer): boolean {
+  if (method === 'GET') return pathname === '/v1/context' && searchParams.get('agent') === CARLOS_AGENT_ID;
+  if (method !== 'POST' || !raw.length) return false;
+  let value: unknown;
+  try { value = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(raw)); } catch { return false; }
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
+  const input = value as Record<string, unknown>;
+  if (pathname === '/v1/search') return namesCarlos(input.agents);
+  if (['/v1/get', '/v1/write', '/v1/delete', '/v1/dream'].includes(pathname)) return input.agent === CARLOS_AGENT_ID;
+  if (pathname !== '/mcp' && pathname !== '/mcp/') return false;
+  if (input.method !== 'tools/call' || !input.params || typeof input.params !== 'object') return false;
+  const args = (input.params as { arguments?: unknown }).arguments;
+  if (!args || typeof args !== 'object') return false;
+  return namesCarlos((args as Record<string, unknown>).agent) || namesCarlos((args as Record<string, unknown>).agents);
+}

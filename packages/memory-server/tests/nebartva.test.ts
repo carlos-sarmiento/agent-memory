@@ -15,10 +15,19 @@ const proof = (agent = 'a', audience = 'agent-memory') => compact({ version: 'ne
 async function fixture(agents: Record<string, { timezone: string }> = { a: { timezone: 'UTC' }, b: { timezone: 'UTC' } }) {
   let decision: unknown = { version: 'nebartva.request-authorization.v1', allowed: true, grant_id: 'test-grant', scope: 'agent', expires_at: null, retry: false };
   const observed: any[] = [];
+  // Like Nebartva, one attestation binding gets one capability decision; asking again for another capability is a replay conflict.
+  const decided = new Map<string, string>();
   const authority = createServer((request, response) => { void (async () => {
     const chunks: Buffer[] = []; for await (const chunk of request) chunks.push(Buffer.from(chunk));
-    observed.push({ headers: request.headers, body: JSON.parse(Buffer.concat(chunks).toString()) });
-    response.setHeader('Content-Type', 'application/json'); response.end(JSON.stringify(typeof decision === 'function' ? (decision as (body: any) => unknown)(observed.at(-1).body) : decision));
+    const body = JSON.parse(Buffer.concat(chunks).toString());
+    observed.push({ headers: request.headers, body });
+    response.setHeader('Content-Type', 'application/json');
+    if (body.capability) {
+      const binding = JSON.stringify([body.request_attestation, body.observed_request]);
+      const previous = decided.get(binding); decided.set(binding, body.capability.type);
+      if (previous !== undefined && previous !== body.capability.type) { response.end(JSON.stringify({ version: 'nebartva.request-authorization.v1', allowed: false, reason: 'replay_conflict', expires_at: null, retry: false })); return; }
+    }
+    response.end(JSON.stringify(typeof decision === 'function' ? (decision as (body: any) => unknown)(body) : decision));
   })(); });
   await new Promise<void>(resolve => authority.listen(0, '127.0.0.1', resolve));
   cleanups.push(() => new Promise<void>(resolve => { authority.closeAllConnections(); authority.close(() => resolve()); }));
@@ -156,9 +165,32 @@ it('enforces a live Carlos grant across REST, MCP and revocation', async () => {
   expect(JSON.stringify(await all.json())).not.toContain('Carlos private mango fact.');
   expect((await f.request('/v1/search', { query: 'mango', agents: ['carlos'] }, { 'idempotency-key': 'explicit-carlos' })).status).toBe(403);
   const rpc = { jsonrpc: '2.0', id: 13, method: 'tools/call', params: { name: 'memory_get', arguments: query } };
-  expect((await (await f.request('/mcp', rpc)).json()).result.isError).toBe(true);
+  // A carlos call has one decision, made before MCP dispatch, so a missing grant is an HTTP refusal naming it.
+  const refused = await f.request('/mcp', rpc);
+  expect(refused.status).toBe(403);
+  expect((await refused.json()).error.message).toBe('Nebartva memory.carlos grant required');
   granted = true;
   const result = await (await f.request('/mcp', rpc)).json();
   expect(result.result.isError).not.toBe(true);
   expect(JSON.stringify(result.result)).toContain('Carlos private mango fact.');
+});
+
+it('authorizes a carlos request once, with memory.carlos, even before the namespace exists', async () => {
+  const f = await fixture();
+  f.decision((body: any) => ({ version: 'nebartva.request-authorization.v1', allowed: true, grant_id: body.capability.type, scope: 'agent', expires_at: null, retry: false }));
+  const before = f.observed.length;
+  const search = await f.request('/v1/search', { query: 'shipping', agents: ['carlos'] }, { 'idempotency-key': 'empty-carlos-search' });
+  expect(search.status).toBe(200);
+  expect(f.observed.slice(before).map(o => o.body.capability?.type)).toEqual(['memory.carlos']);
+  expect((await f.request('/v1/context?agent=carlos')).status).toBe(200);
+  expect((await f.request('/v1/agents')).status).toBe(200);
+  expect((await (await f.request('/v1/agents', undefined, { 'idempotency-key': 'agents-list' })).json()).agents).toContain('carlos');
+  const created = await f.request('/v1/write', { operation: 'create', agent: 'carlos', content: 'Ships to the office.' }, { 'idempotency-key': 'first-carlos-fact' });
+  expect(created.status).toBe(200);
+  const rpc = { jsonrpc: '2.0', id: 21, method: 'tools/call', params: { name: 'memory_search', arguments: { query: 'office', agents: ['carlos'] } } };
+  const found = await (await f.request('/mcp', rpc, { 'idempotency-key': 'mcp-carlos-search' })).json();
+  expect(found.result.isError).not.toBe(true);
+  // Ordinary requests still ask only for memory.access.
+  const own = f.observed.length; expect((await f.request('/v1/identity', undefined, { 'idempotency-key': 'own-identity' })).status).toBe(200);
+  expect(f.observed.slice(own).map(o => o.body.capability?.type)).toEqual(['memory.access']);
 });

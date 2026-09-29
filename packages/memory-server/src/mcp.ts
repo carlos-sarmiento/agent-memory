@@ -36,7 +36,8 @@ export async function handleMemoryMcp(options: HttpOptions, agent: string, reque
   server.registerResource('agent-memory skill', skillUri, { mimeType: 'text/markdown' },
     () => ({ contents: [{ uri: skillUri, mimeType: 'text/markdown', text: skillText }] }));
   const cancelled = new AbortController();
-  const requireCarlos = async () => { if (!options.nebartva) throw new MemoryError('forbidden', 'Nebartva memory.carlos grant required'); if (!carlosGrantChecked) { await options.nebartva.authorizeCarlos(request, raw, agent); carlosGrantChecked = true; } };
+  // The request's single Nebartva decision was made before dispatch; see requestTargetsCarlos.
+  const requireCarlos = async () => { if (!carlosGrantChecked) throw new MemoryError('forbidden', 'Nebartva memory.carlos grant required'); };
   const empty = z.strictObject({});
   const own = (target = agent) => {
     if (!Object.hasOwn(options.agents, target)) throw new MemoryError('validation', 'Unknown agent');
@@ -80,7 +81,7 @@ export async function handleMemoryMcp(options: HttpOptions, agent: string, reque
     annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
   }, ({ request_id, ...input }, extra) => result(async () => {
     const scope = input.agents ?? 'self'; let authorized = false;
-    if (scope === 'all') { if (options.nebartva) try { await requireCarlos(); authorized = true; } catch (error) { if (!(error instanceof MemoryError) || error.code !== 'forbidden') throw error; } }
+    if (scope === 'all') authorized = carlosGrantChecked;
     else if ((Array.isArray(scope) && scope.includes(CARLOS_AGENT_ID)) || (scope === 'self' && agent === CARLOS_AGENT_ID)) { await requireCarlos(); authorized = true; }
     return options.index.search(agent, { ...input, agents: scopeForCarlos(scope, options.index.agents, authorized) }, AbortSignal.any([extra.signal, cancelled.signal]), request_id ?? randomUUID());
   }));

@@ -9,7 +9,7 @@ import * as api from '@oripoto/memory-client';
 import { MemoryError, type NoteRepository, type SearchIndex } from '@oripoto/memory-core';
 import { handleDashboard, type DashboardOptions } from './dashboard.js';
 import type { AdminJobs } from './admin.js';
-import { CARLOS_AGENT_ID, scopeForCarlos, assertCarlosFactWrite } from './carlos.js';
+import { CARLOS_AGENT_ID, scopeForCarlos, assertCarlosFactWrite, requestTargetsCarlos } from './carlos.js';
 export interface AgentCredential { token?: string; timezone?: string }
 export interface HttpOptions {
   nebartva?: ReturnType<typeof createNebartva>;
@@ -58,17 +58,21 @@ export function createMemoryHttpServer(options:HttpOptions){
   if(url.pathname==='/grants/validate' && options.nebartva && request.method==='POST'){encode(response,200,options.nebartva.validate(request,await body(request)));return;}
   const authorization=request.headers.authorization??'';const supplied=digest(authorization.startsWith('Bearer ')?authorization.slice(7):'');
   let agent:string|undefined;
-  if(options.nebartva)agent=await options.nebartva.authenticate(request,await rawBody(request));
+  // One Nebartva decision per request: carlos targets (and the carlos identity) ask for memory.carlos instead of memory.access.
+  let carlosGranted=false;
+  if(options.nebartva){const raw=await rawBody(request);
+   const discovery=url.pathname.startsWith('/mcp')&&isMcpDiscovery(request.method??'',url.pathname,raw);
+   carlosGranted=!discovery&&(requestTargetsCarlos(request.method??'',url.pathname,url.searchParams,raw)||options.nebartva.claimedAgent(request)===CARLOS_AGENT_ID);
+   agent=carlosGranted?await options.nebartva.authenticateCarlos(request,raw):await options.nebartva.authenticate(request,raw);}
   else for(const token of tokens)if(timingSafeEqual(supplied,token.hash))agent=token.agent;
   if(!agent)throw new MemoryError('authentication','Invalid memory credential');
   if(options.nebartva){
-   if(!Object.hasOwn(options.agents,agent))options.agents[agent]={timezone:'UTC'};
-   options.index.registerAgent(agent);
+   // The carlos namespace exists even before anything is written to it; no agent authenticates as carlos to register it.
+   for(const name of [agent,CARLOS_AGENT_ID]){if(!Object.hasOwn(options.agents,name))options.agents[name]={timezone:'UTC'};options.index.registerAgent(name);}
    for(const known of options.index.agents)if(!Object.hasOwn(options.agents,known))options.agents[known]={timezone:'UTC'};
   }
   if(options.ready&&!options.ready())throw new MemoryError('not_ready','Memory service is not ready');
-  let carlosGrantChecked=false;
-  const requireCarlos=async()=>{if(!options.nebartva)throw new MemoryError('forbidden','Nebartva memory.carlos grant required');if(!carlosGrantChecked){await options.nebartva.authorizeCarlos(request,await rawBody(request),agent!);carlosGrantChecked=true;}};
+  const requireCarlos=async()=>{if(!carlosGranted)throw new MemoryError('forbidden','Nebartva memory.carlos grant required');};
   const discovery=url.pathname==='/mcp'&&isMcpDiscovery(request.method??'',url.pathname,await rawBody(request));
   if(agent===CARLOS_AGENT_ID&&!discovery)await requireCarlos();
   if(url.pathname==='/mcp' && options.mcp?.enabled){
@@ -77,7 +81,7 @@ export function createMemoryHttpServer(options:HttpOptions){
    if(request.method!=='POST'){response.setHeader('Allow','POST');encode(response,405,{error:{code:'validation',message:'Stateless MCP accepts POST only',retryable:false}});return;}
    if(!request.headers['content-type']?.startsWith('application/json'))throw new MemoryError('validation','Content-Type must be application/json');
    response.setHeader('Cache-Control','no-store');
-   await handleMemoryMcp(options,agent,request,response,await body(request),await rawBody(request),carlosGrantChecked);return;
+   await handleMemoryMcp(options,agent,request,response,await body(request),await rawBody(request),carlosGranted);return;
   }
   if(!url.pathname.startsWith('/v1/'))throw new MemoryError('not_found','Unknown route');
   const path=url.pathname.slice(4);let value:unknown;
@@ -103,7 +107,7 @@ export function createMemoryHttpServer(options:HttpOptions){
    if(!request.headers['content-type']?.startsWith('application/json'))throw new MemoryError('validation','Content-Type must be application/json');
    if(path==='search'){const input=api.searchRequest.parse(await body(request));
    const scope=input.agents??'self';let carlosAuthorized=false;
-   if(scope==='all'){if(options.nebartva)try{await requireCarlos();carlosAuthorized=true;}catch(error){if(!(error instanceof MemoryError)||error.code!=='forbidden')throw error;}}
+   if(scope==='all')carlosAuthorized=carlosGranted;
    else if((Array.isArray(scope)&&scope.includes(CARLOS_AGENT_ID))||(scope==='self'&&agent===CARLOS_AGENT_ID)){await requireCarlos();carlosAuthorized=true;}
    value=await options.index.search(agent,{...input,agents:scopeForCarlos(scope,options.index.agents,carlosAuthorized)},cancelled.signal,requestId());}
    else if(path==='sessions/flush'&&options.sessions)value=await options.sessions.saveFlushCheckpoint(agent,api.flushCheckpointRequest.parse(await body(request)),options.agents[agent]!.timezone);

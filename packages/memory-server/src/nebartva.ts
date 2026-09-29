@@ -61,18 +61,17 @@ export function createNebartva(options: NebartvaOptions) {
       return JSON.parse(Buffer.concat(chunks).toString('utf8'));
     } catch (error) { if (error instanceof MemoryError && error.code === 'authentication') throw error; throw new MemoryError('not_ready', 'Nebartva authority unavailable or invalid response'); }
   }
-  function agentFromAttestation(attestation: string, expectedAgent?: string): string {
+  function agentFromAttestation(attestation: string): string {
     try {
       const outer = claims(attestation);
       if (outer.version !== 'nebartva.request-attestation.v1' || outer.aud !== options.serviceId || typeof outer.assertion !== 'string') throw new Error();
       const inner = claims(outer.assertion);
       if (inner.version !== 'nebartva.local-session.v1' || inner.aud !== 'nebartva-local-signer') throw new Error();
       const agent = agentId.parse(inner.agent_id);
-      if (expectedAgent !== undefined && (agent.length !== expectedAgent.length || !timingSafeEqual(Buffer.from(agent, 'utf8'), Buffer.from(expectedAgent, 'utf8')))) throw new Error();
       return agent;
     } catch { throw new MemoryError('authentication', 'Invalid memory agent identity'); }
   }
-  async function authorizeFromBinding(binding: ReturnType<typeof requestBinding>, cap: typeof capability | typeof carlosCapability, expectedAgent?: string): Promise<string> {
+  async function authorizeFromBinding(binding: ReturnType<typeof requestBinding>, cap: typeof capability | typeof carlosCapability): Promise<string> {
     const { attestation, observed, key } = binding;
     let decision: z.output<typeof decisionSchema>;
     try {
@@ -83,8 +82,8 @@ export function createNebartva(options: NebartvaOptions) {
       if (decision.allowed ? !decision.grant_id || decision.scope !== 'agent' || decision.reason !== undefined : decision.grant_id !== undefined || !decision.reason) throw new Error();
     } catch (error) { if (error instanceof MemoryError && error.code === 'authentication') throw error; throw new MemoryError('not_ready', 'Nebartva authority unavailable or invalid response'); }
     if (decision.retry || (decision.expires_at !== null && decision.expires_at <= Date.now()/1000)) throw new MemoryError('forbidden', 'Fresh Nebartva authorization required');
-    if (!decision.allowed) throw new MemoryError('forbidden', 'Nebartva memory grant required');
-    return agentFromAttestation(attestation, expectedAgent);
+    if (!decision.allowed) throw new MemoryError('forbidden', `Nebartva ${cap.type} grant required`);
+    return agentFromAttestation(attestation);
   }
   return {
     async authenticate(request: IncomingMessage, body: Buffer): Promise<string> {
@@ -104,8 +103,24 @@ export function createNebartva(options: NebartvaOptions) {
       }
       return authorizeFromBinding(binding, capability);
     },
-    async authorizeCarlos(request: IncomingMessage, body: Buffer, expectedAgent: string): Promise<string> {
-      return authorizeFromBinding(requestBinding(request, body), carlosCapability, expectedAgent);
+    /**
+     * Authorizes a carlos-namespace request with its one Nebartva decision.
+     * A second decision on the same attestation is a replay conflict, so callers
+     * use this instead of authenticate, never after it.
+     */
+    async authenticateCarlos(request: IncomingMessage, body: Buffer): Promise<string> {
+      return authorizeFromBinding(requestBinding(request, body), carlosCapability);
+    },
+    /** Unverified agent claim, used only to choose the capability to ask for. */
+    claimedAgent(request: IncomingMessage): string | undefined {
+      try {
+        const attestation = singleHeader(request, 'nebartva-request');
+        if (!attestation) return undefined;
+        const outer = claims(attestation);
+        if (typeof outer.assertion !== 'string') return undefined;
+        const agent = claims(outer.assertion).agent_id;
+        return typeof agent === 'string' ? agent : undefined;
+      } catch { return undefined; }
     },
     validate(request: IncomingMessage, value: unknown) {
       const authorization = singleHeader(request, 'authorization') ?? '';

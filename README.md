@@ -67,20 +67,30 @@ restore the desired Git snapshot, discard the disposable cache, and restart.
 
 The `carlos` namespace holds the operator's personal memory. Access requires a live
 Nebartva agent grant for `memory.carlos` with canonical payload
-`{ "resource": "carlos" }`. The ordinary `memory.access` grant authenticates
-requests but does **not** authorize this namespace, even when the caller's
-agent ID is `carlos`. The grant covers context, get, search, fact creation,
-revision-checked deletion, and manual dream triggers over REST and MCP.
+`{ "resource": "carlos" }`. The ordinary `memory.access` grant does **not**
+authorize this namespace, even when the caller's agent ID is `carlos`. The
+grant covers context, get, search, fact creation, revision-checked deletion,
+and manual dream triggers over REST and MCP. The `carlos` namespace is always
+registered, so it can be read and written before it holds any notes.
+
+Nebartva makes one decision per request attestation; asking again for a second
+capability is a replay conflict. The service therefore classifies each request
+before authorizing it. A request that targets `carlos` (or whose caller claims
+the `carlos` identity) asks only for `memory.carlos`; every other request asks
+only for `memory.access`.
+
 Every Carlos write must be a fact-note create without an explicit path or ID;
 append, replace, and targeted create remain forbidden.
 
-Explicit Carlos targets fail with `403 forbidden` without the grant. An
-ungranted `all` search narrows to registered non-Carlos agents; when none
-remain it fails closed. Nebartva authority failures and malformed decisions
-fail closed rather than silently narrowing. Revocation applies on the next
-request. Local `buckets`, `grants`, and `readers` config settings are
-removed and rejected by strict configuration validation. Bearer-only service
-mode cannot access the `carlos` namespace.
+Explicit Carlos targets fail with `403 forbidden` and the message
+`Nebartva memory.carlos grant required` without the grant. An `all` search
+never includes Carlos; it narrows to registered non-Carlos agents, and when
+none remain it fails closed. Search Carlos explicitly with
+`agents: ["carlos"]`. Nebartva authority failures and malformed decisions fail
+closed rather than silently narrowing. Revocation applies on the next request.
+Local `buckets`, `grants`, and `readers` config settings are removed and
+rejected by strict configuration validation. Bearer-only service mode cannot
+access the `carlos` namespace.
 
 ## MCP access for other agents
 
