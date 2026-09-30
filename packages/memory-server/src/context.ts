@@ -1,4 +1,4 @@
-import { curatedEntries, sha256, type NoteDocument, type NoteRepository } from '@oripoto/memory-core';
+import { artifactEntries, sha256, type NoteDocument, type NoteRepository } from '@oripoto/memory-core';
 
 function calendarDay(timezone: string, now: Date) {
   const parts = new Intl.DateTimeFormat('en-US', { timeZone: timezone, year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(now);
@@ -8,8 +8,9 @@ function calendarDay(timezone: string, now: Date) {
 
 function trustedBody(note: NoteDocument): string {
   const trusted = (origin: string) => origin === 'owner' || origin === 'agent';
-  if (note.path !== 'MEMORY.md') return trusted(note.metadata.provenance.originClass) ? note.body : '';
-  return curatedEntries(note.body).filter(entry => note.entries.some(metadata =>
+  const entryDaily = /^memory[/][0-9]{4}-[0-9]{2}-[0-9]{2}[.]md$/.test(note.path) && note.entryArtifact;
+  if (note.path !== 'MEMORY.md' && !entryDaily) return trusted(note.metadata.provenance.originClass) ? note.body : '';
+  return artifactEntries(note.path, note.body).filter(entry => note.entries.some(metadata =>
     metadata.key === entry.key && metadata.text_hash === entry.text_hash && trusted(metadata.provenance.originClass),
   )).map(entry => entry.text).join('\n\n');
 }
@@ -41,6 +42,14 @@ export function buildContext(params: { notes: NoteRepository; agent: string; tim
     if (budget < marker.length) return marker.slice(0, budget).join('');
     return points.slice(0, budget - marker.length).join('') + marker.join('');
   };
-  const text = render(['MEMORY.md'], curatedBudget) + render([`memory/${today}.md`, `memory/${yesterday}.md`], Math.min(4000, total - curatedBudget));
+  const dailyPaths = (date: string) => {
+    const canonical = `memory/${date}.md`;
+    const prefix = `memory/${date}-`;
+    return [...documents.keys()].filter(path => path === canonical ||
+      (path.startsWith(prefix) && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}[.]md$/.test(path.slice(prefix.length))))
+      .sort((a, b) => a === canonical ? -1 : b === canonical ? 1 :
+        documents.get(b)!.metadata.created_at.localeCompare(documents.get(a)!.metadata.created_at) || a.localeCompare(b));
+  };
+  const text = render(['MEMORY.md'], curatedBudget) + render([...dailyPaths(today), ...dailyPaths(yesterday)], Math.min(4000, total - curatedBudget));
   return { agent_id: params.agent, text, truncated, revision: sha256(JSON.stringify(revisions)), generated_at: now.toISOString() };
 }

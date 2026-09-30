@@ -51,6 +51,7 @@ import {
   type ShortTermRecallEntry,
 } from "./short-term-promotion-types.js";
 import {
+  buildClaimHash,
   isContaminatedDreamingSnippet,
   normalizeSnippet,
   toFiniteNonNegativeInt,
@@ -134,6 +135,19 @@ function formatPromotedSnippetForMemory(rawSnippet: string, maxTokens: number): 
     .replace(/^[-*+] +/, "")
     .trim();
   return truncatePromotedSnippet(normalized || "(no snippet captured)", maxTokens);
+}
+
+/** Whether the marker-keyed section of MEMORY.md contains the complete claim. */
+function promotionSectionContains(existingMemory: string, key: string, expected: string): boolean {
+  const marker = `<!-- openclaw-memory-promotion:${key} -->`;
+  const start = existingMemory.indexOf(marker);
+  if (start === -1) return false;
+  const rest = existingMemory.slice(start + marker.length).trimStart();
+  // The marker belongs to the following entry, never to a later unrelated
+  // bullet, heading or promotion marker whose text happens to match.
+  const end = rest.search(/\n(?:#{1,6}[ \t]|[-*+][ \t]|<!-- openclaw-memory-promotion:)/);
+  const section = end >= 0 ? rest.slice(0, end) : rest;
+  return normalizeSnippet(section).includes(expected);
 }
 
 function withTrailingNewline(content: string): string {
@@ -229,6 +243,39 @@ export async function applyShortTermPromotions(
 ): Promise<ApplyShortTermPromotionsResult> {
   const workspaceDir = options.workspaceDir.trim();
   const nowMs = resolveMemoryCoreNowMs(options.nowMs);
+  // Optional fail-closed full-claim resolution (trusted saved-fact
+  // consolidation). The supplied text is never trusted blindly: it must hash
+  // to the authoritative store entry's full-text claimHash.
+  const fullSourceClaims = options.fullSourceClaims;
+  const fullClaimSnippets = new Map<string, string>();
+  const fullClaimRejections = new Map<string, string>();
+  const resolveFullSourceClaim = (entry: {
+    key: string;
+    path: string;
+    claimHash?: string;
+  }): string | undefined => {
+    if (!fullSourceClaims) return undefined;
+    if (!entry.claimHash) {
+      fullClaimRejections.set(entry.key, "full source claim unavailable");
+      return undefined;
+    }
+    let resolved: string | undefined;
+    try {
+      resolved = fullSourceClaims({ key: entry.key, path: entry.path, claimHash: entry.claimHash });
+    } catch {
+      resolved = undefined;
+    }
+    if (typeof resolved === "string" && resolved.length > 0) {
+      if (buildClaimHash(resolved) === entry.claimHash) {
+        fullClaimSnippets.set(entry.key, resolved);
+        return resolved;
+      }
+      fullClaimRejections.set(entry.key, "full source claim hash mismatch");
+      return undefined;
+    }
+    fullClaimRejections.set(entry.key, "full source claim unavailable");
+    return undefined;
+  };
   const nowIso = resolveMemoryCoreTimestamp(nowMs);
   const limit = Number.isFinite(options.limit)
     ? Math.max(0, Math.floor(options.limit as number))
@@ -260,6 +307,9 @@ export async function applyShortTermPromotions(
   );
   const currentCandidates = options.candidates.map((candidate) => {
     const entry = store.entries[candidate.key];
+    if (fullSourceClaims && !entry) {
+      fullClaimRejections.set(candidate.key, "full source claim unavailable");
+    }
     const authoritative = entry
       ? withAuthoritativeProvenance(
           {
@@ -267,7 +317,7 @@ export async function applyShortTermPromotions(
             path: entry.path,
             startLine: entry.startLine,
             endLine: entry.endLine,
-            snippet: entry.snippet,
+            snippet: resolveFullSourceClaim(entry) ?? entry.snippet,
           },
           entry.provenance,
         )
@@ -277,6 +327,20 @@ export async function applyShortTermPromotions(
     return withDailyFileQuarantine(authoritative, dailyProvenanceByPath);
   });
   const rejectionReasons = new Map<string, string>();
+  const hasCompleteClaimOutput = (candidate: PromotionCandidate, content: string, keyed = false): boolean => {
+    if (!fullSourceClaims) return true;
+    const fullClaim = fullClaimSnippets.get(candidate.key);
+    const expected = fullClaim === undefined ? "" : normalizeSnippet(fullClaim).replace(/^[-*+] +/, "").trim();
+    return expected.length > 0 && (keyed
+      ? promotionSectionContains(content, candidate.key, expected)
+      : normalizeSnippet(content).includes(expected));
+  };
+  const filterCompleteExistingClaims = (candidates: PromotionCandidate[], content: string, markers: Set<string>) =>
+    candidates.filter((candidate) => {
+      if (!markers.has(candidate.key) || hasCompleteClaimOutput(candidate, content, true)) return true;
+      rejectionReasons.set(candidate.key, "full source claim incomplete in existing memory");
+      return false;
+    });
   const eligible = currentCandidates.filter((candidate) => {
     const latest = store.entries[candidate.key];
     const queryCount = Math.max(candidate.uniqueQueries, candidate.recallDays.length);
@@ -284,7 +348,9 @@ export async function applyShortTermPromotions(
     // consolidation): recall frequency must never launder externally-derived
     // content into MEMORY.md. Workspace memory files index as 'agent', so
     // legitimate daily-note candidates stay eligible.
-    const reason = isPromotionOriginBlocked(candidate)
+    const reason = fullClaimRejections.get(candidate.key)
+      ? fullClaimRejections.get(candidate.key)
+      : isPromotionOriginBlocked(candidate)
       ? `origin filter (${candidate.provenance?.originClass})`
       : options.consolidation && (!latest || !isConsolidationCandidateEligible(candidate))
         ? "consolidation origin/session filter"
@@ -322,6 +388,30 @@ export async function applyShortTermPromotions(
     // contamination check, and the origin block above. Rehydration is meant to
     // reshape the snippet (capping, heading context, moved lines), so we do not
     // additionally require the rehydrated text to equal the stored recall.
+    const fullClaim = fullClaimSnippets.get(candidate.key);
+    const fullClaimComplete =
+      fullClaim !== undefined &&
+      rehydrated !== null &&
+      normalizeSnippet(rehydrated?.snippet ?? "").includes(normalizeSnippet(fullClaim));
+    if (fullClaim !== undefined && !fullClaimComplete) {
+      // Never checkpoint a partial rendering of a validated full claim.
+      rejectionReasons.set(candidate.key, "source content incomplete for claim");
+      continue;
+    }
+    if (fullClaim !== undefined) {
+      // The display cap applies to the formatted output, not the claim: verify
+      // the ACTUAL formatted snippet still carries the complete claim (heading
+      // context and leading-list-marker normalization allowed).
+      const expected = normalizeSnippet(fullClaim).replace(/^[-*+] +/, "").trim();
+      const formatted = formatPromotedSnippetForMemory(
+        rehydrated?.snippet ?? "",
+        options.maxPromotedSnippetTokens ?? DEFAULT_MEMORY_DEEP_DREAMING_MAX_PROMOTED_SNIPPET_TOKENS,
+      );
+      if (expected.length > 0 && !normalizeSnippet(formatted).includes(expected)) {
+        rejectionReasons.set(candidate.key, "full source claim exceeds display budget");
+        continue;
+      }
+    }
     if (
       sourceFingerprintBefore === sourceFingerprintAfter &&
       rehydrated &&
@@ -419,6 +509,10 @@ export async function applyShortTermPromotions(
       for (const candidate of rehydratedSelected) {
         const entry = latestStore.entries[candidate.key];
         if (!entry) {
+          if (fullSourceClaims) {
+            rejectionReasons.set(candidate.key, "full source claim unavailable");
+            continue;
+          }
           const wasDirectCandidate =
             !options.consolidation &&
             plannedStoreEntryFingerprints.get(candidate.key) ===
@@ -446,6 +540,18 @@ export async function applyShortTermPromotions(
         if (storeChanged || sourceChanged) {
           continue;
         }
+        if (fullSourceClaims) {
+          // Re-validate the complete-claim handoff against the locked store by
+          // resolving again: no verified full text, no promotion, no checkpoint.
+          const fullClaim = resolveFullSourceClaim(entry);
+          if (fullClaim === undefined) {
+            rejectionReasons.set(
+              candidate.key,
+              fullClaimRejections.get(candidate.key) ?? "full source claim unavailable",
+            );
+            continue;
+          }
+        }
         const currentCandidate = withAuthoritativeProvenance(candidate, entry.provenance);
         if (options.consolidation && !isConsolidationCandidateEligible(currentCandidate)) {
           continue;
@@ -462,6 +568,25 @@ export async function applyShortTermPromotions(
         throw err;
       });
       existingMarkers = new Set(extractPromotionKeys(existingMemory));
+      if (fullSourceClaims) {
+        // A promotion marker alone is not a receipt: the marker's existing
+        // section must contain the complete validated claim output (crash
+        // recovery may have left a partial section). Otherwise conservatively
+        // reject — MEMORY.md bytes unchanged, no promotedAt checkpoint.
+        const incomplete = new Set<string>();
+        for (const candidate of authoritativeSelected) {
+          if (!existingMarkers.has(candidate.key)) continue;
+          const fullClaim = fullClaimSnippets.get(candidate.key);
+          const expected = fullClaim === undefined ? "" : normalizeSnippet(fullClaim).replace(/^[-*+] +/, "").trim();
+          if (expected.length === 0 || !promotionSectionContains(existingMemory, candidate.key, expected)) {
+            rejectionReasons.set(candidate.key, "full source claim incomplete in existing memory");
+            incomplete.add(candidate.key);
+          }
+        }
+        for (let index = authoritativeSelected.length - 1; index >= 0; index--) {
+          if (incomplete.has(authoritativeSelected[index]!.key)) authoritativeSelected.splice(index, 1);
+        }
+      }
       alreadyWritten = authoritativeSelected.filter((candidate) =>
         existingMarkers.has(candidate.key),
       );
@@ -497,6 +622,13 @@ export async function applyShortTermPromotions(
             ),
           });
         }
+      }
+      if (consolidationResult && toAppend.some((candidate) =>
+        !hasCompleteClaimOutput(candidate, consolidationResult!.content))) {
+        options.consolidation?.logger.warn(
+          "memory-core: consolidation omitted a complete source claim; using append-only fallback.",
+        );
+        consolidationResult = null;
       }
       if (consolidationResult) {
         try {
@@ -552,12 +684,9 @@ export async function applyShortTermPromotions(
           consolidationResult = null;
           existingMemory = await readMemoryContent(memoryWritePath);
           existingMarkers = new Set(extractPromotionKeys(existingMemory));
-          alreadyWritten = authoritativeSelected.filter((candidate) =>
-            existingMarkers.has(candidate.key),
-          );
-          toAppend = authoritativeSelected.filter(
-            (candidate) => !existingMarkers.has(candidate.key),
-          );
+          const currentSelected = filterCompleteExistingClaims(authoritativeSelected, existingMemory, existingMarkers);
+          alreadyWritten = currentSelected.filter((candidate) => existingMarkers.has(candidate.key));
+          toAppend = currentSelected.filter((candidate) => !existingMarkers.has(candidate.key));
           successfulCandidates.clear();
           for (const candidate of alreadyWritten) {
             successfulCandidates.set(candidate.key, candidate);

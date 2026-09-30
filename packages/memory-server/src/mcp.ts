@@ -87,7 +87,7 @@ export async function handleMemoryMcp(options: HttpOptions, agent: string, reque
   }));
   server.registerTool('memory_get', { description: 'Read a memory file with line pagination. Defaults to self; agent selects an explicit foreign namespace.', inputSchema: api.getRequest, outputSchema: api.getResponse, annotations: read }, input => result(async () => { const target = own(input.agent); if (target === CARLOS_AGENT_ID) await requireCarlos(); return options.notes.get(target, input.path, input); }));
   server.registerTool('memory_write', {
-    description: 'Create, append or replace your own memory. Omit path to create a service-named note; explicit create paths must be MEMORY.md or memory/YYYY-MM-DD.md. Updates require the current expected_revision. Optional tags classify notes for search. Set agent to carlos for a granted write: fact-note creates only (no path, no append or replace).',
+    description: 'Create, append or replace your own memory. Omit path to append a tagged fact entry to the service-chosen memory/YYYY-MM-DD.md daily journal (receipt ID and deletion apply to the whole journal); explicit create paths must be MEMORY.md or memory/YYYY-MM-DD.md. Updates require the current expected_revision. Optional tags classify notes for search. Set agent to carlos for a granted write: fact-note creates only (no path, no append or replace).',
     inputSchema: api.writeRequest.safeExtend({ request_id: requestId }), outputSchema: api.writeResponse,
     annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: false },
   }, ({ request_id, ...input }) => result(async () => {

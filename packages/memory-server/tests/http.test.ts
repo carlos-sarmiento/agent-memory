@@ -28,6 +28,15 @@ it('uses real HTTP authentication and shared client for default-self, explicit f
   const invalid=await fetch(baseUrl+'/v1/write',{method:'POST',headers:{authorization:`Bearer ${agents.a.token}`,'content-type':'application/json','idempotency-key':'spoof'},body:JSON.stringify({operation:'create',agent:'b',content:'Spoof'})});expect(invalid.status).toBe(403);
   expect((await fetch(baseUrl+'/v1/dream',{method:'POST',headers:{authorization:`Bearer ${agents.a.token}`,'content-type':'application/json','idempotency-key':'no-dream-configured'},body:'{}'})).status).toBe(503);
   expect((await fetch(baseUrl+'/v1/identity')).status).toBe(401);
+  const leading='---\ntitle: Example\n---\nA verbatim HTTP fact.';
+  const journal=await a.write({operation:'create',content:leading,tags:['http-journal']},{requestId:'delimiter-create'});
+  expect(notes.read('a',journal.path).body.trim()).toBe(leading);
+  expect((await a.context()).text).toContain('A verbatim HTTP fact.');
+  const replacement='---\nAn unclosed horizontal-rule fact.';
+  const revised=await a.write({operation:'replace',path:journal.path,content:replacement,expected_revision:journal.revision},{requestId:'delimiter-replace'});
+  expect(notes.read('a',revised.path).entryArtifact).toBe(true);
+  expect(notes.read('a',revised.path).body.trim()).toBe(replacement);
+  expect(await a.write({operation:'replace',path:journal.path,content:replacement,expected_revision:journal.revision},{requestId:'delimiter-replace'})).toEqual(revised);
  }finally{server.closeAllConnections();await new Promise<void>((resolve,reject)=>server.close(error=>error?reject(error):resolve()));await index.close();await store.close();await rm(root,{recursive:true,force:true});}
 });
 

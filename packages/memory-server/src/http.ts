@@ -52,7 +52,8 @@ export function createMemoryHttpServer(options:HttpOptions){
  if(!options.nebartva && new Set(tokens.map(value=>value.hash.toString('hex'))).size!==tokens.length)throw new Error('Agent tokens must be unique');
  const server=createServer((request,response)=>{void(async()=>{
   const url=new URL(request.url??'/','http://memory.local');
-  if(url.search&&!(request.method==='GET'&&url.pathname==='/v1/context'))throw new MemoryError('validation','Query parameters are not supported');
+  const scopedJobs=request.method==='GET'&&url.pathname==='/ui/api/jobs'&&[...url.searchParams.keys()].length===1&&url.searchParams.has('agent');
+  if(url.search&&!(request.method==='GET'&&url.pathname==='/v1/context')&&!scopedJobs)throw new MemoryError('validation','Query parameters are not supported');
   if(request.method==='GET'&&(url.pathname==='/health'||url.pathname==='/ready')){const ready=options.ready?.()??true;encode(response,url.pathname==='/ready'&&!ready?503:200,{ready});return;}
   if(url.pathname==='/ui'||url.pathname.startsWith('/ui/')){if(!options.dashboard)throw new MemoryError('not_found','Unknown route');await handleDashboard(request,response,url,options.dashboard);return;}
   if(url.pathname==='/grants/validate' && options.nebartva && request.method==='POST'){encode(response,200,options.nebartva.validate(request,await body(request)));return;}

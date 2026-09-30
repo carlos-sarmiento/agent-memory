@@ -80,7 +80,13 @@ the `carlos` identity) asks only for `memory.carlos`; every other request asks
 only for `memory.access`.
 
 Every Carlos write must be a fact-note create without an explicit path or ID;
-append, replace, and targeted create remain forbidden.
+append, replace, and targeted create remain forbidden. Pathless creates append
+service-owned entries to one `memory/YYYY-MM-DD.md` journal per local day, with
+independent tags and provenance. The receipt identifies the daily document, not
+an individual fact. Deletion remains revision-checked whole-document deletion;
+it removes the entire daily journal, not just the last appended entry. Existing
+UUID-suffixed fact files are not renamed or deleted and remain readable,
+searchable, and included in recent context within its existing budget.
 
 Explicit Carlos targets fail with `403 forbidden` and the message
 `Nebartva memory.carlos grant required` without the grant. An `all` search
@@ -113,8 +119,24 @@ email claim from the OIDC provider's auth response. Preserve that configuration;
 proxy that forwards client-supplied identity headers is not safe for this UI.
 The app also verifies the proxy's TCP source address on every Carlos request.
 Dashboard access does not issue a Nebartva agent grant; REST/MCP still require
-`memory.carlos`. The dashboard's manual Carlos dream action remains disabled
-until a Carlos dream source is configured.
+`memory.carlos`. In Nebartva mode, enabled dreaming includes Carlos as a
+protected saved-fact source: it does not use an AgentsView identity or machine.
+Carlos uses the service dreaming timezone unless explicitly configured
+otherwise. Existing UUID-suffixed notes are not renamed or deleted. Personal
+dreaming can backfill their trusted saved facts into `MEMORY.md` in bounded
+batches (ten facts per run by default); the originals remain authoritative
+source records. Imported, unattested, or externally tampered notes remain
+quarantined, never automatically trusted to make a backfill succeed. After
+an approved deployment, snapshot first, run the protected Carlos dream,
+inspect its manifest and backlog reason, and verify original hashes before
+continuing the backlog. Any historical note lacking verifiable write
+provenance requires separate owner review and attestation.
+
+The verified owner can run a Carlos dream through the dashboard;
+the scheduler also targets the bucket. Ordinary REST/MCP writers still cannot
+rewrite Carlos `MEMORY.md`. Dreaming owns cumulative curation, and deferred or
+failed runs are not reported as successful jobs. Recent dream operations are
+scoped to the selected namespace rather than displayed as another agent's work.
 
 ## MCP access for other agents
 

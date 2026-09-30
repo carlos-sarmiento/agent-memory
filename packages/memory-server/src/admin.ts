@@ -37,7 +37,16 @@ export class AdminJobs {
     this.tail = this.tail.catch(() => {}).then(async () => {
       if (this.stopping) return;
       job.state = 'running'; await this.save(job);
-      try { job.result = await work(); job.state = 'succeeded'; } catch (error) { job.state = 'failed'; job.error = error instanceof MemoryError ? `${error.code}: ${error.message}` : 'Admin operation failed'; }
+      try {
+        job.result = await work(); job.state = 'succeeded';
+        if (job.operation === 'dream' && job.result && typeof job.result === 'object') {
+          const outcome = job.result as { state?: unknown; reason?: unknown };
+          if (outcome.state === 'failed' || outcome.state === 'deferred') {
+            job.state = 'failed';
+            job.error = typeof outcome.reason === 'string' ? outcome.reason : 'Dream did not complete';
+          }
+        }
+      } catch (error) { job.state = 'failed'; job.error = error instanceof MemoryError ? `${error.code}: ${error.message}` : 'Admin operation failed'; }
       job.completed_at = new Date().toISOString(); await this.save(job);
     });
     // Keep a handled chain even if canonical storage fails during job completion.

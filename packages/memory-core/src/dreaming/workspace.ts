@@ -3,7 +3,7 @@ import { join,resolve,relative } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { MemoryError } from '../errors.js';
 import { MarkdownStore,type Snapshot } from '../storage/store.js';
-import { NoteRepository,artifactEntries,type NoteDocument,type NoteMetadata,type EntryMetadata } from '../storage/notes.js';
+import { NoteRepository,artifactEntries,isDailyNotePath,journalArtifactPayload,type NoteDocument,type NoteMetadata,type EntryMetadata } from '../storage/notes.js';
 import { parseMarkdown,renderMarkdown,encodeRecord,decodeRecord,sha256,compareCodePoints,agentIdSchema,type Provenance } from '../storage/markdown.js';
 import { safePath } from '../storage/paths.js';
 import { bindDreamWorkspace } from './state.js';
@@ -84,12 +84,13 @@ export class DreamWorkspace{
     const record=decodeRecord(view);if(record.agent!==this.agent)throw new MemoryError('forbidden','Dream state belongs to another agent');changes.set(prefix+path,view);continue;
    }
    const previous=this.documents.get(path);let content=view;
-   if(ordinary(path)){
+   const entryDaily=/^memory[/][0-9]{4}-[0-9]{2}-[0-9]{2}[.]md$/.test(path)&&previous?.entryArtifact===true;
+   if(ordinary(path)&&!entryDaily){
     const leading=previous?parseMarkdown(previous.content).prefixLines:0;
     if(leading&&!view.startsWith('\n'.repeat(leading)))throw new MemoryError('storage','Dream output changed the protected metadata line offsets');
     const metadata:NoteMetadata=previous?{...previous.metadata,updated_at:timestamp}:{schema_version:1,id:randomUUID(),agent_id:this.agent,tags:[],created_at:timestamp,updated_at:timestamp,provenance:{...authored,originClass:'system'}};
     content=previous?(leading?renderAtOriginalLines(metadata,view.slice(leading),leading):view):renderMarkdown(metadata,view);
-   }else if(artifact(path)){
+   }else if(artifact(path)||entryDaily){
     const priorMetadata=previous?.entries??[];const previousEntries=artifactEntries(path,previous?.body??'');
     const appliedPlans=plans.filter(plan=>plan.content===view);
     const entries:EntryMetadata[]=artifactEntries(path,view).map(entry=>{
@@ -100,15 +101,19 @@ export class DreamWorkspace{
       const candidate=recalled.get(op.candidateKey);if(candidate&&!sourceRecords.includes(candidate))sourceRecords.push(candidate);
       for(const prior of previousEntries)if(op.priorEntries.includes(prior.text)){const metadata=priorMetadata.find(value=>value.key===prior.key&&value.text_hash===prior.text_hash);if(metadata)inherited.push(metadata);}
      }
-     const sourceDocs=sourceRecords.map(value=>this.documents.get(value.path)).filter((value):value is NoteDocument=>!!value);
-     return{key:entry.key,text_hash:entry.text_hash,tags:union([...sourceDocs.flatMap(value=>value.metadata.tags),...inherited.flatMap(value=>value.tags)]),provenance:path==='DREAMS.md'?authored:mergeOrigins([...sourceRecords.map(value=>value.provenance??unknown),...inherited.map(value=>value.provenance)]),sources:union([...sourceRecords.map(value=>value.path),...inherited.flatMap(value=>value.sources)])};
+     const sourceTags=sourceRecords.flatMap(record=>{
+      const doc=this.documents.get(record.path);if(!doc)return[];
+      if(!doc.entryArtifact||!isDailyNotePath(doc.path))return doc.metadata.tags;
+      return artifactEntries(doc.path,doc.body).filter(source=>source.startLine<=record.endLine&&source.endLine>=record.startLine).flatMap(source=>doc.entries.find(value=>value.key===source.key&&value.text_hash===source.text_hash)?.tags??[]);
+     });
+     return{key:entry.key,text_hash:entry.text_hash,tags:union([...sourceTags,...inherited.flatMap(value=>value.tags)]),provenance:path==='DREAMS.md'?authored:mergeOrigins([...sourceRecords.map(value=>value.provenance??unknown),...inherited.map(value=>value.provenance)]),sources:union([...sourceRecords.map(value=>value.path),...inherited.flatMap(value=>value.sources)])};
     });
     const metadata:NoteMetadata={schema_version:1,id:previous?.metadata.id??randomUUID(),agent_id:this.agent,tags:union(entries.flatMap(entry=>entry.tags)),created_at:previous?.metadata.created_at??timestamp,updated_at:timestamp,provenance:mergeOrigins(entries.map(entry=>entry.provenance))};
-    changes.set(prefix+`.state/artifacts/${sha256(path)}.md`,encodeRecord(this.agent,'artifact',path,{...metadata,entries}));
+    changes.set(prefix+`.state/artifacts/${sha256(path)}.md`,encodeRecord(this.agent,'artifact',path,entryDaily?journalArtifactPayload(metadata,entries,content):{...metadata,entries}));
    }else if(!/^memory\/dreaming\/(light|rem|deep)\/\d{4}-\d{2}-\d{2}\.md$/.test(path))throw new MemoryError('forbidden','Unexpected dream artifact path');
    changes.set(prefix+path,content);
    const provenance=previous?.metadata.provenance??authored;
-   const ledger=canonicalArtifactProvenanceChange({agent:this.agent,path,before:previous?.parserView??'',after:ordinary(path)?parseMarkdown(content).parserView:content,provenance,snapshot:this.expected});if(ledger)changes.set(...ledger);
+   const ledger=canonicalArtifactProvenanceChange({agent:this.agent,path,before:previous?.parserView??'',after:ordinary(path)&&!entryDaily?parseMarkdown(content).parserView:content,provenance,snapshot:this.expected});if(ledger)changes.set(...ledger);
   }
   for(const path of this.baseline.keys())if(path.startsWith('memory/.dreams/session-corpus/')||!files.has(path))changes.set(prefix+path,null);
   return changes;

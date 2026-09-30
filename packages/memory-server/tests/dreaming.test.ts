@@ -5,6 +5,8 @@ import { expect, it, vi } from 'vitest';
 import { MarkdownStore, NoteRepository, DreamWorkspace, MemoryError } from '@oripoto/memory-core';
 import { recordShortTermRecalls } from '../../memory-core/dist/upstream/short-term-promotion-record.js';
 import { DreamRunner } from '../src/dreaming.js';
+import { buildContext } from '../src/context.js';
+import { assertCarlosFactWrite } from '../src/carlos.js';
 const history = { load: async () => [] } as never;
 const logger = { info() {}, warn() {}, error() {} };
 const upstream = { phases: { light: { enabled: false }, rem: { enabled: false }, deep: { enabled: true } } };
@@ -38,6 +40,33 @@ it('keeps writes live during inference, retries fresh snapshots, coalesces a que
     expect(notes.read('b', 'MEMORY.md').body).toContain('Glacier');
     expect(await readdir(scratchRoot)).toEqual([]);
   } finally { resume.resolve(); await runner.close(); await store.close(); await rm(root, { recursive: true, force: true }); }
+}, 30000);
+
+it('consolidates saved Carlos facts without a conversation machine or synthetic search recalls', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'dream-personal-')); const store = await MarkdownStore.open(join(root, 'repo'));
+  const notes = new NoteRepository(store); const scratchRoot = join(root, 'scratch');
+  const load = vi.fn(async () => { throw new Error('A personal bucket has no AgentsView conversation identity'); });
+  const runner = new DreamRunner({ store, history: { load } as never, scratchRoot, agents: { carlos: { source: 'notes', timezone: 'America/Chicago' } }, upstream, logger, complete: async () => ({ text: 'Invalid inference; use loss-preserving deterministic fallback.' }) });
+  try {
+    const fact = await notes.write('carlos', { operation: 'create', content: 'Owner prefers encrypted backups.', tags: ['backup'] }, 'personal-a');
+    await notes.write('carlos', { operation: 'create', content: 'Owner prefers restore drills on Fridays.', tags: ['schedule'] }, 'personal-b');
+    const original = notes.read('carlos', fact.path).content;
+    expect(runner.status('carlos').enabled).toBe(true); expect(runner.status('not-configured').enabled).toBe(false);
+    const result = await runner.run('carlos'); expect(result.state).toBe('succeeded'); expect(result.applied).toBeGreaterThan(0);
+    expect(load).not.toHaveBeenCalled();
+    const curated = notes.read('carlos', 'MEMORY.md');
+    expect(curated.body).toContain('encrypted backups'); expect(curated.body).toContain('restore drills');
+    const { artifactEntries } = await import('@oripoto/memory-core');
+    for (const [text, tag] of [['encrypted backups', 'backup'], ['restore drills', 'schedule']]) {
+      const entry = artifactEntries('MEMORY.md', curated.body).find(value => value.text.includes(text!));
+      expect(curated.entries.find(value => value.key === entry?.key)?.tags).toEqual([tag]);
+    }
+    expect(buildContext({ notes, agent: 'carlos' }).text).toContain('MEMORY.md');
+    expect(notes.read('carlos', fact.path).content).toBe(original);
+    expect(notes.list('nova').documents).toEqual([]);
+    expect(() => assertCarlosFactWrite({ operation: 'append', path: 'MEMORY.md', content: 'Override curated facts' })).toThrow();
+    expect(await readdir(scratchRoot)).toEqual([]);
+  } finally { await runner.close(); await store.close(); await rm(root, { recursive: true, force: true }); }
 }, 30000);
 
 it('cancels outstanding inference at the sweep deadline without publishing scratch fallback effects', async () => {

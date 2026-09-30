@@ -4,20 +4,27 @@ import { z } from 'zod';
 import { MemoryError } from '../errors.js';
 import { splitCuratedMarkdownEntries } from '../upstream/host/chunking.js';
 import { MarkdownStore, type Snapshot } from './store.js';
-import { agentIdSchema, provenanceSchema, normalizeTags, sha256, parseMarkdown, renderMarkdown, encodeRecord, decodeRecord, type Provenance, compareCodePoints } from './markdown.js';
+import { agentIdSchema, provenanceSchema, normalizeTags, sha256, parseMarkdown, renderMarkdown, encodeRecord, decodeRecord, type Provenance, type MarkdownParts, compareCodePoints } from './markdown.js';
 import { validateRelativePath } from './paths.js';
 
 const metadataSchema = z.strictObject({ schema_version: z.literal(1), id: z.string().uuid(), agent_id: agentIdSchema, tags: z.array(z.string()), created_at: z.string().datetime(), updated_at: z.string().datetime(), provenance: provenanceSchema });
 const entrySchema = z.strictObject({ key: z.string(), text_hash: z.string(), tags: z.array(z.string()), provenance: provenanceSchema, sources: z.array(z.string()).default([]) });
-const artifactSchema = metadataSchema.extend({ entries: z.array(entrySchema).default([]) });
+const artifactSchema = metadataSchema.extend({ entries: z.array(entrySchema).default([]), format: z.enum(['journal']).optional(), body_hash: z.string().optional() });
 export type NoteMetadata = z.infer<typeof metadataSchema>;
 export type EntryMetadata = z.infer<typeof entrySchema>;
-export interface NoteDocument { agent: string; path: string; metadata: NoteMetadata; revision: string; content: string; body: string; parserView: string; entries: EntryMetadata[] }
+/** Sidecar discriminator identifying the journal artifact format; body_hash pins the exact bytes the writer produced. */
+export const JOURNAL_ARTIFACT_FORMAT = 'journal' as const;
+export function journalArtifactPayload(metadata: NoteMetadata, entries: EntryMetadata[], body: string) {
+  return { ...metadata, entries, format: JOURNAL_ARTIFACT_FORMAT, body_hash: sha256(body) };
+}
+export interface NoteDocument { agent: string; path: string; metadata: NoteMetadata; revision: string; content: string; body: string; parserView: string; entries: EntryMetadata[]; entryArtifact: boolean }
 export interface NoteWrite { operation: 'create' | 'replace' | 'append'; path?: string; id?: string; content: string; tags?: string[]; expected_revision?: string }
 export interface WriteContext { sessionKind?: Provenance['sessionKind']; now?: Date; timezone?: string; indexAfterCommit?:()=>Promise<boolean> }
 const epoch = '1970-01-01T00:00:00.000Z';
 const unknownOrigin: Provenance = { originClass: 'untrusted', sessionKind: 'unknown', observedAt: 0 };
 const dateOnly = /^memory\/\d{4}-\d{2}-\d{2}\.md$/;
+/** Canonical daily journal paths; date-suffixed legacy names stay ordinary notes. */
+export function isDailyNotePath(path: string): boolean { return dateOnly.test(path); }
 function validDailyDate(value: string): boolean {
   const parsed = new Date(value + 'T00:00:00.000Z');
   return Number.isFinite(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value;
@@ -59,8 +66,25 @@ export function curatedEntries(body: string): Array<{ key: string; text: string;
   }).filter(entry => entry.text.split('\n').some(line => line.trim() && !/^\s*(?:#{1,6}\s|<!--)/.test(line)));
 }
 
-/** Generated corpus lines carry independent source provenance. */
+/** A daily journal entry is one blank-separated block; journal content is stored verbatim and promotion markers carry no meaning. */
+export interface DailyEntry { key: string; text: string; text_hash: string; startLine: number; endLine: number }
+export function dailyEntries(body: string): DailyEntry[] {
+ const occurrences = new Map<string, number>();
+ const lines = body.split('\n'); const entries: DailyEntry[] = []; let start = -1;
+ const flush = (endExclusive: number) => {
+  if (start < 0) return;
+  const text = lines.slice(start, endExclusive).join('\n').trim();
+  const occurrence = occurrences.get(text) ?? 0; occurrences.set(text, occurrence + 1);
+  entries.push({ key: sha256(JSON.stringify([text, occurrence])), text, text_hash: sha256(text), startLine: start + 1, endLine: endExclusive });
+  start = -1;
+ };
+ for (let index = 0; index < lines.length; index++) { if (lines[index]!.trim() === '') flush(index); else if (start < 0) start = index; }
+ flush(lines.length);
+ return entries;
+}
+/** MEMORY.md uses the curated-entry parser, daily journals the blank-block parser; generated corpus lines carry independent source provenance. */
 export function artifactEntries(path:string,body:string){
+ if(isDailyNotePath(path))return dailyEntries(body);
  if(!path.startsWith('memory/.dreams/session-corpus/'))return curatedEntries(body);
  const occurrences=new Map<string,number>();
  return body.split('\n').flatMap((line,index)=>{const text=line.trim();if(!text)return[];const occurrence=occurrences.get(text)??0;occurrences.set(text,occurrence+1);return[{key:sha256(JSON.stringify([text,occurrence])),text,text_hash:sha256(text),startLine:index+1,endLine:index+1}];});
@@ -73,8 +97,24 @@ export class NoteRepository {
     const content = snapshot.get(pathFor(agent, path));
     if (content === undefined) throw new MemoryError('not_found', 'Memory file does not exist');
     let metadata: NoteMetadata; let entries: EntryMetadata[] = []; let metadataBytes: string | undefined;
-    const parts = parseMarkdown(content);
-    const plainArtifact = path === 'MEMORY.md' || path === 'DREAMS.md' || path.startsWith('memory/.dreams/');
+    // Journal format detection runs before frontmatter parsing so verbatim caller bytes that
+    // look like frontmatter (closed, unclosed, or metadata-shaped) stay journal body text.
+    // The sidecar format marker is authoritative; its body hash pin separates exact
+    // writer-produced bytes from external replacement, and a stale sidecar over a genuine
+    // frontmatter file keeps reading as a legacy ordinary note. Older unmarked journals
+    // (and tampered marked ones without a frontmatter block) stay journals.
+    const closedFrontmatter = /^---\r?\n[\s\S]*?\r?\n---(?:\r?\n|$)/;
+    let parts: MarkdownParts;
+    const sidecarPeek = dateOnly.test(path) ? snapshot.get(sidecar(agent, path)) : undefined;
+    if (sidecarPeek) {
+      let pinned = false;
+      try { const value = decodeRecord(sidecarPeek).value as { format?: unknown; body_hash?: unknown }; pinned = value.format === JOURNAL_ARTIFACT_FORMAT && value.body_hash === sha256(content); }
+      catch { /* malformed sidecar: the artifact branch below reports it */ }
+      if (pinned || !closedFrontmatter.test(content)) parts = { metadata: undefined, body: content, parserView: content, prefixLines: 0 };
+      else parts = parseMarkdown(content);
+    } else parts = parseMarkdown(content);
+    const dailyJournal = dateOnly.test(path) && parts.metadata === undefined && sidecarPeek !== undefined;
+    const plainArtifact = path === 'MEMORY.md' || path === 'DREAMS.md' || path.startsWith('memory/.dreams/') || dailyJournal;
     if (plainArtifact) {
       metadataBytes = snapshot.get(sidecar(agent, path));
       if (metadataBytes) {
@@ -82,7 +122,8 @@ export class NoteRepository {
         if (record.agent !== agent || record.key !== path || record.namespace !== 'artifact') throw new MemoryError('storage', 'Artifact metadata identity mismatch');
         const parsed = artifactSchema.safeParse(record.value);
         if (!parsed.success) throw new MemoryError('storage', 'Invalid artifact metadata');
-        metadata = parsed.data; entries = parsed.data.entries;
+        const { entries: parsedEntries, format: _format, body_hash: _pin, ...artifactMetadata } = parsed.data;
+        metadata = artifactMetadata; entries = parsedEntries;
       } else metadata = legacyMetadata(agent, path);
     } else if (parts.metadata === undefined) metadata = legacyMetadata(agent, path);
     else {
@@ -96,7 +137,7 @@ export class NoteRepository {
     metadata={...metadata,provenance:effectiveArtifactProvenance({agent,path,parserView:plainArtifact?content:parts.parserView,provenance:metadata.provenance,snapshot})};
     const contentHash = sha256(content);
     return { agent, path, metadata, content, body: plainArtifact ? content : parts.body, parserView: plainArtifact ? content : parts.parserView,
-      revision: metadataBytes === undefined ? contentHash : sha256(JSON.stringify([contentHash, sha256(metadataBytes)])), entries };
+      revision: metadataBytes === undefined ? contentHash : sha256(JSON.stringify([contentHash, sha256(metadataBytes)])), entries, entryArtifact: plainArtifact };
   }
   list(agent: string, snapshot: Snapshot = this.store.snapshot()): { documents: NoteDocument[]; diagnostics: Array<{ path: string; message: string }> } {
     agentIdSchema.parse(agent);
@@ -124,40 +165,52 @@ export class NoteRepository {
     const tags = request.tags === undefined ? undefined : normalizeTags(request.tags);
     return this.store.idempotent(agent, requestId, { route: 'write', request }, snapshot => {
       const now = context.now ?? new Date(); const timestamp = now.toISOString();
+      // A pathless create is a service-chosen daily journal entry, never a caller target.
+      const autoDaily = request.operation === 'create' && request.path === undefined && request.id === undefined;
       let path = request.path;
       if (request.id) path = this.list(agent, snapshot).documents.find(doc => doc.metadata.id === request.id)?.path;
       if (request.id && !path) throw new MemoryError('not_found', 'Memory ID does not exist in this agent namespace');
-      if (!path && request.operation === 'create') path = `memory/${day(now, context.timezone ?? 'America/Chicago')}-${randomUUID()}.md`;
+      if (autoDaily) path = `memory/${day(now, context.timezone ?? 'America/Chicago')}.md`;
       if (!path) throw new MemoryError('validation', 'Update requires a path or ID');
       validateRelativePath(path);
       if (!isNote(path)) throw new MemoryError('forbidden', 'Only ordinary notes and MEMORY.md are writable');
       if (dateOnly.test(path) && !validDailyDate(path.slice(7, -3))) throw new MemoryError('validation', 'Invalid daily note date');
-      if (dateOnly.test(path) && tags?.length) throw new MemoryError('validation', 'Daily notes cannot have tags; create a separate tagged note');
+      if (dateOnly.test(path) && !autoDaily && tags?.length) throw new MemoryError('validation', 'Daily notes cannot have tags; create a separate tagged note');
       if (request.operation === 'create' && request.path !== undefined && path !== 'MEMORY.md' && !dateOnly.test(path)) throw new MemoryError('validation', 'Explicit create paths must be MEMORY.md or a canonical daily note');
       const fullPath = pathFor(agent, path); const exists = snapshot.has(fullPath);
-      if (exists && request.operation === 'create') throw new MemoryError('conflict', 'Memory file already exists');
+      if (exists && request.operation === 'create' && !autoDaily) throw new MemoryError('conflict', 'Memory file already exists');
       if (!exists && request.operation !== 'create') throw new MemoryError('not_found', 'Memory file does not exist');
       const previous = exists ? this.read(agent, path, snapshot) : undefined;
       if (request.operation !== 'create' && (!request.expected_revision || request.expected_revision !== previous?.revision)) throw new MemoryError('conflict', 'Memory revision changed; read the current file before updating');
       const incoming: Provenance = { originClass: 'agent', sessionKind: context.sessionKind ?? 'unknown', observedAt: now.getTime() };
-      const origin = previous && request.operation === 'append' ? combineOrigin(previous.metadata.provenance, incoming) : incoming;
-      const body = request.operation === 'append' ? bodyWithNewline(previous!.body) + bodyWithNewline(request.content) : bodyWithNewline(request.content);
+      // An auto-daily create against an existing file is an entry append serialized by the store barrier.
+      const appending = request.operation === 'append' || (autoDaily && previous !== undefined);
+      const origin = previous && appending ? combineOrigin(previous.metadata.provenance, incoming) : incoming;
+      // Auto-daily writes and any write to an existing journal (append or replace) use the
+      // sidecar format; explicit writes to a legacy frontmatter daily note keep the bridge format.
+      const journal = dateOnly.test(path) && (autoDaily || previous?.entryArtifact === true);
+      const artifactFormat = path === 'MEMORY.md' || journal;
+      // Journal appends blank-separate entries: the blank line is the journal entry delimiter.
+      const body = appending ? bodyWithNewline(previous!.body) + (journal && previous!.body.length && !previous!.body.endsWith('\n\n') ? '\n' : '') + bodyWithNewline(request.content) : bodyWithNewline(request.content);
       const metadata: NoteMetadata = { schema_version: 1, id: previous?.metadata.id ?? randomUUID(), agent_id: agent, tags: tags ?? previous?.metadata.tags ?? [], created_at: previous?.metadata.created_at ?? timestamp, updated_at: timestamp, provenance: origin };
       const changes = new Map<string, string | null>();
-      if (path === 'MEMORY.md') {
+      if (artifactFormat) {
         const oldEntries = new Map(previous?.entries.map(entry => [entry.key, entry]) ?? []);
-        const oldText = new Set(curatedEntries(previous?.body ?? '').map(entry => entry.text_hash));
-        const entries = curatedEntries(body).map(entry => {
+        // An entry survives only when its exact occurrence key persists; a repeated text's new
+        // occurrence is a new fact with incoming authorship, while rewritten text falls back to
+        // quarantine-adjusted file provenance instead of being laundered into agent trust.
+        const oldParsed = new Set(artifactEntries(path, previous?.body ?? '').map(entry => entry.key));
+        const entries = artifactEntries(path, body).map(entry => {
           const old = oldEntries.get(entry.key);
-          const unchanged = request.operation === 'append' && oldText.has(entry.text_hash);
+          const unchanged = appending && oldParsed.has(entry.key);
           return { key: entry.key, text_hash: entry.text_hash, tags: unchanged ? old?.tags ?? previous?.metadata.tags ?? [] : tags ?? old?.tags ?? [], provenance: unchanged ? old?.provenance ?? previous?.metadata.provenance ?? unknownOrigin : incoming, sources: old?.sources ?? [] };
         });
         metadata.tags = unionTags(entries.flatMap(entry => entry.tags));
         changes.set(fullPath, body);
-        changes.set(sidecar(agent, path), encodeRecord(agent, 'artifact', path, { ...metadata, entries }));
+        changes.set(sidecar(agent, path), encodeRecord(agent, 'artifact', path, journal ? journalArtifactPayload(metadata, entries, body) : { ...metadata, entries }));
       } else changes.set(fullPath, renderMarkdown(metadata, body));
       const nextContent=changes.get(fullPath)!;
-      const artifactChange=canonicalArtifactProvenanceChange({agent,path,before:previous?.parserView??'',after:path==='MEMORY.md'?nextContent:parseMarkdown(nextContent).parserView,provenance:origin,snapshot});
+      const artifactChange=canonicalArtifactProvenanceChange({agent,path,before:previous?.parserView??'',after:artifactFormat?nextContent:parseMarkdown(nextContent).parserView,provenance:origin,snapshot});
       if(artifactChange)changes.set(...artifactChange);
       if (Buffer.byteLength(changes.get(fullPath)!) > 1048576) throw new MemoryError('too_large', 'Resulting note exceeds 1 MiB');
       const next = new Map(snapshot); for (const [key, content] of changes) { if (content === null) next.delete(key); else next.set(key, content); }

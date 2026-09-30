@@ -59,8 +59,9 @@ export const serviceConfigSchema = z.strictObject({
     if (value.nebartva ? agent.token_file !== undefined : agent.token_file === undefined) ctx.addIssue({ code: 'custom', path: ['agents', id, 'token_file'], message: 'Agent token files are required only in bearer mode and forbidden in Nebartva mode' });
   }
   if (value.dreaming.enabled && !value.inference) ctx.addIssue({ code: 'custom', path: ['inference'], message: 'Dreaming requires explicit inference configuration' });
-  if (value.dreaming.enabled && !value.agentsview) ctx.addIssue({ code: 'custom', path: ['agentsview'], message: 'Dreaming requires AgentsView conversation history' });
-  if (value.dreaming.enabled) for (const [id, agent] of Object.entries(value.agents)) if (!agent.agentsview_machine) ctx.addIssue({ code: 'custom', path: ['agents', id, 'agentsview_machine'], message: 'Dreaming agents require an AgentsView machine identity' });
+  const conversationAgents = Object.entries(value.agents).filter(([id]) => !(value.nebartva && id === 'carlos'));
+  if (value.dreaming.enabled && conversationAgents.length > 0 && !value.agentsview) ctx.addIssue({ code: 'custom', path: ['agentsview'], message: 'Dreaming requires AgentsView conversation history' });
+  if (value.dreaming.enabled) for (const [id, agent] of conversationAgents) if (!agent.agentsview_machine) ctx.addIssue({ code: 'custom', path: ['agents', id, 'agentsview_machine'], message: 'Dreaming agents require an AgentsView machine identity' });
   if (value.embeddings.enabled && (!value.embeddings.base_url || !value.embeddings.token_file || !value.embeddings.model)) ctx.addIssue({ code: 'custom', path: ['embeddings'], message: 'Enabled embeddings require URL, token file and model' });
   try { durationMs(value.reconciliation.interval); } catch { ctx.addIssue({ code: 'custom', path: ['reconciliation', 'interval'], message: 'Invalid reconciliation interval' }); }
   try {

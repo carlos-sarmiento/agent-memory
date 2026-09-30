@@ -32,7 +32,7 @@ import { ArrowLeftIcon, ArrowPathIcon, CircleStackIcon, ClockIcon, DocumentDupli
 
 interface NoteSummary { path: string; id: string; tags: string[]; updated_at: string; lines: number }
 interface NoteDetail { agent_id: string; path: string; content: string; revision: string; tags: string[] }
-interface Job { id: string; operation: string; state: 'queued'|'running'|'succeeded'|'failed'; created_at: string; error?: string }
+interface Job { id: string; operation: string; state: 'queued'|'running'|'succeeded'|'failed'; created_at: string; error?: string; result?: { reason?: string } }
 interface FileDelta { path: string; operation: 'added'|'modified'|'deleted'; before: string|null; after: string|null }
 interface DreamRun { run_id: string; agent: string; trigger: 'scheduled'|'manual'; scheduled_at: string|null; started_at: string; completed_at: string; local_date: string; candidates: number; applied: number; degraded: number; file_count: number; files?: FileDelta[] }
 interface ChangeHistory { agent_id: string; date: string|null; dates: string[]; runs: DreamRun[]; files: FileDelta[] }
@@ -131,8 +131,9 @@ function App() {
     }
   };
   const refreshJobs = async () => {
-    const current = epoch.current;
-    try { const result = await api<{jobs: Job[]}>('/jobs', { signal: requests.current.signal }); if (current === epoch.current) setJobs(result.jobs); }
+    const current = epoch.current; const target = selectedAgent.current;
+    if (!target) return;
+    try { const result = await api<{jobs: Job[]}>(`/jobs?agent=${encodeURIComponent(target)}`, { signal: requests.current.signal }); if (current === epoch.current && selectedAgent.current === target) setJobs(result.jobs); }
     catch (cause) { if (current === epoch.current && (cause as Error).name !== 'AbortError') setError((cause as Error).message); }
   };
   useEffect(() => { void refreshStatus(); void refreshJobs(); const timer = window.setInterval(() => { void refreshStatus(); void refreshJobs(); }, 15000); return () => { window.clearInterval(timer); requests.current.abort(); }; }, []);
@@ -140,6 +141,7 @@ function App() {
     if (!agent) return;
     const current = epoch.current; let active = true;
     noteRequest.current++; setNotes([]); setNote(null); setFilter(''); setMobilePane('list');
+    void refreshJobs();
     void api<{notes: NoteSummary[]}>(`/agents/${encodeURIComponent(agent)}/notes`, { signal: requests.current.signal }).then(value => {
       if (!active || current !== epoch.current || selectedAgent.current !== agent) return;
       setNotes(value.notes);
@@ -192,7 +194,7 @@ function App() {
   const snapshots = health(status?.snapshots?.enabled, status?.snapshots?.last_error);
   const reconciliation = status?.reconciliation?.last_error ? { variant: 'error' as const, label: 'Failed' } : { variant: 'success' as const, label: 'Clean' };
   const actionButtons = <>
-    <Button label={compact ? 'Dream' : `Run ${agent || 'agent'} dream`} variant="primary" icon={<MoonIcon />} isDisabled={!agent || agent === 'carlos' || !status?.ready} clickAction={() => run('dream')} />
+    <Button label={compact ? 'Dream' : `Run ${agent || 'agent'} dream`} variant="primary" icon={<MoonIcon />} isDisabled={!agent || status?.dreaming[agent]?.enabled !== true || !status?.ready} clickAction={() => run('dream')} />
     <Button label="Reindex" variant="secondary" icon={<ArrowPathIcon />} isDisabled={!status?.ready} clickAction={() => run('reindex')} />
     <Button label="Snapshot" variant="secondary" icon={<CircleStackIcon />} isDisabled={!status?.ready} clickAction={() => run('snapshot')} />
   </>;
@@ -221,7 +223,7 @@ function App() {
   const jobList = <VStack gap={3} height="100%">
     <HStack gap={2} vAlign="center"><StackItem size="fill"><Heading level={3}>Recent operations</Heading></StackItem><Button label="Refresh operations" isIconOnly icon={<ArrowPathIcon />} variant="ghost" size="sm" onClick={() => void refreshJobs()} /></HStack>
     {jobs.length ? <List density="compact" hasDividers header={<Text type="supporting">Latest background jobs</Text>}>
-      {jobs.map(job => <ListItem key={job.id} label={job.operation} description={job.error ?? new Date(job.created_at).toLocaleString()} endContent={<HStack gap={2} vAlign="center"><StatusDot variant={job.state === 'failed' ? 'error' : job.state === 'succeeded' ? 'success' : 'warning'} label={job.state} isPulsing={job.state === 'running'} /><Text type="supporting">{job.state}</Text></HStack>} />)}
+      {jobs.map(job => <ListItem key={job.id} label={job.operation} description={job.error ?? job.result?.reason ?? new Date(job.created_at).toLocaleString()} endContent={<HStack gap={2} vAlign="center"><StatusDot variant={job.state === 'failed' ? 'error' : job.state === 'succeeded' ? 'success' : 'warning'} label={job.state} isPulsing={job.state === 'running'} /><Text type="supporting">{job.state}</Text></HStack>} />)}
     </List> : <EmptyState title="No operations yet" description="Dream, reindex, and snapshot jobs will appear here." isCompact />}
   </VStack>;
   const openDream = async (run: DreamRun) => {

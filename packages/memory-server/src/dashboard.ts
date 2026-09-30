@@ -66,6 +66,7 @@ function decodePath(value: string) {
 export interface DashboardOptions {
   agents: () => string[]; notes: NoteRepository; store: MarkdownStore; jobs: AdminJobs; ready: () => boolean; status: () => Record<string, unknown>;
   carlosOperator?: { email: string; trustedProxyHost: string };
+  carlosDreaming?: boolean;
   reindex: () => Promise<unknown>; dream: (agent: string) => Promise<unknown>; snapshot: () => Promise<unknown>;
 }
 
@@ -111,7 +112,16 @@ export async function handleDashboard(request: IncomingMessage, response: Server
   // New jobs disclose only their own non-Carlos namespace to other viewers.
   if (request.method === 'GET' && url.pathname === '/ui/api/jobs') {
     const operator = await isCarlosOperator(request, options.carlosOperator);
-    json(response, 200, { jobs: options.jobs.list().filter(job => operator || job.operation !== 'dream' || (job.target !== undefined && job.target !== CARLOS_AGENT_ID)) }); return;
+    const requestedAgent = url.searchParams.get('agent');
+    const selectedAgent = requestedAgent === null ? null : decodeAgent(requestedAgent);
+    if (selectedAgent !== null) await assertVisibleAgent(selectedAgent);
+    const jobs = options.jobs.list(100).filter(job => {
+      if (!operator && job.operation === 'dream' && (job.target === undefined || job.target === CARLOS_AGENT_ID)) return false;
+      if (selectedAgent === null || job.operation !== 'dream') return true;
+      const legacyAgent = job.result && typeof job.result === 'object' ? (job.result as { agent?: unknown }).agent : undefined;
+      return (job.target ?? legacyAgent) === selectedAgent;
+    }).slice(0, 50);
+    json(response, 200, { jobs }); return;
   }
   const job = /^\/ui\/api\/jobs\/([a-f0-9-]{36})$/.exec(url.pathname);
   if (request.method === 'GET' && job) {
@@ -147,7 +157,7 @@ export async function handleDashboard(request: IncomingMessage, response: Server
     if (!options.ready()) throw new MemoryError('not_ready', 'Memory service is not ready');
     if (request.method !== 'POST') throw new MemoryError('validation', 'UI actions require POST');
     const input = await readMutation(request); let result: { job_id: string };
-    if (input.operation === 'dream') { await assertVisibleAgent(input.agent); if (input.agent === CARLOS_AGENT_ID) throw new MemoryError('not_ready', 'Carlos dashboard dreaming is not configured'); result = await options.jobs.enqueue('dream', () => options.dream(input.agent), input.agent); }
+    if (input.operation === 'dream') { await assertVisibleAgent(input.agent); if (input.agent === CARLOS_AGENT_ID && !options.carlosDreaming) throw new MemoryError('not_ready', 'Carlos dashboard dreaming is not configured'); result = await options.jobs.enqueue('dream', () => options.dream(input.agent), input.agent); }
     else if (input.operation === 'reindex') result = await options.jobs.enqueue('reindex', options.reindex);
     else result = await options.jobs.enqueue('snapshot', options.snapshot);
     json(response, 202, result); return;

@@ -159,6 +159,23 @@ export type RankShortTermPromotionOptions = {
   nowMs?: number;
 };
 
+/** Identifies one authoritative recall-store claim for full-text resolution. */
+export type FullSourceClaimRequest = {
+  /** Authoritative recall-store entry key (claim- or path-based). */
+  key: string;
+  /** Authoritative source path from the store entry. */
+  path: string;
+  /** Authoritative full-text claim hash (whitespace-normalized, pre-truncation). */
+  claimHash: string;
+};
+
+/**
+ * Returns the COMPLETE source text for a claim, or undefined when it cannot
+ * vouch for one. Callers must validate buildClaimHash(text) === claimHash
+ * before using the returned text.
+ */
+export type FullSourceClaimResolver = (request: FullSourceClaimRequest) => string | undefined;
+
 export type ApplyShortTermPromotionsOptions = {
   agentId?: string;
   workspaceAgentIds?: readonly string[];
@@ -187,6 +204,16 @@ export type ApplyShortTermPromotionsOptions = {
    * metadata.
    */
   maxPromotedSnippetTokens?: number;
+  /**
+   * Optional fail-closed resolver supplying the COMPLETE source text for a
+   * claim (used by trusted saved-fact consolidation). When supplied, every
+   * candidate backed by a store entry must resolve to full text that verifies
+   * against the authoritative entry claimHash (buildClaimHash equality);
+   * unresolved, missing-claimHash, mismatched, or partially rehydrated claims
+   * are rejected before any MEMORY.md write or promotedAt checkpoint. When
+   * omitted, existing store-snippet behavior is preserved exactly.
+   */
+  fullSourceClaims?: FullSourceClaimResolver;
   maxPriorEntryLossFraction?: number;
   consolidation?: {
     subagent?: import("./host/dreaming-completion.js").DreamingCompletion;

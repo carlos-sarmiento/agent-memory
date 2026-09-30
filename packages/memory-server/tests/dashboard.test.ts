@@ -13,7 +13,7 @@ describe('shared memory dashboard', () => {
   const cleanups: Array<() => Promise<void>> = [];
   afterEach(async () => { while (cleanups.length) await cleanups.pop()!(); });
 
-  async function fixture(carlosOperator?: { email: string; trustedProxyHost: string }) {
+  async function fixture(carlosOperator?: { email: string; trustedProxyHost: string }, carlosDreaming = false) {
     const root = await mkdtemp(join(tmpdir(), 'memory-dashboard-'));
     const store = await MarkdownStore.open(join(root, 'repo'));
     const notes = new NoteRepository(store);
@@ -32,7 +32,7 @@ describe('shared memory dashboard', () => {
     const server = createMemoryHttpServer({
       notes, index, agents: { nova: { token } }, ready: () => true,
       dashboard: {
-        agents: () => visibleAgents, carlosOperator, notes, store, jobs, ready: () => true,
+        agents: () => visibleAgents, carlosOperator, carlosDreaming, notes, store, jobs, ready: () => true,
         status: () => ({ ready: true, index: { ready: true }, dreaming: { nova: { enabled: true } }, scheduler: { enabled: true }, snapshots: { enabled: true }, reconciliation: { last_error: 'agents/carlos/private.md', diagnostics: [{ path: 'agents/carlos/private.md', message: 'private' }, { path: 'agents/nova/MEMORY.md', message: 'public' }] } }),
         reindex: async () => ({ indexed: true }), dream: async agent => ({ agent }), snapshot: async () => ({ snapshot: true }),
       },
@@ -134,6 +134,31 @@ describe('shared memory dashboard', () => {
     expect((await fetch(base + '/ui/api/jobs/' + nova.job_id)).status).toBe(200);
     expect(await list(owner)).toEqual([nova.job_id, legacy.job_id, carlos.job_id]);
     expect((await (await fetch(base + '/ui/api/jobs/' + carlos.job_id, { headers: owner })).json()).result).toEqual({ private: 'Carlos result' });
+  });
+
+  it('allows only the verified owner to run a configured Carlos dream', async () => {
+    const { base, jobs } = await fixture({ email: 'operator@example.com', trustedProxyHost: '127.0.0.1' }, true);
+    const call = (headers?: HeadersInit) => fetch(base + '/ui/api/actions', { method: 'POST', headers: { 'content-type': 'application/json', ...headers }, body: JSON.stringify({ operation: 'dream', agent: 'carlos' }) });
+    expect((await call()).status).toBe(403);
+    const response = await call({ 'x-forwarded-user': 'operator@example.com' });
+    expect(response.status).toBe(202); const { job_id } = await response.json() as { job_id: string };
+    await jobs.settled(); expect(jobs.get(job_id)).toMatchObject({ target: 'carlos', state: 'succeeded', result: { agent: 'carlos' } });
+  });
+
+  it('does not show another namespace dream as a Carlos operation', async () => {
+    const { base, jobs } = await fixture({ email: 'operator@example.com', trustedProxyHost: '127.0.0.1' });
+    const carlos = await jobs.enqueue('dream', async () => ({ agent: 'carlos', state: 'succeeded' }), 'carlos');
+    const legacyOri = await jobs.enqueue('dream', async () => ({ agent: 'nova', state: 'succeeded' }));
+    const nova = await jobs.enqueue('dream', async () => ({ agent: 'nova', state: 'succeeded' }), 'nova');
+    const global = await jobs.enqueue('snapshot', async () => ({ ready: true }));
+    await jobs.settled();
+    const owner = { 'x-forwarded-user': 'operator@example.com' };
+    const list = async (agent: string, headers?: HeadersInit) => { const response = await fetch(base + '/ui/api/jobs?agent=' + agent, { headers }); const value = await response.json() as { jobs: Array<{ id: string }> }; expect(response.status, JSON.stringify(value)).toBe(200); return value.jobs.map(job => job.id); };
+    expect(await list('carlos', owner)).toEqual([global.job_id, carlos.job_id]);
+    expect(await list('nova', owner)).toEqual([global.job_id, nova.job_id, legacyOri.job_id]);
+    expect(await list('nova')).toEqual([global.job_id, nova.job_id]);
+    expect((await fetch(base + '/ui/api/jobs?agent=carlos')).status).toBe(403);
+    expect((await fetch(base + '/ui/api/jobs?agent=unknown', { headers: owner })).status).toBe(400);
   });
 
   it('rejects a claimed owner header unless it comes from the named proxy socket', async () => {

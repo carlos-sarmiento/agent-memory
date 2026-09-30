@@ -13,6 +13,7 @@ import { DreamScheduler } from './scheduler.js';
 import { GitSnapshots } from './git.js';
 import { AgentsViewSource } from './agentsview.js';
 import { isLegacyConversationPath, purgeConversationStorage } from './storage-migration.js';
+import { CARLOS_AGENT_ID } from './carlos.js';
 
 async function listen(server: Server, port: number, host: string) {
   await new Promise<void>((resolve, reject) => { server.once('error', reject); server.listen(port, host, () => { server.off('error', reject); resolve(); }); });
@@ -26,6 +27,9 @@ async function closeServer(server?: Server) {
 }
 export async function startService(loaded: Awaited<ReturnType<typeof loadConfig>>) {
   const { config, agents } = loaded;
+  // Carlos is a protected fact namespace, not an AgentsView conversation identity.
+  if (config.nebartva && !agents[CARLOS_AGENT_ID]) agents[CARLOS_AGENT_ID] = { timezone: config.dreaming.timezone };
+  const dreamAgents = { ...agents, ...(config.nebartva ? { [CARLOS_AGENT_ID]: { ...agents[CARLOS_AGENT_ID], source: 'notes' as const } } : {}) };
   await purgeConversationStorage(config.repository_root, Object.keys(agents));
   const store = await MarkdownStore.open(config.repository_root, { ignoreRecoveryChange: isLegacyConversationPath });
   const notes = new NoteRepository(store); const sessions = new SessionRepository(store);
@@ -66,11 +70,12 @@ export async function startService(loaded: Awaited<ReturnType<typeof loadConfig>
     jobs = new AdminJobs(store); await jobs.recover();
     if (config.dreaming.enabled) {
       const inference = config.inference!;
-      const completion = new GatewayCompletion({ baseUrl: inference.base_url, token: loaded.inferenceToken!, model: inference.model, contextWindow: inference.context_window, agents });
-      const history = new AgentsViewSource({ baseUrl: config.agentsview!.base_url, lookbackDays: config.agentsview!.lookback_days, machines: Object.fromEntries(Object.entries(agents).map(([id, value]) => [id, value.agentsview_machine!])) });
-      runner = new DreamRunner({ store, history, scratchRoot, agents, upstream: config.dreaming.upstream, git: snapshots, complete: (request, signal) => completion.complete(request, signal), logger: { info() {}, warn() {}, error() {} } });
+      const completion = new GatewayCompletion({ baseUrl: inference.base_url, token: loaded.inferenceToken!, model: inference.model, contextWindow: inference.context_window, agents: dreamAgents });
+      const agentsview = config.agentsview;
+      const history = agentsview ? new AgentsViewSource({ baseUrl: agentsview.base_url, lookbackDays: agentsview.lookback_days, machines: Object.fromEntries(Object.entries(agents).filter(([id]) => !config.nebartva || id !== CARLOS_AGENT_ID).map(([id, value]) => [id, value.agentsview_machine!])) }) : { load: async () => { throw new MemoryError('not_ready', 'Conversation dreaming requires AgentsView history'); } };
+      runner = new DreamRunner({ store, history, scratchRoot, agents: dreamAgents, upstream: config.dreaming.upstream, git: snapshots, complete: (request, signal) => completion.complete(request, signal), logger: { info() {}, warn() {}, error() {} } });
       scheduler = new DreamScheduler({
-        store, agents, frequency: config.dreaming.frequency, timezone: config.dreaming.timezone,
+        store, agents: dreamAgents, frequency: config.dreaming.frequency, timezone: config.dreaming.timezone,
         run: (agent, context) => runner!.run(agent, context),
         beforeSweep: snapshots ? async () => { try { await snapshots!.checkpoint(`Nightly checkpoint ${new Date().toISOString()}`); } catch {} await snapshots!.push(); } : undefined,
         afterSweep: snapshots ? () => snapshots!.push() : undefined,
@@ -84,7 +89,7 @@ export async function startService(loaded: Awaited<ReturnType<typeof loadConfig>
       serviceToken: loaded.nebartvaServiceToken!, validationToken: loaded.nebartvaValidationToken!,
       timeoutMs: config.nebartva.timeout_ms,
     }) : undefined, notes, index, agents, sessions, mcp: config.mcp, ready: healthy, jobs, dream: (target) => { if (!runner) throw new MemoryError('not_ready', 'Dreaming is not configured'); return runner.run(target); }, status: async agent => ({ agent_id: agent, ready: healthy(), index: index!.status(), dreaming: runner?.status(agent) ?? { enabled: false }, ingestion: { source: 'agentsview', stores_conversations: false }, snapshots: snapshots?.status() ?? { enabled: false } }),
-      dashboard: { agents: () => Object.keys(agents), carlosOperator: config.ui ? { email: config.ui.carlos_operator_email, trustedProxyHost: config.ui.trusted_proxy_host } : undefined, notes, store, jobs, ready: healthy, status, reindex, dream, snapshot },
+      dashboard: { agents: () => Object.keys(agents), carlosDreaming: Boolean(runner) && Boolean(config.nebartva), carlosOperator: config.ui ? { email: config.ui.carlos_operator_email, trustedProxyHost: config.ui.trusted_proxy_host } : undefined, notes, store, jobs, ready: healthy, status, reindex, dream, snapshot },
     });
     admin = createAdminServer({ token: loaded.adminToken, agents: Object.keys(agents), jobs, notes, ready: healthy, status,
       reindex, dream, snapshot,

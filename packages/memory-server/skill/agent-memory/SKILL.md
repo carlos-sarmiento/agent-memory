@@ -60,12 +60,17 @@ Nebartva service ID shown by service discovery.
 - `memory_get` reads a note with line pagination. Set `agent` explicitly to
   read another agent's note. Its `revision` is needed for updates and deletion.
 - `memory_write` creates, appends, or replaces a note in your namespace.
-  Creates may omit `path` for a service-assigned name, or use `MEMORY.md` or
-  `memory/YYYY-MM-DD.md`. Append and replace require the current
+  Creates may omit `path` to append a tagged fact entry to the service-chosen
+  `memory/YYYY-MM-DD.md` daily journal, or explicitly create `MEMORY.md` or
+  `memory/YYYY-MM-DD.md`. Explicit daily writes remain untagged. The returned
+  ID identifies the daily journal; repeated creates share that document ID.
+  Append and replace require the current
   `expected_revision` from `memory_get`. An optional `agent` targets the carlos
   namespace, where writes are fact-note creates only (no explicit
   `path` or `id`) and require the live `memory.carlos` grant.
 - `memory_delete` requires the note's `path` and current `expected_revision`.
+  It deletes the whole document, including every fact in a daily journal, not
+  one appended fact. Read the current document and confirm the intended scope.
   An optional `agent` targets the carlos namespace for deletes authorized by `memory.carlos`.
 - `memory_dream` enqueues a manual dream run for your agent, or for the carlos
   namespace when your caller holds the live `memory.carlos` grant. Supply a unique

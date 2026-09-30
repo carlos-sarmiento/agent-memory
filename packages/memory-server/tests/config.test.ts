@@ -61,6 +61,15 @@ it('requires a complete trusted proxy and Nebartva mode for Carlos operator acce
   }
 });
 
+it('allows protected fact-only Carlos dreaming without a fabricated conversation machine', () => {
+  const base = { repository_root: '/tmp/repo', cache_root: '/tmp/cache', admin: { token_file: '/tmp/admin' }, nebartva: { authority_url: 'https://authority.example.test', service_token_file: '/tmp/service', validation_token_file: '/tmp/validate' }, inference: { base_url: 'https://inference.example.test', token_file: '/tmp/inference' }, dreaming: { enabled: true }, agents: { carlos: { timezone: 'America/Chicago' } } };
+  expect(serviceConfigSchema.safeParse(base).success).toBe(true);
+  expect(serviceConfigSchema.safeParse({ ...base, agents: {} }).success).toBe(true);
+  expect(serviceConfigSchema.safeParse({ ...base, inference: undefined }).success).toBe(false);
+  expect(serviceConfigSchema.safeParse({ ...base, agents: { ...base.agents, nova: {} } }).success).toBe(false);
+  expect(serviceConfigSchema.safeParse({ ...base, agentsview: { base_url: 'https://history.example.test' }, agents: { ...base.agents, nova: { agentsview_machine: 'nova' } } }).success).toBe(true);
+});
+
 it('rejects legacy Carlos config grants so only Nebartva controls access', () => {
   const base = { repository_root: '/tmp/repo', cache_root: '/tmp/cache', agents: { a: { token_file: '/tmp/a' } }, admin: { token_file: '/tmp/admin' }, dreaming: { enabled: false } };
   expect(serviceConfigSchema.safeParse(base).success).toBe(true);

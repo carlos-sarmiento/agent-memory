@@ -13,10 +13,21 @@ import { runShortTermDreamingPromotionIfTriggered } from '../../src/upstream/dre
 import { resolveMemoryDeepDreamingConfig,MEMORY_DREAMING_SYSTEM_EVENT_TEXT } from '../../src/upstream/host/dreaming-config.js';
 import { projectDocuments } from '../../src/search/projection.js';
 const now=new Date('2026-09-06T12:00:00Z');
+it('preserves delimiter-leading journal format and entry metadata through a scratch rewrite',async()=>{
+ const root=await mkdtemp(join(tmpdir(),'dream-journal-format-'));const store=await MarkdownStore.open(join(root,'repo'));const notes=new NoteRepository(store);let scratch:DreamWorkspace|undefined;
+ try{
+  for(const [index,content] of ['---\ntitle: Example\n---\nA fact.','---\nA horizontal rule.'].entries()){
+   const agent=`a${index}`;const saved=await notes.write(agent,{operation:'create',content,tags:['journal']},`seed-${index}`,{now});const before=notes.read(agent,saved.path);
+   scratch=await DreamWorkspace.create({scratchRoot:join(root,'scratch'),agent,store,now});
+   await writeFile(join(scratch.root,saved.path),before.body+'\nDream appendix.\n');await scratch.commit();await scratch.close();scratch=undefined;
+   const after=notes.read(agent,saved.path);expect(after.entryArtifact).toBe(true);expect(after.body).toBe(before.body+'\nDream appendix.\n');expect(after.entries[0]).toEqual(before.entries[0]);expect(after.entries[1]?.provenance.originClass).toBe('untrusted');
+  }
+ }finally{await scratch?.close();await store.close();await rm(root,{recursive:true,force:true});}
+},30000);
 const pluginConfig={dreaming:{enabled:true,timezone:'UTC',phases:{light:{enabled:false},rem:{enabled:false},deep:{enabled:true}}}};
 const logger={info(){},warn(){},error(){}};
 async function seed(scratch:DreamWorkspace,path:string){
- const view=await readFile(join(scratch.root,path),'utf8');const line=view.split('\n').findIndex(line=>line==='Move backups to S3 Glacier.')+1;expect(line).toBeGreaterThan(1);
+ const view=await readFile(join(scratch.root,path),'utf8');const line=view.split('\n').findIndex(line=>line==='Move backups to S3 Glacier.')+1;expect(line).toBeGreaterThan(0);
  for(let day=4;day<=6;day++)for(let query=0;query<3;query++)await recordShortTermRecalls({workspaceDir:scratch.root,query:`backup schedule ${query}`,nowMs:Date.parse(`2026-09-0${day}T12:00:00Z`),results:[{path,startLine:line,endLine:line,source:'memory',score:1,snippet:'Move backups to S3 Glacier.',provenance:{originClass:'agent',sessionKind:'interactive',observedAt:1}}]});
 }
 function run(scratch:DreamWorkspace,subagent?:Parameters<typeof runShortTermDreamingPromotionIfTriggered>[0]['subagent']){

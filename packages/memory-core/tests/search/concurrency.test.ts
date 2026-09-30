@@ -101,7 +101,8 @@ it('updates only changed chunks and preserves existing vectors across keyword ac
   try {
     calls.length = 0;
     const old = f.index.status().generation;
-    const created = await f.notes.write('a', { operation: 'create', content: 'orchard incremental document', tags: ['alpha'] }, 'incremental', { indexAfterCommit: () => f.index.acknowledgeWrite() });
+    // This test adds an independent document; pathless creates now append to the current day's journal.
+    const created = await f.notes.write('a', { operation: 'create', path: 'memory/2000-01-01.md', content: 'orchard incremental document' }, 'incremental', { indexAfterCommit: () => f.index.acknowledgeWrite() });
     expect(created.indexing).toBe('ready');
     expect(f.index.status().last_update).toEqual({ upserted: 1, removed: 0, full: false });
     expect(calls).toEqual([]);

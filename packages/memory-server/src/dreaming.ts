@@ -5,12 +5,13 @@ import {
   resolveMemoryDeepDreamingConfig, MEMORY_DREAMING_SYSTEM_EVENT_TEXT,
 } from '@oripoto/memory-core';
 import type { AgentsViewSource } from './agentsview.js';
+import { consolidateSavedFacts } from './personal-dream.js';
 import type { CompletionRequest } from './completion.js';
 import { createDreamManifest, encodeDreamManifest, manifestPath, type DreamManifest } from './dream-history.js';
 
 export interface DreamRunnerOptions {
-  store: MarkdownStore; history: AgentsViewSource; scratchRoot: string;
-  agents: Record<string, { timezone?: string; dream_model?: string }>;
+  store: MarkdownStore; history: Pick<AgentsViewSource, 'load'>; scratchRoot: string;
+  agents: Record<string, { timezone?: string; dream_model?: string; source?: 'notes' }>;
   upstream: Record<string, unknown>;
   complete: (request: CompletionRequest, signal: AbortSignal) => Promise<{ text: string }>;
   logger: { info(message: string): void; warn(message: string): void; error(message: string): void };
@@ -28,7 +29,7 @@ export class DreamRunner {
   private readonly results = new Map<string, DreamRunResult>();
   private active?: string;
   constructor(private readonly options: DreamRunnerOptions) {}
-  status(agent: string) { return { running: this.active === agent, queued: this.pending.has(agent) && this.active !== agent, last_run: this.results.get(agent) ?? null }; }
+  status(agent: string) { return { enabled: Object.hasOwn(this.options.agents, agent), running: this.active === agent, queued: this.pending.has(agent) && this.active !== agent, last_run: this.results.get(agent) ?? null }; }
   run(agent: string, context: { trigger?: 'scheduled' | 'manual'; scheduledAt?: string } = {}): Promise<DreamRunResult> {
     if (!Object.hasOwn(this.options.agents, agent)) return Promise.reject(new MemoryError('validation', 'Unknown dream agent'));
     if (this.shutdown.signal.aborted) return Promise.reject(new MemoryError('not_ready', 'Dream runner is stopping'));
@@ -43,7 +44,8 @@ export class DreamRunner {
     const signal = AbortSignal.any([this.shutdown.signal, AbortSignal.timeout(this.options.deadlineMs ?? 300000)]);
     const result: DreamRunResult = { agent, state: 'deferred', attempts: 0, candidates: 0, applied: 0, degraded: 0 };
     try {
-      const sessions = await this.options.history.load(agent, new Date(), signal);
+      // A personal fact bucket has no conversation identity or machine history.
+      const sessions = this.options.agents[agent]?.source === 'notes' ? [] : await this.options.history.load(agent, new Date(), signal);
       for (let attempt = 1; attempt <= 3; attempt++) {
         signal.throwIfAborted(); result.attempts = attempt;
         const snapshot = this.options.store.snapshot(); const now = new Date();
@@ -52,13 +54,14 @@ export class DreamRunner {
           const owner = this.options.agents[agent]!;
           const pluginConfig = { dreaming: { ...this.options.upstream, enabled: true, ...(owner.timezone ? { timezone: owner.timezone } : {}) } };
           const sweep = await withDreamSessionCorpus(scratch.root, sessions, () =>
-            withConsolidationSources(() => runShortTermDreamingPromotionIfTriggered({
+            withConsolidationSources(async () => owner.source === 'notes' ? consolidateSavedFacts({ workspace: scratch, nowMs: now.getTime(), timezone: owner.timezone, model: owner.dream_model, logger: this.options.logger, subagent: { complete: request => this.options.complete(request, signal) } }) : runShortTermDreamingPromotionIfTriggered({
               agentId: agent, workspaceDir: scratch.root, nowMs: now.getTime(), cleanedBody: MEMORY_DREAMING_SYSTEM_EVENT_TEXT, trigger: 'cron',
               pluginConfig, config: resolveMemoryDeepDreamingConfig({ pluginConfig }), cfg: {}, logger: this.options.logger,
               subagent: { complete: request => this.options.complete(request, signal) },
             })),
           );
           signal.throwIfAborted();
+          if (owner.source === 'notes' && sweep.result?.failed) throw new MemoryError('storage', 'Saved-fact consolidation failed; scratch discarded');
           const changes = await scratch.changes(sweep.plans);
           signal.throwIfAborted();
           const candidates = sweep.result?.candidates ?? 0; const applied = sweep.result?.applied ?? 0; const degraded = sweep.result?.degraded ?? 0;
@@ -76,7 +79,12 @@ export class DreamRunner {
             },
           });
           result.state = sweep.result?.failed ? 'failed' : 'succeeded';
-          result.candidates = candidates; result.applied = applied; result.degraded = degraded; result.run_id = manifest.run_id; delete result.reason;
+          result.candidates = candidates; result.applied = applied; result.degraded = degraded; result.run_id = manifest.run_id;
+          if (sweep.result?.failed) result.reason = 'Dream promotion failed';
+          else if (sweep.result && 'reason' in sweep.result && sweep.result.reason) result.reason = sweep.result.reason;
+          else if (sweep.result && 'deferred' in sweep.result && sweep.result.deferred > 0) result.reason = `${applied} saved facts consolidated; ${sweep.result.deferred} eligible facts remain for a later run`;
+          else if (!manifest.files.length) result.reason = candidates === 0 ? 'No eligible memory candidates; no memory files changed' : 'No memory files changed; candidates did not produce a new consolidation';
+          else delete result.reason;
           return result;
         } catch (error) {
           if (signal.aborted) throw error;

@@ -36,6 +36,22 @@ it('bounds concurrent admission atomically and serializes work without losing qu
   } finally { resume.resolve(); jobs.stop(); await jobs.settled(); await store.close(); await rm(root, { recursive: true, force: true }); }
 }, 30000);
 
+it('does not label a returned failed or deferred dream outcome as successful', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'memory-dream-outcome-')); const store = await MarkdownStore.open(root); const jobs = new AdminJobs(store);
+  try {
+    for (const state of ['failed', 'deferred'] as const) {
+      const result = { agent: 'carlos', state, reason: 'Dream did not complete', candidates: 0, applied: 0 };
+      const { job_id } = await jobs.enqueue('dream', async () => result, 'carlos');
+      await jobs.settled();
+      expect(jobs.get(job_id)).toMatchObject({ state: 'failed', result, error: 'Dream did not complete' });
+    }
+    const result = { agent: 'carlos', state: 'succeeded', candidates: 0, applied: 0 };
+    const { job_id } = await jobs.enqueue('dream', async () => result, 'carlos');
+    await jobs.settled();
+    expect(jobs.get(job_id)).toMatchObject({ state: 'succeeded', result });
+  } finally { jobs.stop(); await jobs.settled(); await store.close(); await rm(root, { recursive: true, force: true }); }
+});
+
 it('persists manual dream retry receipts across restarts and concurrent requests', async () => {
   const root = await mkdtemp(join(tmpdir(), 'memory-dream-retry-'));
   let store = await MarkdownStore.open(root); let jobs = new AdminJobs(store); let invoked = 0;
