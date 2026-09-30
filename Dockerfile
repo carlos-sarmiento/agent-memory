@@ -7,7 +7,8 @@ COPY package.json pnpm-lock.yaml pnpm-workspace.yaml tsconfig.json tsconfig.base
 COPY packages ./packages
 RUN pnpm install --frozen-lockfile && pnpm exec tsc --build --force \
     && pnpm --filter @oripoto/memory-server build:ui \
-    && pnpm --filter @oripoto/memory-server deploy --prod --legacy /out
+    && pnpm --filter @oripoto/memory-server deploy --prod --legacy /out \
+    && node --input-type=module -e "await import('/out/dist/index.js')"
 
 FROM node:slim
 RUN apt-get update \

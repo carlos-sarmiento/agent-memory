@@ -53,22 +53,19 @@ import {
   isDailyNotePath,
   parseMarkdown,
   MemoryError,
+  readShortTermRecallEntries,
+  recordShortTermRecalls,
+  applyShortTermPromotions,
+  buildClaimHash,
+  normalizeSnippet,
   type DreamWorkspace,
   type EntryMetadata,
   type NoteDocument,
+  type PromotionCandidate,
+  type ShortTermRecallEntry,
+  type DreamingCompletion,
+  type MemoryEntryProvenance,
 } from '@oripoto/memory-core';
-import {
-  readShortTermRecallEntries,
-  recordShortTermRecalls,
-} from '../../memory-core/dist/upstream/short-term-promotion-record.js';
-import { applyShortTermPromotions } from '../../memory-core/dist/upstream/short-term-promotion-apply.js';
-import type {
-  PromotionCandidate,
-  ShortTermRecallEntry,
-} from '../../memory-core/dist/upstream/short-term-promotion-types.js';
-import type { DreamingCompletion } from '../../memory-core/dist/upstream/host/dreaming-completion.js';
-import { buildClaimHash, normalizeSnippet } from '../../memory-core/dist/upstream/short-term-promotion-utils.js';
-import type { MemoryEntryProvenance } from '../../memory-core/dist/upstream/host/types.js';
 
 export interface PersonalDreamLogger {
   info(message: string): void;
