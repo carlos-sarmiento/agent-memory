@@ -55,6 +55,19 @@ it('advertises and serves the packaged skill through authenticated MCP discovery
   expect((await f.post({ jsonrpc: '2.0', id: 5, method: 'skills/list', params: {} }, { authorization: '' })).status).toBe(401);
 });
 
+it('returns compact search previews in both MCP content representations', async () => {
+  const f = await fixture(); const client = await f.connect('a');
+  const text = 'mcppaddingneedle synthetic fact.\n\n    code();';
+  await call(client, 'memory_write', { operation: 'create', path: 'MEMORY.md', content: '\n'.repeat(800) + text + '\n'.repeat(800) });
+  const result = await client.callTool({ name: 'memory_search', arguments: { query: 'mcppaddingneedle', min_score: 0 } });
+  expect(result.isError).not.toBe(true);
+  const structured = result.structuredContent as Record<string, any>;
+  expect(structured.matches).toHaveLength(1);
+  expect(structured.matches[0].snippet).toBe(text);
+  const rendered = (result.content as Array<{ type: string; text?: string }>).find(item => item.type === 'text')!;
+  expect(JSON.parse(rendered.text!).matches[0].snippet).toBe(text);
+});
+
 it('serves the official MCP client with shared REST storage, self scope, foreign reads, tags and dreaming recalls', async () => {
   const f = await fixture(); const a = await f.connect('a'); const b = await f.connect('b');
   const tools = (await a.listTools()).tools;

@@ -8,6 +8,7 @@ import { MarkdownStore } from '../../dist/storage/store.js';
 import { NoteRepository } from '../../dist/storage/notes.js';
 import { renderMarkdown } from '../../dist/storage/markdown.js';
 import { randomUUID } from 'node:crypto';
+import { projectDocuments } from '../../src/search/projection.js';
 
 it('scopes both paths before top-k across 10 agents and 10,000 canonical notes, then rebuilds a relocated Markdown clone',async()=>{
  const root=await mkdtemp(join(tmpdir(),'memory-search-'));const store=await MarkdownStore.open(join(root,'repo'));const notes=new NoteRepository(store);
@@ -54,6 +55,24 @@ it('keeps same-line chunks distinct and enforces curated per-entry tags on body 
   await notes.delete('a',note.path,note.revision,'delete');await index.reindex();expect((await index.search('a',{query:'orchid'})).matches).toEqual([]);
  }finally{await index?.close();await store.close();await rm(root,{recursive:true,force:true});}
 },30000);
+
+it.each(['keyword','hybrid'] as const)('removes preview padding before truncation while preserving source lines (%s)',async(mode)=>{
+ const root=await mkdtemp(join(tmpdir(),'memory-search-padding-'));const store=await MarkdownStore.open(join(root,'repo'));const notes=new NoteRepository(store);let index:SearchIndex|undefined;
+ const text='    paddingneedle();  \n\nSecond paragraph.';
+ try{
+  const saved=await notes.write('a',{operation:'create',path:'memory/2026-09-06.md',content:'\n'.repeat(800)+text+'\n'.repeat(800)},'padding');
+  const before=notes.read('a',saved.path);const source=projectDocuments([before]).find(chunk=>chunk.text.includes('paddingneedle'))!;
+  expect(source.text.indexOf('paddingneedle')).toBeGreaterThan(700);
+  const embeddings=mode==='hybrid'?{identity:'synthetic-padding-v1',async embed(texts:string[]){return texts.map(()=>[1,0]);}}:undefined;
+  index=await SearchIndex.open(notes,['a'],join(root,'cache'),embeddings);
+  for(const query of ['paddingneedle','memory/2026-09-06.md']){
+   const response=await index.search('a',{query,min_score:0});
+   expect(response.mode).toBe(mode);expect(response.matches).toHaveLength(1);
+   expect(response.matches[0]).toMatchObject({snippet:text,start_line:source.startLine,end_line:source.endLine,id:saved.id,revision:saved.revision,tags:[]});
+  }
+  expect(notes.read('a',saved.path).content).toBe(before.content);
+ }finally{await index?.close();await store.close();await rm(root,{recursive:true,force:true});}
+});
 
 it('preserves chunk identity through hybrid spare-capacity selection without collapsing identical ranges',async()=>{
  const {mergeHybridResults,selectHybridSearchResults}=await import('../../src/upstream/memory/hybrid.js');

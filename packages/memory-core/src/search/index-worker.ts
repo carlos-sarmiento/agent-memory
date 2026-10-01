@@ -3,6 +3,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { load as loadVectorExtension } from 'sqlite-vec';
 import { encodeVector, nativeVectorKnn } from './native-vector.js';
 import { KeywordReadCache } from './keyword-cache.js';
+import { formatSearchSnippet } from './snippet.js';
 import { ensureSearchSchema } from './schema.js';
 import { MemoryKeywordRetrieval } from '../upstream/memory/manager-keyword-retrieval.js';
 import { searchVector } from '../upstream/memory/manager-search.js';
@@ -71,7 +72,7 @@ async function search(request: Query) {
   db.prepare(`INSERT INTO search_scope SELECT m.chunk_id FROM service_chunk_metadata m WHERE ${predicates.join(' AND ')}`).run(...request.agents,...request.tags);
   // Each reader owns its TEMP scope and a WAL read transaction. No shared query state.
   metadata.clear();
-  const readMetadata = db.prepare(`SELECT c.id,c.path,c.start_line,c.end_line,m.*,p.* FROM main.memory_index_chunks c
+  const readMetadata = db.prepare(`SELECT c.id,c.path,c.start_line,c.end_line,c.text,m.*,p.* FROM main.memory_index_chunks c
     JOIN service_chunk_metadata m ON m.chunk_id=c.id JOIN memory_index_chunk_provenance p ON p.chunk_id=c.id WHERE c.id=?`);
   const lookup = (id: string): IndexedChunk => {
     const cached = metadata.get(id); if (cached) return cached;
@@ -80,7 +81,7 @@ async function search(request: Query) {
       id: String(row.id), path: String(row.path), agent: String(row.agent_id), artifactId: String(row.artifact_id),
       revision: String(row.revision), source: String(row.source_kind), tags: JSON.parse(String(row.tags)),
       provenance: {originClass: row.origin_class, sessionKind: row.session_kind, observedAt: row.observed_at, ...(row.supersedes_key ? {supersedesKey: row.supersedes_key} : {})},
-      importance: row.importance, startLine: row.start_line, endLine: row.end_line,
+      importance: row.importance, startLine: row.start_line, endLine: row.end_line, text: String(row.text),
     } as IndexedChunk;
     metadata.set(id, chunk); return chunk;
   };
@@ -101,7 +102,10 @@ async function search(request: Query) {
     ranked = selectHybridSearchResults({preserveChunkIdentity:true,merged,keyword:localKeyword,maxResults:request.limit,minScore:request.minScore});
   } else ranked = await retrieval.finalizeKeywordOnlyResults({results:localKeyword,temporalDecay:{enabled:true,halfLifeDays:30},maxResults:request.limit,minScore:request.minScore});
   if (process.env.MEMORY_SEARCH_PROFILE) console.error(JSON.stringify({keyword_ms: timing.keyword-timing.start, vector_ms: timing.vector ? timing.vector-timing.keyword : 0, total_ms: performance.now()-timing.start}));
-  return { generation, mode: request.vector ? 'hybrid' : 'keyword', matches: ranked.map(hit => { const chunk = lookup((hit as {id:string}).id); return { chunkId:chunk.id,provenance:chunk.provenance,agent_id:chunk.agent,path:chunk.path,id:chunk.artifactId,revision:chunk.revision,start_line:hit.startLine,end_line:hit.endLine,score:hit.score,snippet:Array.from(hit.snippet).slice(0,1000).join(''),tags:chunk.tags }; }) };
+  // Retrieval already clipped hit.snippet, potentially spending its whole budget on
+  // layout padding. Render from this transaction's raw chunk, leaving index text
+  // and physical source ranges intact.
+  return { generation, mode: request.vector ? 'hybrid' : 'keyword', matches: ranked.map(hit => { const chunk = lookup((hit as {id:string}).id); return { chunkId:chunk.id,provenance:chunk.provenance,agent_id:chunk.agent,path:chunk.path,id:chunk.artifactId,revision:chunk.revision,start_line:hit.startLine,end_line:hit.endLine,score:hit.score,snippet:formatSearchSnippet(chunk.text),tags:chunk.tags }; }) };
 }
 parentPort!.on('message', (message: { id: number; operation: string; payload: any }) => {
   void mutex.run(async () => {
