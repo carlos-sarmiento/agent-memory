@@ -33,6 +33,10 @@ export class AdminJobs {
     return this.jobs().sort((a, b) => b.created_at.localeCompare(a.created_at) || b.id.localeCompare(a.id)).slice(0, limit);
   }
   get(id: string) { const job = this.jobs().find(job => job.id === id); if (!job) throw new MemoryError('not_found', 'Unknown admin job'); return job; }
+  /** True when any retained job (full window, not a capped list) is queued for operation+target. */
+  hasQueued(operation: Job['operation'], target: string): boolean {
+    return this.jobs().some(job => job.operation === operation && job.state === 'queued' && job.target === target);
+  }
   private schedule(job: Job, work: () => Promise<unknown>) {
     this.tail = this.tail.catch(() => {}).then(async () => {
       if (this.stopping) return;

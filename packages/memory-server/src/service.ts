@@ -9,7 +9,7 @@ import { SessionRepository } from './sessions.js';
 import { AdminJobs, createAdminServer } from './admin.js';
 import { GatewayCompletion } from './completion.js';
 import { DreamRunner } from './dreaming.js';
-import { DreamScheduler } from './scheduler.js';
+import { DreamScheduler, readDreamSchedulerState } from './scheduler.js';
 import { GitSnapshots } from './git.js';
 import { AgentsViewSource } from './agentsview.js';
 import { isLegacyConversationPath, purgeConversationStorage } from './storage-migration.js';
@@ -89,7 +89,10 @@ export async function startService(loaded: Awaited<ReturnType<typeof loadConfig>
       serviceToken: loaded.nebartvaServiceToken!, validationToken: loaded.nebartvaValidationToken!,
       timeoutMs: config.nebartva.timeout_ms,
     }) : undefined, notes, index, agents, sessions, mcp: config.mcp, ready: healthy, jobs, dream: (target) => { if (!runner) throw new MemoryError('not_ready', 'Dreaming is not configured'); return runner.run(target); }, status: async agent => ({ agent_id: agent, ready: healthy(), index: index!.status(), dreaming: runner?.status(agent) ?? { enabled: false }, ingestion: { source: 'agentsview', stores_conversations: false }, snapshots: snapshots?.status() ?? { enabled: false } }),
-      dashboard: { agents: () => Object.keys(agents), carlosDreaming: Boolean(runner) && Boolean(config.nebartva), carlosOperator: config.ui ? { email: config.ui.carlos_operator_email, trustedProxyHost: config.ui.trusted_proxy_host } : undefined, notes, store, jobs, ready: healthy, status, reindex, dream, snapshot },
+      dashboard: { agents: () => Object.keys(agents), carlosDreaming: Boolean(runner) && Boolean(config.nebartva), carlosOperator: config.ui ? { email: config.ui.carlos_operator_email, trustedProxyHost: config.ui.trusted_proxy_host } : undefined, notes, store, jobs, ready: healthy, status, reindex, dream, snapshot,
+      dreamStatus: agent => runner?.status(agent) ?? { enabled: false, running: false, queued: false, last_run: null },
+      schedulerState: agent => readDreamSchedulerState(store, agent),
+      dreamSchedule: agent => { const entry = (dreamAgents as Record<string, { timezone?: string }>)[agent]; return runner && entry ? { frequency: config.dreaming.frequency, timezone: entry.timezone ?? config.dreaming.timezone } : null; } },
     });
     admin = createAdminServer({ token: loaded.adminToken, agents: Object.keys(agents), jobs, notes, ready: healthy, status,
       reindex, dream, snapshot,

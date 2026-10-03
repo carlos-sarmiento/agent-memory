@@ -9,5 +9,5 @@
     "noEmit": true,
     "types": ["vite/client"]
   },
-  "include": ["ui/**/*.tsx", "ui/**/*.ts", "vite.config.ts"]
+  "include": ["ui/**/*.tsx", "ui/**/*.ts", "src/dream-activity-types.ts", "vite.config.ts"]
 }

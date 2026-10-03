@@ -5,6 +5,7 @@ import { expect, it, vi } from 'vitest';
 import { MarkdownStore, NoteRepository, DreamWorkspace, MemoryError } from '@oripoto/memory-core';
 import { recordShortTermRecalls } from '../../memory-core/dist/upstream/short-term-promotion-record.js';
 import { DreamRunner } from '../src/dreaming.js';
+import { readDreamAttempts } from '../src/dream-activity.js';
 import { buildContext } from '../src/context.js';
 import { assertCarlosFactWrite } from '../src/carlos.js';
 const history = { load: async () => [] } as never;
@@ -78,7 +79,12 @@ it('cancels outstanding inference at the sweep deadline without publishing scrat
   try {
     await seed(store, scratchRoot, 'a'); const before = [...store.snapshot()];
     expect(await runner.run('a')).toMatchObject({ state: 'deferred', attempts: 1 });
-    expect(cancelled).toBe(true); expect([...store.snapshot()]).toEqual(before); expect(await readdir(scratchRoot)).toEqual([]);
+    expect(cancelled).toBe(true);
+    // A deferred run still records bounded activity metadata; memory content must be untouched.
+    expect([...store.snapshot()].filter(([path]) => !path.startsWith('.state/dream-activity/'))).toEqual(before);
+    expect(readDreamAttempts(store, 'a')).toHaveLength(1);
+    expect(readDreamAttempts(store, 'a')[0]!).toMatchObject({ state: 'deferred', attempts: 1 });
+    expect(await readdir(scratchRoot)).toEqual([]);
   } finally { await runner.close(); await store.close(); await rm(root, { recursive: true, force: true }); }
 }, 30000);
 
@@ -90,7 +96,11 @@ it('defers after exactly three conflicts without publishing a stale diff', async
     await seed(store, scratchRoot, 'a'); const before = [...store.snapshot()];
     const commit = vi.spyOn(store, 'commitAgentSnapshot').mockRejectedValue(new MemoryError('conflict', 'Injected competing generation'));
     expect(await runner.run('a')).toMatchObject({ state: 'deferred', attempts: 3, applied: 0 });
-    expect(commit).toHaveBeenCalledTimes(3); expect([...store.snapshot()]).toEqual(before); expect(await readdir(scratchRoot)).toEqual([]);
+    expect(commit).toHaveBeenCalledTimes(3);
+    expect([...store.snapshot()].filter(([path]) => !path.startsWith('.state/dream-activity/'))).toEqual(before);
+    expect(readDreamAttempts(store, 'a')).toHaveLength(1);
+    expect(readDreamAttempts(store, 'a')[0]!).toMatchObject({ state: 'deferred', attempts: 3 });
+    expect(await readdir(scratchRoot)).toEqual([]);
     commit.mockRestore();
   } finally { await runner.close(); await store.close(); await rm(root, { recursive: true, force: true }); }
 }, 30000);

@@ -10,6 +10,9 @@ import { Banner } from '@astryxdesign/core/Banner';
 import { Spinner } from '@astryxdesign/core/Spinner';
 import { Toolbar } from '@astryxdesign/core/Toolbar';
 import { useResource, type ResourcePhase } from './use-resource.js';
+import { DreamActivityView } from './activity-view.js';
+import { maintenanceLabel, maintenanceDescription } from './activity-format.js';
+import type { DreamActivityResponse } from '../src/dream-activity-types.js';
 import { TopNav, TopNavHeading } from '@astryxdesign/core/TopNav';
 import { Layout, LayoutContent, LayoutHeader, LayoutPanel } from '@astryxdesign/core/Layout';
 import { VStack, HStack, StackItem } from '@astryxdesign/core/Stack';
@@ -31,12 +34,13 @@ import { DateInput } from '@astryxdesign/core/DateInput';
 import type { ISODateString } from '@astryxdesign/core/Calendar';
 import { SegmentedControl, SegmentedControlItem } from '@astryxdesign/core/SegmentedControl';
 import { CodeBlock } from '@astryxdesign/core/CodeBlock';
+import { lineDiff, renderUnifiedDiff } from './line-diff.js';
 import { useMediaQuery } from '@astryxdesign/core/hooks';
 import { ArrowLeftIcon, ArrowPathIcon, CircleStackIcon, ClockIcon, DocumentDuplicateIcon, MoonIcon } from '@heroicons/react/24/outline';
 
 interface NoteSummary { path: string; id: string; tags: string[]; updated_at: string; lines: number }
 interface NoteDetail { agent_id: string; path: string; content: string; revision: string; tags: string[] }
-interface Job { id: string; operation: string; state: 'queued'|'running'|'succeeded'|'failed'; created_at: string; error?: string; result?: { reason?: string } }
+interface Job { id: string; operation: string; state: 'queued'|'running'|'succeeded'|'failed'; created_at: string; completed_at?: string|null; error?: string; result?: { reason?: string } }
 interface FileDelta { path: string; operation: 'added'|'modified'|'deleted'; before: string|null; after: string|null }
 interface DreamRun { run_id: string; agent: string; trigger: 'scheduled'|'manual'; scheduled_at: string|null; started_at: string; completed_at: string; local_date: string; candidates: number; applied: number; degraded: number; file_count: number; files?: FileDelta[] }
 interface ChangeHistory { agent_id: string; date: string|null; dates: string[]; runs: DreamRun[]; files: FileDelta[] }
@@ -62,7 +66,7 @@ function encodePath(path: string) {
 function health(enabled: boolean|undefined, error: string|null|undefined) {
   if (error) return { variant: 'error' as const, label: 'Attention' };
   if (enabled === false) return { variant: 'neutral' as const, label: 'Disabled' };
-  return { variant: 'success' as const, label: 'Operational' };
+  return { variant: 'accent' as const, label: 'Configured' };
 }
 const isoDate = (value: string|undefined) => value as ISODateString|undefined;
 
@@ -80,6 +84,23 @@ function ResourceFeedback({ phase, error, label, retry }: { phase: ResourcePhase
   if (phase === 'pending') return <Spinner label={'Loading ' + label} />;
   if (phase === 'error') return <Banner status="error" title={'Could not load ' + label} description={error} endContent={<Button label={'Retry ' + label} variant="secondary" size="sm" onClick={retry} />} />;
   return null;
+}
+
+function DifferencePane({ delta, compact }: { delta: FileDelta; compact: boolean }) {
+  const [mode, setMode] = useState('diff');
+  const difference = useMemo(() => lineDiff(delta.before, delta.after), [delta.before, delta.after]);
+  return <VStack gap={3}>
+    <SegmentedControl label="Difference presentation" value={mode} onChange={setMode} layout="fill" size="sm">
+      <SegmentedControlItem value="diff" label="Line changes" />
+      <SegmentedControlItem value="original" label="Before and after" />
+    </SegmentedControl>
+    <Text type="supporting" color="secondary">{difference.added} added · {difference.removed} removed. + marks green additions; − marks red removals.</Text>
+    {!difference.complete && <Banner status="warning" title="Large change" description="The comparison exceeded its detailed work budget. The changed region is shown as a replacement; full before and after text remains available." />}
+    {mode === 'diff' ? (difference.hunks.length ? <List density="compact" hasDividers={false} aria-label="Memory line changes" header={<Heading level={3}>Memory line changes</Heading>}>{renderUnifiedDiff(difference).split(String.fromCharCode(10)).map((line, index) => <ListItem key={index} label={<Text type="code" color="inherit" style={{color: line.startsWith('+') ? 'var(--color-text-green)' : line.startsWith('-') ? 'var(--color-text-red)' : line.startsWith('@@') || line === '...' ? 'var(--color-text-secondary)' : 'var(--color-text-primary)', whiteSpace:'pre-wrap', overflowWrap:'anywhere'}}>{line || ' '}</Text>} />)}</List> : <EmptyState title="No line changes" description="The two versions have the same normalized lines." isCompact />) : <Grid columns={compact ? 1 : {minWidth:320, max:2, repeat:'fit'}} gap={4}>
+      <VStack gap={2}><Heading level={3}>Before</Heading><CodeBlock code={delta.before ?? '∅ — file absent'} language="markdown" title="Earlier curated memory" width="100%" isWrapped container="section" /></VStack>
+      <VStack gap={2}><Heading level={3}>After</Heading><CodeBlock code={delta.after ?? '∅ — file absent'} language="markdown" title="Later curated memory" width="100%" isWrapped container="section" /></VStack>
+    </Grid>}
+  </VStack>;
 }
 
 function App() {
@@ -127,6 +148,9 @@ function App() {
   const jobsUrl = status ? '/jobs' + (owner ? '?agent=' + encodeURIComponent(owner) : '') : null;
   const jobsResource = useResource<{jobs: Job[]}>(jobsUrl, signal => api(jobsUrl!, { signal }), true);
   const jobs = jobsResource.data?.jobs ?? [];
+  const activityUrl = base && view === 'operations' ? base + '/activity' : null;
+  const activityResource = useResource<DreamActivityResponse>(activityUrl, signal => api(activityUrl!, { signal }), true);
+  const activity = activityResource.data;
   const selectAgent = (next: string) => {
     if (selectedAgent.current === next) return;
     selectedAgent.current = next; actionEpoch.current++;
@@ -144,15 +168,15 @@ function App() {
     } else if (selectedAgent.current && !availableAgents.includes(selectedAgent.current)) selectAgent('');
   }, [status, statusResource.phase, accessError]);
   useEffect(() => {
-    const timer = window.setInterval(() => { if (!document.hidden) { statusResource.reload(); jobsResource.reload(); } }, 15000);
+    const timer = window.setInterval(() => { if (!document.hidden) { statusResource.reload(); jobsResource.reload(); if (view === 'operations') activityResource.reload(); } }, 15000);
     return () => window.clearInterval(timer);
-  }, [statusResource.reload, jobsResource.reload]);
+  }, [statusResource.reload, jobsResource.reload, activityResource.reload, view]);
   useEffect(() => {
-    const failure = [notesResource, noteResource, historyResource, dreamResource].find(resource => resource.phase === 'error');
+    const failure = [notesResource, noteResource, historyResource, dreamResource, activityResource].find(resource => resource.phase === 'error');
     if (agent === 'carlos' && failure) {
       selectAgent(''); setAccessError(failure.error);
     }
-  }, [agent, notesResource.error, noteResource.error, historyResource.error, dreamResource.error]);
+  }, [agent, notesResource.error, noteResource.error, historyResource.error, dreamResource.error, activityResource.error]);
   useEffect(() => {
     if (!compact && view === 'memory' && !selectedPath && notes[0]) setSelectedPath(notes[0].path);
   }, [compact, view, selectedPath, notes]);
@@ -176,7 +200,7 @@ function App() {
     const body: Record<string,string> = { operation }; if (operation === 'dream') body.agent = owner;
     try {
       const result = await api<{job_id:string}>('/actions', { method: 'POST', body: JSON.stringify(body) });
-      if (serviceAction || current === actionEpoch.current) { setMessage(operation + ' queued · ' + result.job_id.slice(0, 8)); jobsResource.reload(); }
+      if (serviceAction || current === actionEpoch.current) { setMessage(operation + ' queued · ' + result.job_id.slice(0, 8)); jobsResource.reload(); activityResource.reload(); }
     } catch (cause) { if (serviceAction || current === actionEpoch.current) setActionError((cause as Error).message); }
     finally { actionPending.current = false; setBusy(false); }
   };
@@ -234,37 +258,40 @@ function App() {
     {delta && <Text color="secondary">{delta.operation} on {history?.date ?? changeDate}</Text>}
   </VStack></Section></LayoutHeader>} content={<LayoutContent isScrollable padding={4} label="Exact memory delta">
     <ResourceFeedback {...deltaResource} label="memory delta" retry={deltaResource.reload} />
-    {deltaResource.phase === 'success' && (delta ? <Grid columns={compact ? 1 : {minWidth:320, max:2, repeat:'fit'}} gap={4}>
-      <VStack gap={2}><Heading level={3}>Before</Heading><CodeBlock code={delta.before ?? '∅'} language="markdown" title="Earlier curated memory" width="100%" maxHeight="60vh" isWrapped container="section" /></VStack>
-      <VStack gap={2}><Heading level={3}>After</Heading><CodeBlock code={delta.after ?? '∅'} language="markdown" title="Later curated memory" width="100%" maxHeight="60vh" isWrapped container="section" /></VStack>
-    </Grid> : <EmptyState title="No delta selected" description="Choose a date, dream and file to compare exact before and after content." />)}
+    {deltaResource.phase === 'success' && (delta ? <DifferencePane key={owner + delta.path} delta={delta} compact={compact} /> : <EmptyState title="No delta selected" description="Choose a date, dream and file to compare exact before and after content." />)}
   </LayoutContent>} />;
   const index = status?.index?.ready ? {variant:'success' as const, label:'Search ready'} : {variant:'warning' as const, label:'Building'};
   const metrics = <Grid columns={{minWidth:180, max:4, repeat:'fit'}} gap={3}>
     <Metric label="Search index" value={status?.index?.documents == null ? 'Ready' : status.index.documents + ' documents'} state={index} />
-    <Metric label="Dream scheduler" value={status?.scheduler?.enabled === false ? 'Disabled' : 'Active'} state={health(status?.scheduler?.enabled, status?.scheduler?.last_error)} />
-    <Metric label="Curated Git history" value={status?.snapshots?.enabled === false ? 'Disabled' : 'Active'} state={health(status?.snapshots?.enabled, status?.snapshots?.last_error)} />
+    <Metric label="Dream scheduler" value={status?.scheduler && status.scheduler.enabled !== false ? 'Enabled' : 'Disabled'} state={health(Boolean(status?.scheduler) && status?.scheduler?.enabled !== false, status?.scheduler?.last_error)} />
+    <Metric label="Curated Git history" value={status?.snapshots && status.snapshots.enabled !== false ? 'Enabled' : 'Disabled'} state={health(Boolean(status?.snapshots) && status?.snapshots?.enabled !== false, status?.snapshots?.last_error)} />
     <Metric label="Reconciliation" value={(status?.reconciliation?.diagnostics?.length ?? 0) + ' diagnostics'} state={status?.reconciliation?.last_error ? {variant:'error', label:'Failed'} : {variant:'success', label:'Clean'}} />
   </Grid>;
   const operations = <Layout height="fill" padding={0} header={<LayoutHeader hasDivider><Section padding={4}><VStack gap={3}>
     <Heading level={2}>Operations</Heading><HStack gap={3} wrap="wrap" vAlign="center">
       <Button label={'Run ' + (owner || 'agent') + ' dream'} variant="primary" icon={<MoonIcon />} isDisabled={busy || !owner || !status?.ready || status.dreaming[owner]?.enabled !== true} clickAction={() => run('dream')} />
-      <Button label="Reindex" variant="secondary" icon={<ArrowPathIcon />} isDisabled={busy || !status?.ready} clickAction={() => run('reindex')} />
-      <Button label="Snapshot" variant="secondary" icon={<CircleStackIcon />} isDisabled={busy || !status?.ready} clickAction={() => run('snapshot')} />
+      <Button label="Rebuild search index" tooltip="Refresh search from stored memory; does not create memory or run a dream" variant="secondary" icon={<ArrowPathIcon />} isDisabled={busy || !status?.ready} clickAction={() => run('reindex')} />
+      <Button label="Save checkpoint" tooltip="Record curated memory in local Git history; not a full-system backup or a dream" variant="secondary" icon={<CircleStackIcon />} isDisabled={busy || !status?.ready} clickAction={() => run('snapshot')} />
       {busy && <Spinner label="Submitting operation" />}
     </HStack>
   </VStack></Section></LayoutHeader>} content={<LayoutContent isScrollable padding={4} label="Service operations"><VStack gap={5}>
     <ResourceFeedback {...statusResource} label="service status" retry={statusResource.reload} />
     {status && <Section padding={0} dividers={['bottom']}>{metrics}</Section>}
-    <HStack gap={3} vAlign="center"><Heading level={2}>Recent operations</Heading><Button label="Refresh operations" isIconOnly icon={<ArrowPathIcon />} variant="ghost" size="sm" isDisabled={jobsResource.phase === 'pending'} onClick={jobsResource.reload} /></HStack>
+    <VStack gap={3}><HStack gap={3} vAlign="center"><Heading level={2}>Dream activity for {owner || 'selected agent'}</Heading><Button label="Refresh dream activity" variant="ghost" size="sm" onClick={activityResource.reload} isDisabled={!owner || activityResource.phase === 'pending'} /></HStack>
+      <ResourceFeedback {...activityResource} label="dream activity" retry={activityResource.reload} />
+      {activity && <DreamActivityView activity={activity} onChanges={item => { if (!item.local_date || !item.run_id) return; setView('changes'); setChangeDate(item.local_date); setChangeMode('dream'); setSelectedRun(item.run_id); setSelectedDelta(''); setMobilePane('list'); }} />}
+      {!owner && <EmptyState title="Choose an agent" description="Select an agent to inspect its automatic and manual dream history." isCompact />}
+    </VStack>
+    <Text color="secondary">Maintenance is separate from dreaming: a checkpoint records curated memory in local Git history; an import copies previously saved Markdown into memory; reindexing rebuilds search.</Text>
+    <HStack gap={3} vAlign="center"><Heading level={2}>Maintenance and requested jobs</Heading><Button label="Refresh operations" isIconOnly icon={<ArrowPathIcon />} variant="ghost" size="sm" isDisabled={jobsResource.phase === 'pending'} onClick={jobsResource.reload} /></HStack>
     <ResourceFeedback {...jobsResource} label="operations" retry={jobsResource.reload} />
-    {jobsResource.phase === 'success' && (jobs.length ? <List density="compact" hasDividers header={<Text type="supporting">{owner ? 'Latest background jobs for ' + owner : 'Latest background jobs'}</Text>}>
-      {jobs.map(job => <ListItem key={job.id} label={job.operation} description={job.error ?? job.result?.reason ?? new Date(job.created_at).toLocaleString()} endContent={<HStack gap={2} vAlign="center"><StatusDot variant={job.state === 'failed' ? 'error' : job.state === 'succeeded' ? 'success' : 'warning'} label={job.state} isPulsing={job.state === 'running'} /><Text type="supporting">{job.state}</Text></HStack>} />)}
-    </List> : <EmptyState title="No operations yet" description="Dream, reindex and snapshot jobs will appear here." isCompact />)}
+    {jobsResource.phase === 'success' && (jobs.length ? <List density="compact" hasDividers header={<Text type="supporting">Shared maintenance and manual requests{owner ? ' for ' + owner : ''}; automatic dreams are listed above</Text>}>
+      {jobs.map(job => <ListItem key={job.id} label={maintenanceLabel(job.operation)} description={maintenanceDescription(job)} endContent={<HStack gap={2} vAlign="center"><StatusDot variant={job.state === 'failed' ? 'error' : job.state === 'succeeded' ? 'success' : 'warning'} label={job.state} isPulsing={job.state === 'running'} /><Text type="supporting">{job.state}</Text></HStack>} />)}
+    </List> : <EmptyState title="No maintenance jobs recorded" description="This ledger contains imports, checkpoints, reindexing and manual requests—not automatic dream history." isCompact />)}
     <Link href="https://agentsview.example.com" target="_blank" rel="noreferrer">Transcripts in AgentsView ↗</Link>
   </VStack></LayoutContent>} />;
   const workspace = view === 'changes' ? [changeList, changeReader] : [noteList, reader];
-  const privateFailure = owner === 'carlos' && [notesResource, noteResource, historyResource, dreamResource].some(resource => resource.phase === 'error');
+  const privateFailure = owner === 'carlos' && [notesResource, noteResource, historyResource, dreamResource, activityResource].some(resource => resource.phase === 'error');
   const panel = view === 'operations' ? operations : !owner || privateFailure ? <Section padding={4}><EmptyState title={privateFailure ? 'Memory access unavailable' : 'Choose an agent'} description="Select an available memory namespace above; unavailable content is not retained." /></Section> : compact ? workspace[mobilePane === 'detail' ? 1 : 0] : <Layout height="fill" padding={0} start={<LayoutPanel width={view === 'changes' ? 380 : 340} padding={0} isScrollable={false} hasDivider label={view === 'changes' ? 'Change history' : 'Memory files'}>{workspace[0]}</LayoutPanel>} content={<LayoutContent padding={0} isScrollable={false} label={view === 'changes' ? 'Change reader' : 'Memory reader'}>{workspace[1]}</LayoutContent>} />;
   const serviceReady = status?.ready ?? false;
   return <Theme theme={neutralTheme} mode="system"><AppShell height="fill" variant="section" contentPadding={0} topNav={<TopNav label="Shared Memory navigation" heading={<TopNavHeading heading="Shared Memory" superheading={compact ? undefined : 'the host'} headingHref="/ui/" logo={<CircleStackIcon />} />} endContent={<StatusDot variant={serviceReady ? 'success' : 'warning'} label={serviceReady ? 'Service ready' : 'Service unavailable'} isPulsing={statusResource.phase === 'pending'} />} />}>

@@ -47,6 +47,20 @@ const stateSchema = z.strictObject({
   started_at: z.string().datetime(), completed_at: z.string().datetime().nullable(),
   state: z.enum(['running', 'succeeded', 'failed', 'deferred']),
 });
+export type DreamSchedulerState = z.infer<typeof stateSchema>;
+
+/** Read-only access to the durable per-agent scheduler record; null when absent or malformed. */
+export function readDreamSchedulerState(store: MarkdownStore, agent: string): DreamSchedulerState | null {
+  const bytes = store.read(`agents/${agent}/.state/scheduler.md`);
+  if (!bytes) return null;
+  // A corrupt or mismatched envelope must degrade to "no record", never throw into the activity route.
+  try {
+    const record = decodeRecord(bytes);
+    if (record.agent !== agent || record.namespace !== 'scheduler' || record.key !== 'dreaming') return null;
+    return stateSchema.parse(record.value);
+  } catch { return null; }
+}
+
 export class DreamScheduler {
   private timer?: NodeJS.Timeout;
   private ticking?: Promise<void>;

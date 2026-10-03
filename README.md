@@ -138,6 +138,41 @@ rewrite Carlos `MEMORY.md`. Dreaming owns cumulative curation, and deferred or
 failed runs are not reported as successful jobs. Recent dream operations are
 scoped to the selected namespace rather than displayed as another agent's work.
 
+## Dashboard activity and maintenance
+
+The Operations view separates per-agent dream activity from shared maintenance
+and manually requested jobs. Automatic dreams do not enter the AdminJobs ledger,
+so an old checkpoint or import date does not establish when dreaming last ran.
+
+`GET /ui/api/agents/:agent/activity` serves bounded dream metadata independently
+of that ledger. It reports live runner state, the latest recorded scheduled
+occurrence, and recent completed runs. New outcome records distinguish successful
+runs (including no-change runs), failures, and deferred runs. Older saved-change
+manifests have no execution outcome; they remain unknown rather than being
+backfilled as successful. Missing history is not proof that dreaming never ran.
+Carlos activity uses the same operator authorization as Carlos notes and history.
+
+Maintenance actions have narrower meanings than a dream or a system backup:
+
+- **Save checkpoint** records curated Markdown in local Git history. It does not
+  run a dream, push the remote, or back up the whole service and its configuration.
+- **Import Markdown** copies an existing Markdown source into the selected
+  memory namespace through an administrator operation. Import does not run a
+  dream or automatically attest imported facts as trusted personal memory.
+- **Rebuild search index** rebuilds the disposable search projection from stored
+  memory; it does not create or consolidate memory.
+
+The Changes view uses saved manifests for an agent-local day or one dream.
+Activity links select the manifest's own local date and run ID, not a date inferred
+from the viewer's timezone. Saved changes alone do not prove a run succeeded.
+The default line view shows contextual hunks with green `+` additions and red `-`
+removals; the original before/after view remains available. Large comparisons
+use an explicitly labeled full-replacement fallback rather than unbounded work.
+
+The current configured schedule is separate from the schedule recorded for the
+latest occurrence. A stored occurrence with no completion is not a live runner;
+current running and queued state are shown separately.
+
 ## MCP access for other agents
 
 The [agent-memory skill](packages/memory-server/skill/agent-memory/SKILL.md)

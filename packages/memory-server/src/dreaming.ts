@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { setTimeout as delay } from 'node:timers/promises';
 import {
   DreamWorkspace, MemoryError, MarkdownStore, withDreamSessionCorpus,
@@ -8,6 +9,7 @@ import type { AgentsViewSource } from './agentsview.js';
 import { consolidateSavedFacts } from './personal-dream.js';
 import type { CompletionRequest } from './completion.js';
 import { createDreamManifest, encodeDreamManifest, manifestPath, type DreamManifest } from './dream-history.js';
+import { writeDreamAttempt } from './dream-activity.js';
 
 export interface DreamRunnerOptions {
   store: MarkdownStore; history: Pick<AgentsViewSource, 'load'>; scratchRoot: string;
@@ -42,6 +44,8 @@ export class DreamRunner {
   private async attempts(agent: string, context: { trigger?: 'scheduled' | 'manual'; scheduledAt?: string }): Promise<DreamRunResult> {
     this.shutdown.signal.throwIfAborted(); this.active = agent;
     const signal = AbortSignal.any([this.shutdown.signal, AbortSignal.timeout(this.options.deadlineMs ?? 300000)]);
+    const startedAt = new Date(); const recordId = randomUUID();
+    let manifestRunId: string | null = null; let manifestFileCount = 0;
     const result: DreamRunResult = { agent, state: 'deferred', attempts: 0, candidates: 0, applied: 0, degraded: 0 };
     try {
       // A personal fact bucket has no conversation identity or machine history.
@@ -78,6 +82,8 @@ export class DreamRunner {
               catch { this.options.logger.error('Memory Git dream commit failed'); }
             },
           });
+          // Only claim the delta this attempt actually persisted; a conflicted or failed commit left nothing behind.
+          manifestRunId = manifest.run_id; manifestFileCount = manifest.files.length;
           result.state = sweep.result?.failed ? 'failed' : 'succeeded';
           result.candidates = candidates; result.applied = applied; result.degraded = degraded; result.run_id = manifest.run_id;
           if (sweep.result?.failed) result.reason = 'Dream promotion failed';
@@ -98,7 +104,21 @@ export class DreamRunner {
       result.state = signal.aborted ? 'deferred' : 'failed';
       result.reason = signal.aborted ? 'Dream sweep cancelled or deadline exceeded' : 'Dream sweep failed';
       return result;
-    } finally { this.results.set(agent, { ...result }); this.active = undefined; }
+    } finally { this.results.set(agent, { ...result }); this.active = undefined; await this.recordAttempt(agent, context, startedAt, recordId, manifestRunId, manifestFileCount, result); }
+  }
+  /** Persist the completed attempt outcome; record failure never changes the run result. */
+  private async recordAttempt(agent: string, context: { trigger?: 'scheduled' | 'manual'; scheduledAt?: string }, startedAt: Date, recordId: string, runId: string | null, fileCount: number, result: DreamRunResult): Promise<void> {
+    try {
+      await writeDreamAttempt(this.options.store, {
+        version: 1, id: recordId, agent, trigger: context.trigger ?? 'manual', scheduled_at: context.scheduledAt ?? null,
+        started_at: startedAt.toISOString(), completed_at: new Date().toISOString(), state: result.state, attempts: result.attempts,
+        candidates: result.candidates, applied: result.applied, degraded: result.degraded,
+        file_count: runId ? fileCount : 0, run_id: runId, reason: result.reason ?? null,
+      });
+    } catch {
+      // Fixed diagnostic: the activity store must never absorb record details or error text.
+      this.options.logger.error(`Could not record dream activity for ${agent}`);
+    }
   }
   async close() { this.shutdown.abort(); await this.tail; }
 }

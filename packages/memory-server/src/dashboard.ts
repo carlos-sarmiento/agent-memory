@@ -7,6 +7,8 @@ import { MemoryError, type MarkdownStore, type NoteRepository } from '@oripoto/m
 import type { AdminJobs } from './admin.js';
 import { CARLOS_AGENT_ID } from './carlos.js';
 import { aggregateDailyDelta, readDreamManifests } from './dream-history.js';
+import { buildDreamActivity, type DreamActivityLive } from './dream-activity.js';
+import type { DreamSchedulerState } from './scheduler.js';
 
 const agentsViewUrl = 'https://agentsview.example.com';
 const mutationSchema = z.discriminatedUnion('operation', [
@@ -68,6 +70,12 @@ export interface DashboardOptions {
   carlosOperator?: { email: string; trustedProxyHost: string };
   carlosDreaming?: boolean;
   reindex: () => Promise<unknown>; dream: (agent: string) => Promise<unknown>; snapshot: () => Promise<unknown>;
+  /** Per-agent live dream status for the activity route; invoked only after the agent passes visibility checks. */
+  dreamStatus?: (agent: string) => { enabled: boolean; running: boolean; queued: boolean; last_run: { state: 'succeeded' | 'failed' | 'deferred'; attempts: number; candidates: number; applied: number; degraded: number; run_id?: string | null; reason?: string | null } | null } | null;
+  /** Per-agent durable scheduler record for the activity route; invoked only after the agent passes visibility checks. */
+  schedulerState?: (agent: string) => DreamSchedulerState | null;
+  /** Per-agent current configured dream schedule (agent override + global fallback); null when dreaming is unconfigured. */
+  dreamSchedule?: (agent: string) => { frequency: string | null; timezone: string | null } | null;
 }
 
 async function isCarlosOperator(request: IncomingMessage, operator?: DashboardOptions['carlosOperator']): Promise<boolean> {
@@ -146,6 +154,15 @@ export async function handleDashboard(request: IncomingMessage, response: Server
     const manifests = readDreamManifests(options.store, agent); const dates = [...new Set(manifests.map(value => value.local_date))].sort().reverse(); const date = requested ?? dates[0] ?? null;
     const runs = date ? manifests.filter(value => value.local_date === date) : [];
     json(response, 200, { agent_id: agent, date, dates, runs: runs.map(({ files, ...run }) => ({ ...run, file_count: files.length })), files: aggregateDailyDelta(runs) }); return;
+  }
+  const activity = /^\/ui\/api\/agents\/([^/]+)\/activity$/.exec(url.pathname);
+  if (request.method === 'GET' && activity) {
+    const agent = decodeAgent(activity[1]!); await assertVisibleAgent(agent);
+    const status = options.dreamStatus?.(agent) ?? null;
+    // Queued means waiting on the runner queue or on a queued admin dream job for this agent.
+    const queued = status?.queued === true || options.jobs.hasQueued('dream', agent);
+    const live: DreamActivityLive | null = status ? { enabled: status.enabled, running: status.running, queued, last_run: status.last_run ? { state: status.last_run.state, attempts: status.last_run.attempts, candidates: status.last_run.candidates, applied: status.last_run.applied, degraded: status.last_run.degraded, run_id: status.last_run.run_id ?? null, reason: status.last_run.reason ?? null } : null } : (queued ? { enabled: false, running: false, queued: true, last_run: null } : null);
+    json(response, 200, buildDreamActivity({ store: options.store, agent, live, scheduler: options.schedulerState?.(agent) ?? null, configured: options.dreamSchedule?.(agent) ?? null })); return;
   }
   const dream = /^\/ui\/api\/agents\/([^/]+)\/dreams\/([a-f0-9-]{36})$/.exec(url.pathname);
   if (request.method === 'GET' && dream) {
