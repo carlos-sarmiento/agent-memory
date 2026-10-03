@@ -33,8 +33,7 @@ import { EmptyState } from '@astryxdesign/core/EmptyState';
 import { DateInput } from '@astryxdesign/core/DateInput';
 import type { ISODateString } from '@astryxdesign/core/Calendar';
 import { SegmentedControl, SegmentedControlItem } from '@astryxdesign/core/SegmentedControl';
-import { CodeBlock } from '@astryxdesign/core/CodeBlock';
-import { lineDiff, renderUnifiedDiff } from './line-diff.js';
+import { VisualDiff } from './visual-diff.js';
 import { useMediaQuery } from '@astryxdesign/core/hooks';
 import { ArrowLeftIcon, ArrowPathIcon, CircleStackIcon, ClockIcon, DocumentDuplicateIcon, MoonIcon } from '@heroicons/react/24/outline';
 
@@ -87,20 +86,7 @@ function ResourceFeedback({ phase, error, label, retry }: { phase: ResourcePhase
 }
 
 function DifferencePane({ delta, compact }: { delta: FileDelta; compact: boolean }) {
-  const [mode, setMode] = useState('diff');
-  const difference = useMemo(() => lineDiff(delta.before, delta.after), [delta.before, delta.after]);
-  return <VStack gap={3}>
-    <SegmentedControl label="Difference presentation" value={mode} onChange={setMode} layout="fill" size="sm">
-      <SegmentedControlItem value="diff" label="Line changes" />
-      <SegmentedControlItem value="original" label="Before and after" />
-    </SegmentedControl>
-    <Text type="supporting" color="secondary">{difference.added} added · {difference.removed} removed. + marks green additions; − marks red removals.</Text>
-    {!difference.complete && <Banner status="warning" title="Large change" description="The comparison exceeded its detailed work budget. The changed region is shown as a replacement; full before and after text remains available." />}
-    {mode === 'diff' ? (difference.hunks.length ? <List density="compact" hasDividers={false} aria-label="Memory line changes" header={<Heading level={3}>Memory line changes</Heading>}>{renderUnifiedDiff(difference).split(String.fromCharCode(10)).map((line, index) => <ListItem key={index} label={<Text type="code" color="inherit" style={{color: line.startsWith('+') ? 'var(--color-text-green)' : line.startsWith('-') ? 'var(--color-text-red)' : line.startsWith('@@') || line === '...' ? 'var(--color-text-secondary)' : 'var(--color-text-primary)', whiteSpace:'pre-wrap', overflowWrap:'anywhere'}}>{line || ' '}</Text>} />)}</List> : <EmptyState title="No line changes" description="The two versions have the same normalized lines." isCompact />) : <Grid columns={compact ? 1 : {minWidth:320, max:2, repeat:'fit'}} gap={4}>
-      <VStack gap={2}><Heading level={3}>Before</Heading><CodeBlock code={delta.before ?? '∅ — file absent'} language="markdown" title="Earlier curated memory" width="100%" isWrapped container="section" /></VStack>
-      <VStack gap={2}><Heading level={3}>After</Heading><CodeBlock code={delta.after ?? '∅ — file absent'} language="markdown" title="Later curated memory" width="100%" isWrapped container="section" /></VStack>
-    </Grid>}
-  </VStack>;
+  return <VisualDiff before={delta.before} after={delta.after} compact={compact} />;
 }
 
 function App() {
@@ -258,7 +244,7 @@ function App() {
     {delta && <Text color="secondary">{delta.operation} on {history?.date ?? changeDate}</Text>}
   </VStack></Section></LayoutHeader>} content={<LayoutContent isScrollable padding={4} label="Exact memory delta">
     <ResourceFeedback {...deltaResource} label="memory delta" retry={deltaResource.reload} />
-    {deltaResource.phase === 'success' && (delta ? <DifferencePane key={owner + delta.path} delta={delta} compact={compact} /> : <EmptyState title="No delta selected" description="Choose a date, dream and file to compare exact before and after content." />)}
+    {deltaResource.phase === 'success' && (delta ? <DifferencePane key={JSON.stringify([owner, changeMode, changeDate, runId, delta.path])} delta={delta} compact={compact} /> : <EmptyState title="No delta selected" description="Choose a date, dream and file to compare exact before and after content." />)}
   </LayoutContent>} />;
   const index = status?.index?.ready ? {variant:'success' as const, label:'Search ready'} : {variant:'warning' as const, label:'Building'};
   const metrics = <Grid columns={{minWidth:180, max:4, repeat:'fit'}} gap={3}>
