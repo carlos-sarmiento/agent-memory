@@ -9,5 +9,5 @@
     "noEmit": true,
     "types": ["vite/client"]
   },
-  "include": ["ui/**/*.tsx", "vite.config.ts"]
+  "include": ["ui/**/*.tsx", "ui/**/*.ts", "vite.config.ts"]
 }
