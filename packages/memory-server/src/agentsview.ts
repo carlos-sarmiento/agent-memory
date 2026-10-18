@@ -38,6 +38,34 @@ export interface AgentsViewOptions {
   fetch?: typeof fetch;
 }
 
+/**
+ * The words a person wrote in a chat message. The bridge delivers each human message
+ * wrapped for the agent: an author line, then optional fork-context, reply-preview and
+ * structured-context blocks, then the text itself. The context JSON repeats channel
+ * metadata and recent messages, so dreaming would otherwise mistake it for the person's
+ * own statements. The context block ends at the first closing tag that leaves valid JSON,
+ * since quoted messages inside it may contain the tag.
+ */
+export function chatAuthoredText(content: string): string {
+  let rest = content;
+  const identity = /^\[Chat author: [^\n]*\]\n?/.exec(rest);
+  if (identity) rest = rest.slice(identity[0].length);
+  for (const tag of ['chat_fork_context', 'untrusted_reply_preview']) {
+    if (!rest.startsWith(`<${tag}>`)) continue;
+    const end = rest.indexOf(`</${tag}>`);
+    if (end < 0) return '';
+    rest = rest.slice(end + tag.length + 3).replace(/^\n/, '');
+  }
+  const open = '<chat_message_context>', close = '</chat_message_context>';
+  if (rest.startsWith(open)) {
+    let end = rest.indexOf(close);
+    for (; end >= 0; end = rest.indexOf(close, end + 1)) { try { JSON.parse(rest.slice(open.length, end)); break; } catch { /* the tag was inside a quoted message */ } }
+    if (end < 0) return '';
+    rest = rest.slice(end + close.length).replace(/^\n/, '');
+  }
+  return rest.trim();
+}
+
 function digest(value: unknown) { return createHash('sha256').update(JSON.stringify(value)).digest('hex'); }
 function dayBefore(now: Date, days: number) { return new Date(now.getTime() - days * 86400000).toISOString().slice(0, 10); }
 
@@ -93,8 +121,10 @@ export class AgentsViewSource {
         const message = byOrdinal.get(seq); const source_digest = digest(message ?? { missing: seq });
         const admitted = message && ((message.role === 'user' && message.source_type === 'chat-authenticated-input') || (message.role === 'assistant' && !message.is_system));
         if (!admitted || !message.content.isWellFormed() || Buffer.byteLength(message.content) > 16777216) { events.push({ seq, source_digest, skipped_reason: message && Buffer.byteLength(message.content) > 16777216 ? 'oversized' : 'generated' }); continue; }
+        const text = message.role === 'user' ? chatAuthoredText(message.content) : message.content;
+        if (!/[\p{L}\p{N}]/u.test(text)) { events.push({ seq, source_digest, skipped_reason: 'non_text' }); continue; }
         const time = z.string().datetime().safeParse(message.timestamp).success ? message.timestamp : metadata.ended_at ?? metadata.started_at ?? now.toISOString();
-        events.push({ seq, time, role: message.role as 'user'|'assistant', text: message.content, source_digest, source_message_id: String(message.id), author_id: null, origin_class: message.role === 'assistant' ? 'agent' : message.source_subtype === 'chat-human' ? 'owner' : 'untrusted', session_kind: 'interactive' });
+        events.push({ seq, time, role: message.role as 'user'|'assistant', text, source_digest, source_message_id: String(message.id), author_id: null, origin_class: message.role === 'assistant' ? 'agent' : message.source_subtype === 'chat-human' ? 'owner' : 'untrusted', session_kind: 'interactive' });
       }
       sessions.push({ sessionId: metadata.source_session_id ?? metadata.id.replace(/^deepseek-harness:/, ''), acknowledgedSeq, events });
     }

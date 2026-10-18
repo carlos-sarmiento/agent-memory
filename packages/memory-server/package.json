@@ -1,6 +1,6 @@
 {
   "name": "@oripoto/memory-server",
-  "version": "2026.10.18",
+  "version": "2026.10.18-1",
   "type": "module",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
