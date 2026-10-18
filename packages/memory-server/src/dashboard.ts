@@ -10,7 +10,6 @@ import { aggregateDailyDelta, readDreamManifests } from './dream-history.js';
 import { buildDreamActivity, type DreamActivityLive } from './dream-activity.js';
 import type { DreamSchedulerState } from './scheduler.js';
 
-const agentsViewUrl = 'https://agentsview.example.com';
 const mutationSchema = z.discriminatedUnion('operation', [
   z.strictObject({ operation: z.literal('dream'), agent: agentId }),
   z.strictObject({ operation: z.literal('reindex') }),
@@ -69,6 +68,8 @@ export interface DashboardOptions {
   agents: () => string[]; notes: NoteRepository; store: MarkdownStore; jobs: AdminJobs; ready: () => boolean; status: () => Record<string, unknown>;
   carlosOperator?: { email: string; trustedProxyHost: string };
   carlosDreaming?: boolean;
+  /** Browser URL of the conversation history server, when one is configured. */
+  transcriptsUrl?: string;
   reindex: () => Promise<unknown>; dream: (agent: string) => Promise<unknown>; snapshot: () => Promise<unknown>;
   /** Per-agent live dream status for the activity route; invoked only after the agent passes visibility checks. */
   dreamStatus?: (agent: string) => { enabled: boolean; running: boolean; queued: boolean; last_run: { state: 'succeeded' | 'failed' | 'deferred'; attempts: number; candidates: number; applied: number; degraded: number; run_id?: string | null; reason?: string | null } | null } | null;
@@ -114,7 +115,7 @@ export async function handleDashboard(request: IncomingMessage, response: Server
     if (!operator && reconciliation) status.reconciliation = { ...reconciliation, last_error: null, diagnostics: reconciliation.diagnostics?.filter(value => value.agent !== CARLOS_AGENT_ID && typeof value.path === 'string' && !value.path.startsWith('agents/carlos/')) ?? [] };
     const agents = [...new Set(options.agents().filter(agent => agent !== CARLOS_AGENT_ID))];
     if (operator) agents.push(CARLOS_AGENT_ID);
-    json(response, 200, { ...status, agents, ingestion: { source: 'agentsview', stores_conversations: false }, agentsview_url: agentsViewUrl }); return;
+    json(response, 200, { ...status, agents, ingestion: { source: 'history-server', stores_conversations: false }, transcripts_url: options.transcriptsUrl ?? null }); return;
   }
   // Legacy dream jobs lack a target; hide them from operators without `carlos` access.
   // New jobs disclose only their own non-Carlos namespace to other viewers.

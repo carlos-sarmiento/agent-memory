@@ -68,6 +68,8 @@ it('allows protected fact-only Carlos dreaming without a fabricated conversation
   expect(serviceConfigSchema.safeParse({ ...base, inference: undefined }).success).toBe(false);
   expect(serviceConfigSchema.safeParse({ ...base, agents: { ...base.agents, nova: {} } }).success).toBe(false);
   expect(serviceConfigSchema.safeParse({ ...base, agentsview: { base_url: 'https://history.example.test' }, agents: { ...base.agents, nova: { agentsview_machine: 'nova' } } }).success).toBe(true);
+  expect(serviceConfigSchema.safeParse({ ...base, agentsview: { base_url: 'https://history.example.test', token_file: '/run/secrets/history' }, agents: { ...base.agents, nova: { agentsview_machine: 'nova' } } }).success).toBe(true);
+  expect(serviceConfigSchema.safeParse({ ...base, agentsview: { base_url: 'https://history.example.test', token_file: 'relative/history' }, agents: { ...base.agents, nova: { agentsview_machine: 'nova' } } }).success).toBe(false);
 });
 
 it('rejects legacy Carlos config grants so only Nebartva controls access', () => {

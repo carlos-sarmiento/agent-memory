@@ -33,13 +33,15 @@ export interface AgentsViewOptions {
   baseUrl: string;
   machines: Readonly<Record<string, string>>;
   lookbackDays: number;
+  /** Bearer token for a history server that requires API authentication. */
+  token?: string;
   fetch?: typeof fetch;
 }
 
 function digest(value: unknown) { return createHash('sha256').update(JSON.stringify(value)).digest('hex'); }
 function dayBefore(now: Date, days: number) { return new Date(now.getTime() - days * 86400000).toISOString().slice(0, 10); }
 
-/** Read-only conversation source. AgentsView remains the sole durable transcript owner. */
+/** Read-only conversation source over the AgentsView session API. The history server remains the sole durable transcript owner. */
 export class AgentsViewSource {
   private readonly base: URL;
   private readonly request: typeof fetch;
@@ -48,7 +50,9 @@ export class AgentsViewSource {
     this.request = options.fetch ?? globalThis.fetch;
   }
   private async json<T>(url: URL, schema: z.ZodType<T>, signal: AbortSignal): Promise<T> {
-    const response = await this.request(url, { headers: { accept: 'application/json' }, redirect: 'error', signal });
+    const headers: Record<string, string> = { accept: 'application/json' };
+    if (this.options.token) headers.authorization = `Bearer ${this.options.token}`;
+    const response = await this.request(url, { headers, redirect: 'error', signal });
     if (!response.ok) { await response.body?.cancel(); throw new Error(`AgentsView returned HTTP ${String(response.status)}`); }
     return schema.parse(await response.json());
   }

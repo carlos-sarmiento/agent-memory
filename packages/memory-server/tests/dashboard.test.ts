@@ -58,7 +58,7 @@ describe('shared memory dashboard', () => {
   it('reports service state and provides a bounded read-only memory browser', async () => {
     const { base } = await fixture();
     const status = await (await fetch(base + '/ui/api/status')).json() as Record<string, unknown>;
-    expect(status).toMatchObject({ ready: true, agents: ['nova'], ingestion: { source: 'agentsview', stores_conversations: false }, agentsview_url: 'https://agentsview.example.com' });
+    expect(status).toMatchObject({ ready: true, agents: ['nova'], ingestion: { source: 'history-server', stores_conversations: false }, transcripts_url: null });
     const listing = await (await fetch(base + '/ui/api/agents/nova/notes')).json() as { notes: Array<{ path: string }> };
     expect(listing.notes.map(note => note.path)).toEqual(['MEMORY.md']);
     const encoded = Buffer.from('MEMORY.md').toString('base64url');

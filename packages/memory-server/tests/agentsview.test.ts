@@ -20,3 +20,15 @@ it('reads only the configured agent machine and projects interactive conversatio
   expect(sessions[0]!.events[1]).toMatchObject({ skipped_reason: 'generated' });
   expect(sessions[0]!.events[2]).toMatchObject({ role: 'assistant', origin_class: 'agent', time: '2026-09-14T00:00:04.000Z' });
 });
+
+it('sends the configured bearer token, and no credentials without one', async () => {
+  const seen: Array<string | null> = [];
+  const respond = async (input: RequestInfo | URL, init?: RequestInit) => {
+    seen.push(new Headers(init?.headers).get('authorization'));
+    return new URL(String(input)).pathname === '/api/v1/sessions' ? Response.json({ sessions: [] }) : Response.json({ messages: [], count: 0 });
+  };
+  const now = new Date('2026-09-15T00:00:00.000Z');
+  await new AgentsViewSource({ baseUrl: 'https://history.test', machines: { nova: 'host-nova' }, lookbackDays: 2, token: 'secret-token', fetch: respond }).load('nova', now, new AbortController().signal);
+  await new AgentsViewSource({ baseUrl: 'https://history.test', machines: { nova: 'host-nova' }, lookbackDays: 2, fetch: respond }).load('nova', now, new AbortController().signal);
+  expect(seen).toEqual(['Bearer secret-token', null]);
+});

@@ -46,7 +46,7 @@ export const serviceConfigSchema = z.strictObject({
   embeddings: z.strictObject({ enabled: z.boolean().default(false), base_url: baseUrl.optional(), token_file: absolutePath.optional(), model: z.string().trim().min(1).optional() }).prefault({}),
   reconciliation: z.strictObject({ interval: duration.default('1h') }).prefault({}),
   dreaming: z.strictObject({ enabled: z.boolean().default(true), frequency: z.string().default('0 3 * * *'), timezone: timezone.default('America/Chicago'), upstream: z.record(z.string(), z.unknown()).default({}) }).prefault({}),
-  agentsview: z.strictObject({ base_url: baseUrl, lookback_days: z.number().int().min(1).max(365).default(30) }).optional(),
+  agentsview: z.strictObject({ base_url: baseUrl, lookback_days: z.number().int().min(1).max(365).default(30), token_file: absolutePath.optional() }).optional(),
   git: z.strictObject({
     enabled: z.boolean().default(true), remote: z.string().regex(/^[a-zA-Z0-9][a-zA-Z0-9_.-]*$/).default('origin'),
     branch: z.string().min(1).default('main'), push: z.boolean().default(true), url: z.string().trim().min(1).optional(),
@@ -100,12 +100,12 @@ export async function loadConfig(path: string) {
   config.repository_root = await physicalPath(resolve(config.repository_root));
   config.cache_root = await physicalPath(resolve(config.cache_root));
   if (inside(config.repository_root, config.cache_root) || inside(config.cache_root, config.repository_root)) throw new Error('Repository and cache roots must be disjoint');
-  const credentialPaths = [config.admin.token_file, ...Object.values(config.agents).map(agent => agent.token_file), config.inference?.token_file, config.embeddings.token_file, config.nebartva?.service_token_file, config.nebartva?.validation_token_file].filter((value): value is string => value !== undefined);
+  const credentialPaths = [config.admin.token_file, ...Object.values(config.agents).map(agent => agent.token_file), config.inference?.token_file, config.embeddings.token_file, config.nebartva?.service_token_file, config.nebartva?.validation_token_file, config.agentsview?.token_file].filter((value): value is string => value !== undefined);
   for (const credentialPath of credentialPaths) if (inside(config.repository_root, await physicalPath(credentialPath))) throw new Error('Credentials cannot be stored inside the memory repository');
   const agents: Record<string, { token?: string; timezone: string; dream_model?: string; agentsview_machine?: string }> = {};
   const hashes = new Set<string>();
   const unique = (value: string) => { const hash = createHash('sha256').update(value).digest('hex'); if (hashes.has(hash)) throw new Error('Agent and admin credentials must be unique'); hashes.add(hash); return value; };
   const adminToken = unique(await token(config.admin.token_file, true));
   for (const [id, agent] of Object.entries(config.agents)) agents[id] = { token: agent.token_file ? unique(await token(agent.token_file, true)) : undefined, timezone: agent.timezone ?? config.dreaming.timezone, dream_model: agent.dream_model, agentsview_machine: agent.agentsview_machine };
-  return { config, agents, adminToken, gitPrivateKey, nebartvaServiceToken: config.nebartva ? unique(await token(config.nebartva.service_token_file, true)) : undefined, nebartvaValidationToken: config.nebartva ? unique(await token(config.nebartva.validation_token_file, true)) : undefined, inferenceToken: config.inference ? await token(config.inference.token_file, false) : undefined, embeddingToken: config.embeddings.enabled ? await token(config.embeddings.token_file!, false) : undefined };
+  return { config, agents, adminToken, gitPrivateKey, nebartvaServiceToken: config.nebartva ? unique(await token(config.nebartva.service_token_file, true)) : undefined, nebartvaValidationToken: config.nebartva ? unique(await token(config.nebartva.validation_token_file, true)) : undefined, inferenceToken: config.inference ? await token(config.inference.token_file, false) : undefined, embeddingToken: config.embeddings.enabled ? await token(config.embeddings.token_file!, false) : undefined, historyToken: config.agentsview?.token_file ? await token(config.agentsview.token_file, false) : undefined };
 }

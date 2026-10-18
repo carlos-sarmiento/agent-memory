@@ -44,7 +44,7 @@ interface FileDelta { path: string; operation: 'added'|'modified'|'deleted'; bef
 interface DreamRun { run_id: string; agent: string; trigger: 'scheduled'|'manual'; scheduled_at: string|null; started_at: string; completed_at: string; local_date: string; candidates: number; applied: number; degraded: number; file_count: number; files?: FileDelta[] }
 interface ChangeHistory { agent_id: string; date: string|null; dates: string[]; runs: DreamRun[]; files: FileDelta[] }
 interface ServiceStatus {
-  ready: boolean; agents: string[]; index: { ready?: boolean; documents?: number } | null;
+  ready: boolean; agents: string[]; index: { ready?: boolean; documents?: number } | null; transcripts_url?: string|null;
   dreaming: Record<string, { enabled?: boolean; running?: boolean }>;
   scheduler: { enabled?: boolean; last_error?: string|null } | null;
   snapshots: { enabled?: boolean; last_error?: string|null } | null;
@@ -274,7 +274,7 @@ function App() {
     {jobsResource.phase === 'success' && (jobs.length ? <List density="compact" hasDividers header={<Text type="supporting">Shared maintenance and manual requests{owner ? ' for ' + owner : ''}; automatic dreams are listed above</Text>}>
       {jobs.map(job => <ListItem key={job.id} label={maintenanceLabel(job.operation)} description={maintenanceDescription(job)} endContent={<HStack gap={2} vAlign="center"><StatusDot variant={job.state === 'failed' ? 'error' : job.state === 'succeeded' ? 'success' : 'warning'} label={job.state} isPulsing={job.state === 'running'} /><Text type="supporting">{job.state}</Text></HStack>} />)}
     </List> : <EmptyState title="No maintenance jobs recorded" description="This ledger contains imports, checkpoints, reindexing and manual requests—not automatic dream history." isCompact />)}
-    <Link href="https://agentsview.example.com" target="_blank" rel="noreferrer">Transcripts in AgentsView ↗</Link>
+    {status?.transcripts_url && <Link href={status.transcripts_url} target="_blank" rel="noreferrer">Session transcripts ↗</Link>}
   </VStack></LayoutContent>} />;
   const workspace = view === 'changes' ? [changeList, changeReader] : [noteList, reader];
   const privateFailure = owner === 'carlos' && [notesResource, noteResource, historyResource, dreamResource, activityResource].some(resource => resource.phase === 'error');
