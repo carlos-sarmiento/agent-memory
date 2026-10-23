@@ -434,7 +434,12 @@ The signer must trust the runtime and service. Its optional agent allowlist is
 centrally managed by Nebartva; the memory service has no agent admission list.
 Unconfigured approved agents use UTC and get their own persistent namespace.
 MCP protocol
-requests also require attestations and the memory grant. MCP writes and deletes
+requests also require attestations. After authentication alone, without a
+grant, agents may call only MCP setup and schema discovery: `initialize`, the
+2026-07-28 protocol's `server/discover` probe, `tools/list`, `skills/list`,
+`resources/list`, `ping`, `notifications/initialized`, and `resources/read` of
+`skill://agent-memory/SKILL.md`. Every other MCP request, including every tool
+call, requires the memory grant. MCP writes and deletes
 must supply a stable `request_id`; REST mutations retain their existing
 idempotency and revision requirements. Local policy still forbids foreign writes.
 
