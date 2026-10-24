@@ -66,7 +66,7 @@ restore the desired Git snapshot, discard the disposable cache, and restart.
 ## Carlos bucket
 
 The `carlos` namespace holds the operator's personal memory. Access requires a live
-Nebartva agent grant for `memory.carlos` with canonical payload
+Nebartva grant for `memory.carlos` with canonical payload
 `{ "resource": "carlos" }`. The ordinary `memory.access` grant does **not**
 authorize this namespace, even when the caller's agent ID is `carlos`. The
 grant covers context, get, search, fact creation, revision-checked deletion,
@@ -421,11 +421,15 @@ human must approve the grant through Nebartva. The service does not issue grants
 
 Each request must carry `Nebartva-Request` from the local request signer. The
 server hashes the exact received body, observes method, path and semantic
-headers, and requests a fresh online decision. It selects the agent namespace
-from the nested identity only after the authority verifies both signatures,
-request binding and grant. Session IDs never select a different memory namespace.
-Missing grants, failed verification, malformed decisions and authority outages
-deny access. Responses are never cached as reusable authorization.
+headers, and requests a fresh online decision. Each request asks at `session`
+scope with agent fallback, so Nebartva decides whether the session's grant or
+the agent's standing or finite grant applies; the service honors that allow
+and refuses only denials and malformed or already-expired allows. It selects
+the agent namespace from the nested identity only after the authority verifies
+both signatures, request binding and grant. Session IDs never select a
+different memory namespace. Missing grants, failed verification, malformed
+decisions and authority outages deny access. Responses are never cached as
+reusable authorization.
 
 For other agents, use `nebartva-mcp-proxy` with upstream
 `https://memory.example.com/mcp`, `--upstream-kind resource`,

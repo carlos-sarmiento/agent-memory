@@ -50,7 +50,7 @@ it('binds exact REST bytes and routes only the authorized agent; ignores bearer 
   const result = await f.request('/v1/write', body, { authorization: 'Bearer unrelated' }); expect(result.status).toBe(200);
   const note = await result.json(); expect(note.agent_id).toBe('a');
   expect(f.observed[0].headers.authorization).toBe(`Bearer ${f.serviceToken}`);
-  expect(f.observed[0].body).toMatchObject({ version: 'nebartva.request-authorization.v1', capability: { type: 'memory.access', payload: { resource: 'memory' }, scope: 'agent' }, observed_request: { method: 'POST', path_query: '/v1/write', body_sha256: createHash('sha256').update(JSON.stringify(body)).digest('base64url'), idempotency_key: 'test-operation' } });
+  expect(f.observed[0].body).toMatchObject({ version: 'nebartva.request-authorization.v1', capability: { type: 'memory.access', payload: { resource: 'memory' }, scope: 'session', allow_agent_fallback: true }, observed_request: { method: 'POST', path_query: '/v1/write', body_sha256: createHash('sha256').update(JSON.stringify(body)).digest('base64url'), idempotency_key: 'test-operation' } });
   expect((await (await f.request('/v1/write', body)).json()).id).toBe(note.id);
   expect((await f.request('/v1/identity', undefined, { 'nebartva-request': proof('b') })).status).toBe(200);
   const foreign = await (await f.request('/v1/get', { path: note.path, agent: 'a' }, { 'nebartva-request': proof('b') })).json(); expect(foreign.text).toContain('Nebartva note');
@@ -64,7 +64,30 @@ it('requires fresh online decisions and fails closed on denial, malformed respon
     f.decision({version:'nebartva.request-authorization.v1',allowed:true,grant_id:'test-grant',scope:'agent',expires_at:null,retry:false,...change});
     expect((await f.request('/v1/identity')).status).toBe(403);
   }
+  for (const change of [{grant_id:''},{grant_id:undefined},{reason:'granted'},{expires_at:'never'},{version:'wrong'}]) {
+    f.decision({version:'nebartva.request-authorization.v1',allowed:true,grant_id:'test-grant',scope:'agent',expires_at:null,retry:false,...change});
+    expect((await f.request('/v1/identity')).status).toBe(503);
+  }
   await f.stopAuthority(); expect((await f.request('/v1/identity')).status).toBe(503);
+});
+it('asks both capabilities at session scope with agent fallback and honors whichever grant Nebartva applies', async () => {
+  const f = await fixture({ a: { timezone: 'UTC' }, carlos: { timezone: 'UTC' } });
+  const future = Math.floor(Date.now() / 1000) + 300;
+  const allows = [
+    { scope: 'agent', expires_at: null },
+    { scope: 'agent', expires_at: future },
+    { scope: 'session', expires_at: future },
+    { scope: 'session', expires_at: null, covered_by: 'agent', standing: true, overridden: false },
+  ];
+  for (const [index, change] of allows.entries()) {
+    f.decision({ version: 'nebartva.request-authorization.v1', allowed: true, grant_id: 'test-grant', retry: false, ...change });
+    const own = await f.request('/v1/identity', undefined, { 'idempotency-key': `own-${index}` });
+    expect(own.status).toBe(200);
+    expect(f.observed.at(-1).body.capability).toEqual({ type: 'memory.access', payload: { resource: 'memory' }, scope: 'session', allow_agent_fallback: true });
+    const carlos = await f.request('/v1/context?agent=carlos', undefined, { 'idempotency-key': `carlos-${index}` });
+    expect(carlos.status).toBe(200);
+    expect(f.observed.at(-1).body.capability).toEqual({ type: 'memory.carlos', payload: { resource: 'carlos' }, scope: 'session', allow_agent_fallback: true });
+  }
 });
 it('rejects missing, duplicate, wrong audience and malformed identities without bearer fallback', async () => {
   const f = await fixture();
@@ -158,7 +181,7 @@ it('enforces a live Carlos grant across REST, MCP and revocation', async () => {
   const query = { path: note.path, agent: 'carlos' };
   expect((await f.request('/v1/get', query)).status).toBe(200);
   expect((await f.request('/v1/context?agent=carlos')).status).toBe(200);
-  expect(f.observed.at(-1).body.capability).toEqual({ type: 'memory.carlos', payload: { resource: 'carlos' }, scope: 'agent' });
+  expect(f.observed.at(-1).body.capability).toEqual({ type: 'memory.carlos', payload: { resource: 'carlos' }, scope: 'session', allow_agent_fallback: true });
   granted = false;
   expect((await f.request('/v1/get', query)).status).toBe(403);
   expect((await f.request('/v1/delete', { path: note.path, agent: 'carlos', expected_revision: note.revision })).status).toBe(403);

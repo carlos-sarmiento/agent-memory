@@ -5,9 +5,9 @@ import { MemoryError } from '@oripoto/memory-core';
 import { agentId } from '@oripoto/memory-client';
 
 const version = 'nebartva.request-authorization.v1';
-const capability = { type: 'memory.access', payload: { resource: 'memory' }, scope: 'agent',
+const capability = { type: 'memory.access', payload: { resource: 'memory' }, scope: 'session', allow_agent_fallback: true,
   display: { title: 'Shared agent memory', summary: 'Read own and explicitly selected other agents’ memories; write and delete only your own memories. Includes session ingestion and recall for dreaming.' } } as const;
-const carlosCapability = { type: 'memory.carlos', payload: { resource: 'carlos' }, scope: 'agent',
+const carlosCapability = { type: 'memory.carlos', payload: { resource: 'carlos' }, scope: 'session', allow_agent_fallback: true,
   display: { title: 'Carlos bucket', summary: 'Full access to the operator’s personal memory bucket: read, write, forget, and dream.' } } as const;
 export interface NebartvaOptions {
   authorityUrl: string;
@@ -16,9 +16,10 @@ export interface NebartvaOptions {
   serviceId: string;
   timeoutMs: number;
 }
-const decisionSchema = z.strictObject({
+// Nebartva decides which grant applies, so its scope, standing and lifetime are not vetoed; extra decision fields are accepted.
+const decisionSchema = z.object({
   version: z.literal(version), allowed: z.boolean(), grant_id: z.string().min(1).max(128).optional(),
-  scope: z.enum(['agent', 'session']).optional(), expires_at: z.number().int().nullable(),
+  expires_at: z.number().int().nullable(),
   reason: z.string().min(1).max(128).optional(), correlation_id: z.string().max(128).optional(), retry: z.boolean(),
 });
 function singleHeader(request: IncomingMessage, name: string): string | undefined {
@@ -76,10 +77,10 @@ export function createNebartva(options: NebartvaOptions) {
     let decision: z.output<typeof decisionSchema>;
     try {
       decision = decisionSchema.parse(await post('/v1/request-authorize', {
-        version, request_attestation: attestation, observed_request: observed, capability: { type: cap.type, payload: cap.payload, scope: cap.scope },
+        version, request_attestation: attestation, observed_request: observed, capability: { type: cap.type, payload: cap.payload, scope: cap.scope, allow_agent_fallback: cap.allow_agent_fallback },
         operation: { ...(key ? { operation_id: key } : {}) },
       }));
-      if (decision.allowed ? !decision.grant_id || decision.scope !== 'agent' || decision.reason !== undefined : decision.grant_id !== undefined || !decision.reason) throw new Error();
+      if (decision.allowed ? !decision.grant_id || decision.reason !== undefined : decision.grant_id !== undefined || !decision.reason) throw new Error();
     } catch (error) { if (error instanceof MemoryError && error.code === 'authentication') throw error; throw new MemoryError('not_ready', 'Nebartva authority unavailable or invalid response'); }
     if (decision.retry || (decision.expires_at !== null && decision.expires_at <= Date.now()/1000)) throw new MemoryError('forbidden', 'Fresh Nebartva authorization required');
     if (!decision.allowed) throw new MemoryError('forbidden', `Nebartva ${cap.type} grant required`);
