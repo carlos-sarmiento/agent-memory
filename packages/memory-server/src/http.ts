@@ -38,6 +38,8 @@ async function rawBody(request: IncomingMessage): Promise<Buffer> {
  for await(const part of request){const chunk=Buffer.from(part);bytes+=chunk.length;if(bytes>2*1024*1024)throw new MemoryError('too_large','Request exceeds 2 MiB');chunks.push(chunk);}
  const result=Buffer.concat(chunks); bodies.set(request,result);return result;
 }
+// The OpenAPI document (api/openapi.json) is public at this exact path.
+const OPENAPI_PATH='/.well-known/openapi.json';
 // Standard Nebartva callbacks on the origin root.
 const WELL_KNOWN_VALIDATE='/.well-known/nebartva/validate', WELL_KNOWN_REVOCATIONS='/.well-known/nebartva/revocations';
 const REVOCATION_MAX_BYTES=16*1024;
@@ -52,6 +54,7 @@ async function body(request: IncomingMessage) {
  try{return JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes));}catch{throw new MemoryError('validation','Invalid UTF-8 JSON');}
 }
 export function createMemoryHttpServer(options:HttpOptions){
+ const openApiDocument=JSON.stringify(api.memoryOpenApi());
  const tokens=Object.entries(options.agents).map(([agent,credential])=>{
   api.agentId.parse(agent);if(options.nebartva)return {agent,hash:digest('')};if(!credential.token || credential.token.length<43||/[\r\n]/.test(credential.token))throw new Error('Agent tokens must encode at least 32 random bytes');
   return {agent,hash:digest(credential.token)};
@@ -62,6 +65,10 @@ export function createMemoryHttpServer(options:HttpOptions){
   const url=new URL(request.url??'/','http://memory.local');
   const scopedJobs=request.method==='GET'&&url.pathname==='/ui/api/jobs'&&[...url.searchParams.keys()].length===1&&url.searchParams.has('agent');
   if(url.search&&!(request.method==='GET'&&url.pathname==='/v1/context')&&!scopedJobs)throw new MemoryError('validation','Query parameters are not supported');
+  if(url.pathname===OPENAPI_PATH){
+   if(request.method!=='GET'&&request.method!=='HEAD'){response.setHeader('Allow','GET, HEAD');encode(response,405,{error:{code:'validation',message:'The OpenAPI document accepts GET and HEAD only',retryable:false}});return;}
+   response.writeHead(200,{'content-type':'application/json','cache-control':'public, max-age=300','x-content-type-options':'nosniff'});response.end(request.method==='HEAD'?undefined:openApiDocument);return;
+  }
   if(request.method==='GET'&&(url.pathname==='/health'||url.pathname==='/ready')){const ready=options.ready?.()??true;encode(response,url.pathname==='/ready'&&!ready?503:200,{ready});return;}
   if(url.pathname==='/ui'||url.pathname.startsWith('/ui/')){if(!options.dashboard)throw new MemoryError('not_found','Unknown route');await handleDashboard(request,response,url,options.dashboard);return;}
   if((url.pathname===WELL_KNOWN_VALIDATE||url.pathname===WELL_KNOWN_REVOCATIONS) && options.nebartva){

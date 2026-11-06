@@ -21,8 +21,9 @@ pnpm openapi
 ```
 
 The generated [agent API](api/openapi.json) includes native tool routes and
-internal session-export/flush routes. The admin listener uses a separate
-credential and binds only to loopback.
+internal session-export/flush routes. The public listener serves the same
+document without credentials at `GET /.well-known/openapi.json`. The admin
+listener uses a separate credential and binds only to loopback.
 
 ## Configuration and startup
 
