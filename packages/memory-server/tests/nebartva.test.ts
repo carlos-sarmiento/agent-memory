@@ -107,6 +107,42 @@ it('authenticates callbacks separately and canonicalizes only the documented gra
   expect(await (await f.request('/grants/validate', { ...input, requested: { scope: 'agent', standing: true, ttl_seconds: 0 } }, headers)).json()).toEqual({ valid: false });
   expect(f.observed).toHaveLength(0);
 });
+it('serves the validation callback at the well-known path as well as the legacy path', async () => {
+  const f = await fixture(); const input = { agent_id: 'a', session_fingerprint: 'test', type: 'memory.access', payload: { resource: 'memory' }, requested: { scope: 'agent', standing: true } };
+  const headers = { authorization: `Bearer ${f.validationToken}` };
+  for (const path of ['/grants/validate', '/.well-known/nebartva/validate']) {
+    expect((await f.request(path, input)).status).toBe(401);
+    expect((await f.request(path, input, { authorization: `Bearer ${f.serviceToken}` })).status).toBe(401);
+    expect(await (await f.request(path, input, headers)).json()).toMatchObject({ valid: true, canonical_type: 'memory.access' });
+    expect(await (await f.request(path, { ...input, type: 'memory.carlos', payload: { resource: 'memory' } }, headers)).json()).toEqual({ valid: false });
+  }
+  expect(f.observed).toHaveLength(0);
+});
+it('acknowledges authenticated revocation pushes and rejects other methods and malformed bodies', async () => {
+  const f = await fixture(); const path = '/.well-known/nebartva/revocations';
+  const notice = { grant_id: 'test-grant', revoked_at: '2026-11-05T12:00:00Z', reason: 'revoked by owner' };
+  const post = (body: string, headers: Record<string, string> = {}) => fetch(f.base + path, { method: 'POST', headers: { 'content-type': 'application/json', ...headers }, body });
+  const headers = { authorization: `Bearer ${f.validationToken}` };
+  const accepted = await post(JSON.stringify(notice), headers);
+  expect(accepted.status).toBe(204); expect(await accepted.text()).toBe('');
+  expect((await post(JSON.stringify({ ...notice, revoked_at: 1793966400 }), headers)).status).toBe(204);
+  expect((await post(JSON.stringify(notice))).status).toBe(401);
+  expect((await post(JSON.stringify(notice), { authorization: 'Bearer wrong' })).status).toBe(401);
+  expect((await post(JSON.stringify(notice), { authorization: `Bearer ${f.serviceToken}`, 'nebartva-request': proof() })).status).toBe(401);
+  expect((await post('{not json', headers)).status).toBe(400);
+  expect((await post(JSON.stringify({ grant_id: 'test-grant' }), headers)).status).toBe(400);
+  expect((await post(JSON.stringify({ ...notice, revoked_at: true }), headers)).status).toBe(400);
+  expect((await post(JSON.stringify({ ...notice, reason: 'x'.repeat(16 * 1024) }), headers)).status).toBe(413);
+  for (const callback of [path, '/.well-known/nebartva/validate']) for (const method of ['GET', 'PUT', 'DELETE']) {
+    const response = await fetch(f.base + callback, { method, headers });
+    expect(response.status).toBe(405); expect(response.headers.get('allow')).toBe('POST');
+  }
+  // Only the exact callback paths bypass agent authentication.
+  for (const other of ['/.well-known/nebartva', '/.well-known/nebartva/other', '/.well-known/nebartva/revocations/']) {
+    expect((await fetch(f.base + other, { method: 'POST', headers: { 'content-type': 'application/json', ...headers }, body: '{}' })).status).toBe(401);
+  }
+  expect(f.observed).toHaveLength(0);
+});
 it('binds complete MCP bodies and requires explicit write idempotency', async () => {
   const f = await fixture();
   const rpc = (args: unknown) => ({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'memory_write', arguments: args } });

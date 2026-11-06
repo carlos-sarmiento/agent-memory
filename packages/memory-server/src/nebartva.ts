@@ -36,6 +36,12 @@ function claims(compact: string): Record<string, unknown> {
 /** Identity is used only after the authority verifies both signatures and exact wire binding. */
 export function createNebartva(options: NebartvaOptions) {
   const validationHash = createHash('sha256').update(options.validationToken).digest();
+  /** Require the dedicated callback credential that authenticates every Nebartva callback. */
+  function authenticateCallback(request: IncomingMessage): void {
+    const authorization = singleHeader(request, 'authorization') ?? '';
+    const supplied = createHash('sha256').update(authorization.startsWith('Bearer ') ? authorization.slice(7) : '').digest();
+    if (!timingSafeEqual(supplied, validationHash)) throw new MemoryError('authentication', 'Invalid callback credential');
+  }
   function requestBinding(request: IncomingMessage, body: Buffer) {
     const attestation = singleHeader(request, 'nebartva-request');
     if (!attestation) throw new MemoryError('authentication', 'Nebartva request attestation required');
@@ -123,10 +129,9 @@ export function createNebartva(options: NebartvaOptions) {
         return typeof agent === 'string' ? agent : undefined;
       } catch { return undefined; }
     },
+    authenticateCallback,
     validate(request: IncomingMessage, value: unknown) {
-      const authorization = singleHeader(request, 'authorization') ?? '';
-      const supplied = createHash('sha256').update(authorization.startsWith('Bearer ') ? authorization.slice(7) : '').digest();
-      if (!timingSafeEqual(supplied, validationHash)) throw new MemoryError('authentication', 'Invalid callback credential');
+      authenticateCallback(request);
       const option = z.strictObject({ scope: z.literal('agent'), standing: z.boolean(), ttl_seconds: z.number().int().min(1).max(31536000).optional() })
         .refine(v => v.standing ? v.ttl_seconds === undefined : v.ttl_seconds !== undefined);
       const input = z.discriminatedUnion('type', [
@@ -140,6 +145,12 @@ export function createNebartva(options: NebartvaOptions) {
     },
   };
 }
+
+/**
+ * Nebartva's revocation push. Every request is authorized online, so a revocation needs no local state.
+ * The standard sends `revoked_at` as RFC 3339 text; Nebartva releases that predate it send Unix seconds.
+ */
+export const revocationNotice = z.object({ grant_id: z.string().min(1), revoked_at: z.union([z.string().min(1), z.number().int()]), reason: z.string() });
 
 export function isMcpDiscovery(method: string, path: string, body: Uint8Array): boolean {
   if (method !== 'POST' || !['/mcp', '/mcp/'].includes(path)) return false;

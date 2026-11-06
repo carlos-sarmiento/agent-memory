@@ -1,5 +1,5 @@
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
-import { isMcpDiscovery, type createNebartva } from './nebartva.js';
+import { isMcpDiscovery, revocationNotice, type createNebartva } from './nebartva.js';
 import { handleMemoryMcp } from './mcp.js';
 import { buildContext } from './context.js';
 import { createHash, timingSafeEqual } from 'node:crypto';
@@ -38,6 +38,14 @@ async function rawBody(request: IncomingMessage): Promise<Buffer> {
  for await(const part of request){const chunk=Buffer.from(part);bytes+=chunk.length;if(bytes>2*1024*1024)throw new MemoryError('too_large','Request exceeds 2 MiB');chunks.push(chunk);}
  const result=Buffer.concat(chunks); bodies.set(request,result);return result;
 }
+// Standard Nebartva callbacks on the origin root; /grants/validate remains until registrations cut over.
+const WELL_KNOWN_VALIDATE='/.well-known/nebartva/validate', WELL_KNOWN_REVOCATIONS='/.well-known/nebartva/revocations';
+const REVOCATION_MAX_BYTES=16*1024;
+async function callbackBody(request: IncomingMessage, limit: number) {
+ const chunks:Buffer[]=[];let bytes=0;
+ for await(const part of request){const chunk=Buffer.from(part);bytes+=chunk.length;if(bytes>limit)throw new MemoryError('too_large',`Request exceeds ${limit} bytes`);chunks.push(chunk);}
+ try{return JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(Buffer.concat(chunks)));}catch{throw new MemoryError('validation','Invalid UTF-8 JSON');}
+}
 async function body(request: IncomingMessage) {
  const bytes=await rawBody(request);
  if(!bytes.length)throw new MemoryError('validation','JSON body required');
@@ -57,6 +65,12 @@ export function createMemoryHttpServer(options:HttpOptions){
   if(request.method==='GET'&&(url.pathname==='/health'||url.pathname==='/ready')){const ready=options.ready?.()??true;encode(response,url.pathname==='/ready'&&!ready?503:200,{ready});return;}
   if(url.pathname==='/ui'||url.pathname.startsWith('/ui/')){if(!options.dashboard)throw new MemoryError('not_found','Unknown route');await handleDashboard(request,response,url,options.dashboard);return;}
   if(url.pathname==='/grants/validate' && options.nebartva && request.method==='POST'){encode(response,200,options.nebartva.validate(request,await body(request)));return;}
+  if((url.pathname===WELL_KNOWN_VALIDATE||url.pathname===WELL_KNOWN_REVOCATIONS) && options.nebartva){
+   if(request.method!=='POST'){response.setHeader('Allow','POST');encode(response,405,{error:{code:'validation',message:'Nebartva callbacks accept POST only',retryable:false}});return;}
+   if(url.pathname===WELL_KNOWN_VALIDATE){encode(response,200,options.nebartva.validate(request,await body(request)));return;}
+   options.nebartva.authenticateCallback(request);revocationNotice.parse(await callbackBody(request,REVOCATION_MAX_BYTES));
+   response.writeHead(204,{'cache-control':'no-store','x-content-type-options':'nosniff'});response.end();return;
+  }
   const authorization=request.headers.authorization??'';const supplied=digest(authorization.startsWith('Bearer ')?authorization.slice(7):'');
   let agent:string|undefined;
   // One Nebartva decision per request: carlos targets (and the carlos identity) ask for memory.carlos instead of memory.access.

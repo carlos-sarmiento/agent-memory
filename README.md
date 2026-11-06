@@ -412,8 +412,15 @@ cannot bypass Nebartva. The separate loopback administrator credential remains
 required for operator maintenance.
 
 Register the resource service with Nebartva and set its validation callback to
-`https://memory.example.com/grants/validate`. The authority authenticates callbacks
-using the dedicated validation token. The canonical capability is
+`https://memory.example.com/.well-known/nebartva/validate` and its revocation
+callback to `https://memory.example.com/.well-known/nebartva/revocations`. The
+legacy `/grants/validate` path serves the same validation callback until the
+registration moves. The authority authenticates callbacks using the dedicated
+validation token. Every request is authorized online, so the service keeps no
+grant state and acknowledges a well-formed revocation (`grant_id`, `revoked_at`
+as RFC 3339 text or Unix seconds, `reason`, at most 16 KiB) with 204. Both
+well-known paths are POST-only and bypass agent authentication; each checks the
+validation token itself. The canonical capability is
 `memory.access`, payload `{"resource":"memory"}`, at `agent` scope. A grant
 covers self writes and deletes, own context and session ingestion, and explicit
 cross-agent reads. Both finite and standing agent grants are supported; the
