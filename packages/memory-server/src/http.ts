@@ -38,7 +38,7 @@ async function rawBody(request: IncomingMessage): Promise<Buffer> {
  for await(const part of request){const chunk=Buffer.from(part);bytes+=chunk.length;if(bytes>2*1024*1024)throw new MemoryError('too_large','Request exceeds 2 MiB');chunks.push(chunk);}
  const result=Buffer.concat(chunks); bodies.set(request,result);return result;
 }
-// Standard Nebartva callbacks on the origin root; /grants/validate remains until registrations cut over.
+// Standard Nebartva callbacks on the origin root.
 const WELL_KNOWN_VALIDATE='/.well-known/nebartva/validate', WELL_KNOWN_REVOCATIONS='/.well-known/nebartva/revocations';
 const REVOCATION_MAX_BYTES=16*1024;
 async function callbackBody(request: IncomingMessage, limit: number) {
@@ -64,7 +64,6 @@ export function createMemoryHttpServer(options:HttpOptions){
   if(url.search&&!(request.method==='GET'&&url.pathname==='/v1/context')&&!scopedJobs)throw new MemoryError('validation','Query parameters are not supported');
   if(request.method==='GET'&&(url.pathname==='/health'||url.pathname==='/ready')){const ready=options.ready?.()??true;encode(response,url.pathname==='/ready'&&!ready?503:200,{ready});return;}
   if(url.pathname==='/ui'||url.pathname.startsWith('/ui/')){if(!options.dashboard)throw new MemoryError('not_found','Unknown route');await handleDashboard(request,response,url,options.dashboard);return;}
-  if(url.pathname==='/grants/validate' && options.nebartva && request.method==='POST'){encode(response,200,options.nebartva.validate(request,await body(request)));return;}
   if((url.pathname===WELL_KNOWN_VALIDATE||url.pathname===WELL_KNOWN_REVOCATIONS) && options.nebartva){
    if(request.method!=='POST'){response.setHeader('Allow','POST');encode(response,405,{error:{code:'validation',message:'Nebartva callbacks accept POST only',retryable:false}});return;}
    if(url.pathname===WELL_KNOWN_VALIDATE){encode(response,200,options.nebartva.validate(request,await body(request)));return;}

@@ -414,10 +414,9 @@ required for operator maintenance.
 Register the resource service with Nebartva and set its validation callback to
 `https://memory.example.com/.well-known/nebartva/validate` and its revocation
 callback to `https://memory.example.com/.well-known/nebartva/revocations`. The
-legacy `/grants/validate` path serves the same validation callback until the
-registration moves. The authority authenticates callbacks using the dedicated
-validation token. Every request is authorized online, so the service keeps no
-grant state and acknowledges a revocation with 204. A revocation is at most
+authority authenticates callbacks using the dedicated validation token. Every
+request is authorized online, so the service keeps no grant state and
+acknowledges a revocation with 204. A revocation is at most
 16 KiB and needs only a non-empty `grant_id`; `revoked_at` (Unix seconds, RFC
 3339 text, or null), `reason`, and unknown fields are ignored. Both
 well-known paths are POST-only and bypass agent authentication; each checks the

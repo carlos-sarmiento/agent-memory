@@ -99,24 +99,31 @@ it('rejects missing, duplicate, wrong audience and malformed identities without 
 });
 it('authenticates callbacks separately and canonicalizes only the documented grant', async () => {
   const f = await fixture(); const input = { agent_id: 'a', session_fingerprint: 'test', type: 'memory.access', payload: { resource: 'memory' }, requested: { scope: 'agent', standing: true } };
-  expect((await f.request('/grants/validate', input)).status).toBe(401);
+  expect((await f.request('/.well-known/nebartva/validate', input)).status).toBe(401);
   const headers = { authorization: `Bearer ${f.validationToken}` };
-  expect(await (await f.request('/grants/validate', input, headers)).json()).toMatchObject({ valid: true, canonical_type: 'memory.access' });
-  expect(await (await f.request('/grants/validate', { ...input, type: 'memory.carlos', payload: { resource: 'carlos' } }, headers)).json()).toMatchObject({ valid: true, canonical_type: 'memory.carlos', canonical_payload: { resource: 'carlos' } });
-  expect(await (await f.request('/grants/validate', { ...input, type: 'memory.carlos', payload: { resource: 'memory' } }, headers)).json()).toEqual({ valid: false });
-  expect(await (await f.request('/grants/validate', { ...input, requested: { scope: 'agent', standing: true, ttl_seconds: 0 } }, headers)).json()).toEqual({ valid: false });
+  expect(await (await f.request('/.well-known/nebartva/validate', input, headers)).json()).toMatchObject({ valid: true, canonical_type: 'memory.access' });
+  expect(await (await f.request('/.well-known/nebartva/validate', { ...input, type: 'memory.carlos', payload: { resource: 'carlos' } }, headers)).json()).toMatchObject({ valid: true, canonical_type: 'memory.carlos', canonical_payload: { resource: 'carlos' } });
+  expect(await (await f.request('/.well-known/nebartva/validate', { ...input, type: 'memory.carlos', payload: { resource: 'memory' } }, headers)).json()).toEqual({ valid: false });
+  expect(await (await f.request('/.well-known/nebartva/validate', { ...input, requested: { scope: 'agent', standing: true, ttl_seconds: 0 } }, headers)).json()).toEqual({ valid: false });
   expect(f.observed).toHaveLength(0);
 });
-it('serves the validation callback at the well-known path as well as the legacy path', async () => {
+it('serves the validation callback only at the well-known path', async () => {
   const f = await fixture(); const input = { agent_id: 'a', session_fingerprint: 'test', type: 'memory.access', payload: { resource: 'memory' }, requested: { scope: 'agent', standing: true } };
   const headers = { authorization: `Bearer ${f.validationToken}` };
-  for (const path of ['/grants/validate', '/.well-known/nebartva/validate']) {
-    expect((await f.request(path, input)).status).toBe(401);
-    expect((await f.request(path, input, { authorization: `Bearer ${f.serviceToken}` })).status).toBe(401);
-    expect(await (await f.request(path, input, headers)).json()).toMatchObject({ valid: true, canonical_type: 'memory.access' });
-    expect(await (await f.request(path, { ...input, type: 'memory.carlos', payload: { resource: 'memory' } }, headers)).json()).toEqual({ valid: false });
-  }
+  const path = '/.well-known/nebartva/validate';
+  expect((await f.request(path, input)).status).toBe(401);
+  expect((await f.request(path, input, { authorization: `Bearer ${f.serviceToken}` })).status).toBe(401);
+  expect(await (await f.request(path, input, headers)).json()).toMatchObject({ valid: true, canonical_type: 'memory.access' });
+  expect(await (await f.request(path, { ...input, type: 'memory.carlos', payload: { resource: 'memory' } }, headers)).json()).toEqual({ valid: false });
   expect(f.observed).toHaveLength(0);
+  // The retired /grants/validate path needs agent authentication like any other route.
+  const legacy = await fetch(f.base + '/grants/validate', { method: 'POST', headers: { 'content-type': 'application/json', ...headers }, body: JSON.stringify(input) });
+  expect(legacy.status).toBe(401);
+  expect(await legacy.text()).not.toContain('canonical_type');
+  // An authorized agent request finds no route there either.
+  const attested = await f.request('/grants/validate', input, headers);
+  expect(attested.status).toBe(404);
+  expect(await attested.text()).not.toContain('canonical_type');
 });
 it('acknowledges authenticated revocation pushes and rejects other methods and malformed bodies', async () => {
   const f = await fixture(); const path = '/.well-known/nebartva/revocations';
@@ -171,7 +178,7 @@ it('admits a new granted agent with no configured agents and supports its write,
   const found = await f.request('/v1/search', { query: 'regression mango' }, { ...headers, 'idempotency-key': 'new-agent-search' });
   expect(found.status).toBe(200);
   expect(JSON.stringify(await found.json())).toContain('Unregistered nebartva regression mango');
-  const callback = await f.request('/grants/validate', { agent_id: 'new-agent', session_fingerprint: 'test', type: 'memory.access', payload: { resource: 'memory' }, requested: { scope: 'agent', standing: true } }, { authorization: `Bearer ${f.validationToken}` });
+  const callback = await f.request('/.well-known/nebartva/validate', { agent_id: 'new-agent', session_fingerprint: 'test', type: 'memory.access', payload: { resource: 'memory' }, requested: { scope: 'agent', standing: true } }, { authorization: `Bearer ${f.validationToken}` });
   expect((await callback.json()).valid).toBe(true);
   f.decision({ version: 'nebartva.request-authorization.v1', allowed: false, reason: 'no_grant', expires_at: null, retry: false });
   expect((await f.request('/v1/identity', undefined, headers)).status).toBe(403);
