@@ -125,13 +125,16 @@ it('acknowledges authenticated revocation pushes and rejects other methods and m
   const headers = { authorization: `Bearer ${f.validationToken}` };
   const accepted = await post(JSON.stringify(notice), headers);
   expect(accepted.status).toBe(204); expect(await accepted.text()).toBe('');
+  // Nebartva sends revoked_at as Unix seconds; it and reason are optional.
   expect((await post(JSON.stringify({ ...notice, revoked_at: 1793966400 }), headers)).status).toBe(204);
+  expect((await post(JSON.stringify({ grant_id: 'test-grant', revoked_at: null, reason: null, extra: true }), headers)).status).toBe(204);
+  expect((await post(JSON.stringify({ grant_id: 'test-grant' }), headers)).status).toBe(204);
   expect((await post(JSON.stringify(notice))).status).toBe(401);
   expect((await post(JSON.stringify(notice), { authorization: 'Bearer wrong' })).status).toBe(401);
   expect((await post(JSON.stringify(notice), { authorization: `Bearer ${f.serviceToken}`, 'nebartva-request': proof() })).status).toBe(401);
   expect((await post('{not json', headers)).status).toBe(400);
-  expect((await post(JSON.stringify({ grant_id: 'test-grant' }), headers)).status).toBe(400);
-  expect((await post(JSON.stringify({ ...notice, revoked_at: true }), headers)).status).toBe(400);
+  for (const body of ['[]', '"test-grant"', 'null', JSON.stringify({ revoked_at: 1793966400 }), JSON.stringify({ ...notice, grant_id: '' }), JSON.stringify({ ...notice, grant_id: 7 })])
+    expect((await post(body, headers)).status).toBe(400);
   expect((await post(JSON.stringify({ ...notice, reason: 'x'.repeat(16 * 1024) }), headers)).status).toBe(413);
   for (const callback of [path, '/.well-known/nebartva/validate']) for (const method of ['GET', 'PUT', 'DELETE']) {
     const response = await fetch(f.base + callback, { method, headers });
