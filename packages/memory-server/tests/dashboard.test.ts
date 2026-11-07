@@ -13,7 +13,7 @@ describe('shared memory dashboard', () => {
   const cleanups: Array<() => Promise<void>> = [];
   afterEach(async () => { while (cleanups.length) await cleanups.pop()!(); });
 
-  async function fixture(carlosOperator?: { email: string; trustedProxyHost: string }, carlosDreaming = false) {
+  async function fixture(carlosOperator?: { email: string; trustedProxyIps: string[] }, carlosDreaming = false) {
     const root = await mkdtemp(join(tmpdir(), 'memory-dashboard-'));
     const store = await MarkdownStore.open(join(root, 'repo'));
     const notes = new NoteRepository(store);
@@ -90,7 +90,7 @@ describe('shared memory dashboard', () => {
   });
 
   it('shows Carlos only to the matching account on the trusted proxy, per request', async () => {
-    const { base, visibleAgents } = await fixture({ email: 'operator@example.com', trustedProxyHost: '127.0.0.1' });
+    const { base, visibleAgents } = await fixture({ email: 'operator@example.com', trustedProxyIps: ['127.0.0.1'] });
     const status = (headers?: HeadersInit) => fetch(base + '/ui/api/status', { headers });
     const list = (headers?: HeadersInit) => fetch(base + '/ui/api/agents/carlos/notes', { headers });
     const notePath = Buffer.from('MEMORY.md').toString('base64url');
@@ -121,7 +121,7 @@ describe('shared memory dashboard', () => {
   });
 
   it('hides Carlos and unscoped dream job results from other dashboard viewers', async () => {
-    const { base, jobs } = await fixture({ email: 'operator@example.com', trustedProxyHost: '127.0.0.1' });
+    const { base, jobs } = await fixture({ email: 'operator@example.com', trustedProxyIps: ['127.0.0.1'] });
     const carlos = await jobs.enqueue('dream', async () => ({ private: 'Carlos result' }), 'carlos');
     const legacy = await jobs.enqueue('dream', async () => ({ private: 'Unknown target' }));
     const nova = await jobs.enqueue('dream', async () => ({ public: 'Nova result' }), 'nova');
@@ -137,7 +137,7 @@ describe('shared memory dashboard', () => {
   });
 
   it('allows only the verified owner to run a configured Carlos dream', async () => {
-    const { base, jobs } = await fixture({ email: 'operator@example.com', trustedProxyHost: '127.0.0.1' }, true);
+    const { base, jobs } = await fixture({ email: 'operator@example.com', trustedProxyIps: ['127.0.0.1'] }, true);
     const call = (headers?: HeadersInit) => fetch(base + '/ui/api/actions', { method: 'POST', headers: { 'content-type': 'application/json', ...headers }, body: JSON.stringify({ operation: 'dream', agent: 'carlos' }) });
     expect((await call()).status).toBe(403);
     const response = await call({ 'x-forwarded-user': 'operator@example.com' });
@@ -146,7 +146,7 @@ describe('shared memory dashboard', () => {
   });
 
   it('does not show another namespace dream as a Carlos operation', async () => {
-    const { base, jobs } = await fixture({ email: 'operator@example.com', trustedProxyHost: '127.0.0.1' });
+    const { base, jobs } = await fixture({ email: 'operator@example.com', trustedProxyIps: ['127.0.0.1'] });
     const carlos = await jobs.enqueue('dream', async () => ({ agent: 'carlos', state: 'succeeded' }), 'carlos');
     const legacyOri = await jobs.enqueue('dream', async () => ({ agent: 'nova', state: 'succeeded' }));
     const nova = await jobs.enqueue('dream', async () => ({ agent: 'nova', state: 'succeeded' }), 'nova');
@@ -162,7 +162,7 @@ describe('shared memory dashboard', () => {
   });
 
   it('rejects a claimed owner header unless it comes from the named proxy socket', async () => {
-    const { base } = await fixture({ email: 'operator@example.com', trustedProxyHost: '192.0.2.1' });
+    const { base } = await fixture({ email: 'operator@example.com', trustedProxyIps: ['192.0.2.1'] });
     const headers = { 'x-forwarded-user': 'operator@example.com' };
     expect((await (await fetch(base + '/ui/api/status', { headers })).json()).agents).toEqual(['nova']);
     expect((await fetch(base + '/ui/api/agents/carlos/notes', { headers })).status).toBe(403);

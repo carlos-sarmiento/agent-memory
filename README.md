@@ -101,14 +101,15 @@ access the `carlos` namespace.
 
 The human operator dashboard is a separate authorization surface. Carlos
 notes and history appear only for the configured OIDC account arriving
-from the named trusted reverse proxy. Other dashboard users cannot list or
-read the `carlos` notes, even through the dashboard API. Configure the account's
-exact OIDC email and the proxy's resolvable network name:
+from an exact trusted reverse-proxy socket address. Other dashboard users
+cannot list or read the `carlos` notes, even through the dashboard API. Configure
+the account's exact OIDC email and the proxy's exact IP addresses on the
+shared Docker network (no CIDRs or host names):
 
 ```yaml
 ui:
   carlos_operator_email: owner@example.com
-  trusted_proxy_host: reverse-proxy
+  trusted_proxy_ips: [192.0.2.10]
 ```
 
 Omitting `ui` denies Carlos dashboard access by default; this setting is only

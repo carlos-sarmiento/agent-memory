@@ -41,7 +41,8 @@ export const serviceConfigSchema = z.strictObject({
 
   admin: z.strictObject({ host: z.literal('127.0.0.1').default('127.0.0.1'), port: port.default(8081), token_file: absolutePath }),
   // The operator identity is accepted only from the named reverse proxy's socket.
-  ui: z.strictObject({ carlos_operator_email: z.email(), trusted_proxy_host: z.string().regex(/^[a-zA-Z0-9][a-zA-Z0-9.-]*$/) }).optional(),
+  // trusted_proxy_ips: the exact proxy socket peers (no CIDRs, no names) allowed to supply X-Forwarded-User.
+  ui: z.strictObject({ carlos_operator_email: z.email(), trusted_proxy_ips: z.array(z.union([z.ipv4(), z.ipv6()])).min(1).refine(ips => new Set(ips).size === ips.length, 'Duplicate trusted proxy IP') }).optional(),
   inference: z.strictObject({ base_url: baseUrl, token_file: absolutePath, model: z.string().trim().min(1).default('MainModel'), context_window: z.number().int().min(4097).default(32768) }).optional(),
   embeddings: z.strictObject({ enabled: z.boolean().default(false), base_url: baseUrl.optional(), token_file: absolutePath.optional(), model: z.string().trim().min(1).optional() }).prefault({}),
   reconciliation: z.strictObject({ interval: duration.default('1h') }).prefault({}),

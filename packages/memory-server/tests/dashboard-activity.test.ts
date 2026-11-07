@@ -14,7 +14,7 @@ describe('dashboard dream activity route', () => {
   const cleanups: Array<() => Promise<void>> = [];
   afterEach(async () => { while (cleanups.length) await cleanups.pop()!(); });
 
-  async function fixture(carlosOperator?: { email: string; trustedProxyHost: string }): Promise<{ base: string; store: Store }> {
+  async function fixture(carlosOperator?: { email: string; trustedProxyIps: string[] }): Promise<{ base: string; store: Store }> {
     const root = await mkdtemp(join(tmpdir(), 'memory-dashboard-activity-'));
     const store = await MarkdownStore.open(join(root, 'repo'));
     const notes = new NoteRepository(store);
@@ -49,7 +49,7 @@ describe('dashboard dream activity route', () => {
   }
 
   it('gates carlos activity to the verified operator and rejects unknown agents and non-GET', async () => {
-    const { base } = await fixture({ email: 'operator@example.com', trustedProxyHost: '127.0.0.1' });
+    const { base } = await fixture({ email: 'operator@example.com', trustedProxyIps: ['127.0.0.1'] });
     expect((await fetch(base + '/ui/api/agents/unknown/activity')).status).toBe(400);
     expect((await fetch(base + '/ui/api/agents/carlos/activity')).status).toBe(403);
     expect((await fetch(base + '/ui/api/agents/nova/activity', { method: 'POST' })).status).toBe(404);

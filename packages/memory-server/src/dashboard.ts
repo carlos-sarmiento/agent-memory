@@ -1,6 +1,5 @@
 import { readFileSync } from 'node:fs';
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import { lookup } from 'node:dns/promises';
 import { z } from 'zod';
 import { agentId } from '@oripoto/memory-client';
 import { MemoryError, type MarkdownStore, type NoteRepository } from '@oripoto/memory-core';
@@ -66,7 +65,7 @@ function decodePath(value: string) {
 
 export interface DashboardOptions {
   agents: () => string[]; notes: NoteRepository; store: MarkdownStore; jobs: AdminJobs; ready: () => boolean; status: () => Record<string, unknown>;
-  carlosOperator?: { email: string; trustedProxyHost: string };
+  carlosOperator?: { email: string; trustedProxyIps: readonly string[] };
   carlosDreaming?: boolean;
   /** Browser URL of the conversation history server, when one is configured. */
   transcriptsUrl?: string;
@@ -84,11 +83,8 @@ async function isCarlosOperator(request: IncomingMessage, operator?: DashboardOp
   const claimedEmail = request.headers['x-forwarded-user'];
   const peer = request.socket.remoteAddress?.replace(/^::ffff:/, '');
   if (typeof claimedEmail !== 'string' || claimedEmail.toLowerCase() !== operator.email.toLowerCase() || !peer) return false;
-  try {
-    // A forwarded identity is never authority by itself: only the actual proxy socket may supply it.
-    const proxyAddresses = await lookup(operator.trustedProxyHost, { all: true });
-    return proxyAddresses.some(({ address }) => address.replace(/^::ffff:/, '') === peer);
-  } catch { return false; }
+  // A forwarded identity is never authority by itself: only the exact proxy socket may supply it.
+  return operator.trustedProxyIps.some(address => address.replace(/^::ffff:/, '') === peer);
 }
 
 function decodeAgent(segment: string): string {

@@ -51,12 +51,12 @@ it('requires complete enabled provider settings, strict outer keys, timezones an
 
 it('requires a complete trusted proxy and Nebartva mode for Carlos operator access', () => {
   const base = { repository_root: '/tmp/repo', cache_root: '/tmp/cache', agents: { a: { token_file: '/tmp/a' } }, admin: { token_file: '/tmp/admin' }, dreaming: { enabled: false } };
-  const ui = { carlos_operator_email: 'operator@example.com', trusted_proxy_host: 'reverse-proxy' };
+  const ui = { carlos_operator_email: 'operator@example.com', trusted_proxy_ips: ['192.0.2.10'] };
   expect(serviceConfigSchema.safeParse({ ...base, ui }).success).toBe(false);
   const nebartva = { authority_url: 'https://nebartva.example.test', service_token_file: '/tmp/service', validation_token_file: '/tmp/validate' };
   const { agents: _bearerAgents, ...nebartvaBase } = base;
   expect(serviceConfigSchema.safeParse({ ...nebartvaBase, nebartva, ui }).success).toBe(true);
-  for (const bad of [{ carlos_operator_email: ui.carlos_operator_email }, { trusted_proxy_host: ui.trusted_proxy_host }, { ...ui, trusted_proxy_host: 'https://reverse-proxy' }, { ...ui, carlos_operator_email: 'not-an-email' }]) {
+  for (const bad of [{ carlos_operator_email: ui.carlos_operator_email }, { trusted_proxy_ips: ui.trusted_proxy_ips }, { ...ui, trusted_proxy_ips: [] }, { ...ui, trusted_proxy_ips: ['reverse-proxy'] }, { ...ui, trusted_proxy_ips: ['192.0.2.0/24'] }, { ...ui, trusted_proxy_ips: ['192.0.2.10', '192.0.2.10'] }, { carlos_operator_email: ui.carlos_operator_email, trusted_proxy_host: 'reverse-proxy' }, { ...ui, carlos_operator_email: 'not-an-email' }]) {
     expect(serviceConfigSchema.safeParse({ ...nebartvaBase, nebartva, ui: bad }).success).toBe(false);
   }
 });
