@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { randomBytes } from 'node:crypto';
 import { stringify } from 'yaml';
 import { expect, it } from 'vitest';
-import { loadConfig, serviceConfigSchema } from '../src/config.js';
+import { durationMs, loadConfig, parseDurationMs, serviceConfigSchema } from '../src/config.js';
 
 it('loads explicit offline configuration and rejects shared credentials or physical path overlap', async () => {
   const root = await mkdtemp(join(tmpdir(), 'memory-config-'));
@@ -78,4 +78,26 @@ it('rejects legacy Carlos config grants so only Nebartva controls access', () =>
   for (const buckets of [{}, { carlos: { readers: ['a'] } }, { carlos: { grants: { a: { read: true } } } }, null, 'carlos']) {
     expect(serviceConfigSchema.safeParse({ ...base, buckets }).success).toBe(false);
   }
+});
+
+it('parses durations with the duration grammar only', () => {
+  for (const [value, ms] of [['0s', 0], ['0ms', 0], ['500ms', 500], ['30s', 30000], ['5m', 300000], ['48h', 172800000], ['14d', 1209600000]] as const) expect(parseDurationMs(value)).toBe(ms);
+  for (const value of ['', '5', 's', '05s', '-1s', '+1s', '1.5s', '1h30m', ' 5s', '5s ', '5 s', '5S', '5sec', '1us', '1w', '5s\n', '9'.repeat(30) + 'd']) expect(() => parseDurationMs(value), value).toThrow();
+  expect(() => durationMs('0s')).toThrow();
+  expect(() => durationMs('25d')).toThrow();
+  expect(durationMs('1h')).toBe(3600000);
+});
+
+it('reads the Nebartva timeout and AgentsView lookback as duration strings', () => {
+  const nebartva = { authority_url: 'https://authority.example.test', service_token_file: '/tmp/service', validation_token_file: '/tmp/validate' };
+  const base = { repository_root: '/tmp/repo', cache_root: '/tmp/cache', admin: { token_file: '/tmp/admin' }, dreaming: { enabled: false }, nebartva, agentsview: { base_url: 'https://history.example.test' } };
+  const parse = (delta: object) => serviceConfigSchema.safeParse({ ...base, ...delta });
+  const defaults = parse({});
+  expect(defaults.success && [defaults.data.nebartva?.timeout, defaults.data.agentsview?.lookback]).toEqual([5000, 30 * 86400000]);
+  const explicit = parse({ nebartva: { ...nebartva, timeout: '1500ms' }, agentsview: { base_url: 'https://history.example.test', lookback: '2d' } });
+  expect(explicit.success && [explicit.data.nebartva?.timeout, explicit.data.agentsview?.lookback]).toEqual([1500, 2 * 86400000]);
+  for (const timeout of [5000, '5000', '99ms', '31s', '0s', '1m5s', '5 s']) expect(parse({ nebartva: { ...nebartva, timeout } }).success, String(timeout)).toBe(false);
+  for (const lookback of [2, '2', '0d', '36h', '366d', '1d12h']) expect(parse({ agentsview: { base_url: 'https://history.example.test', lookback } }).success, String(lookback)).toBe(false);
+  expect(parse({ nebartva: { ...nebartva, timeout_ms: 5000 } }).success).toBe(false);
+  expect(parse({ agentsview: { base_url: 'https://history.example.test', lookback_days: 2 } }).success).toBe(false);
 });

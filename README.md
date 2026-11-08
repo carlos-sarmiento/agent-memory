@@ -407,7 +407,9 @@ changes take effect on restart.
 
 Nebartva mode uses exact-request attestations for both REST and MCP. Configure
 `nebartva.authority_url` (HTTPS), `service_id` (default `agent-memory`),
-`service_token_file`, and `validation_token_file`; `timeout_ms` defaults to 5000.
+`service_token_file`, and `validation_token_file`; `timeout` is a duration
+string from `100ms` to `30s` (one integer and one unit of `ms`, `s`, `m`, `h`,
+or `d`) and defaults to `5s`.
 Declare named entries in `agents` with timezone and optional dreaming model,
 without agent `token_file` fields. The modes are exclusive: bearer credentials
 cannot bypass Nebartva. The separate loopback administrator credential remains

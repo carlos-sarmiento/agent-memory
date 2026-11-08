@@ -14,13 +14,32 @@ const origin = z.string().refine(value => {
   return url !== null && ['http:', 'https:'].includes(url.protocol) && url.origin === value;
 }, 'Use an exact HTTP(S) origin');
 const port = z.number().int().min(1).max(65535);
-const duration = z.string().regex(/^[1-9][0-9]*(?:ms|s|m|h|d)$/);
-export function durationMs(value: string): number {
-  const match = /^([1-9][0-9]*)(ms|s|m|h|d)$/.exec(value);
+const DURATION = /^(0|[1-9][0-9]*)(ms|s|m|h|d)$/;
+const UNIT_MS: Record<string, number> = { ms: 1, s: 1000, m: 60000, h: 3600000, d: 86400000 };
+/** Parse an duration (one non-negative integer and one unit of ms, s, m, h or d; a day is exactly 24 hours) into milliseconds. Fractions, compounds such as 1h30m, signs, whitespace and uppercase are rejected. */
+export function parseDurationMs(value: string): number {
+  const match = DURATION.exec(value);
   if (!match) throw new Error('Invalid duration');
-  const result = Number(match[1]) * ({ ms: 1, s: 1000, m: 60000, h: 3600000, d: 86400000 }[match[2]!]!);
-  if (!Number.isSafeInteger(result) || result > 2147483647) throw new Error('Duration exceeds timer capacity');
+  const result = Number(match[1]) * UNIT_MS[match[2]!]!;
+  if (!Number.isSafeInteger(result)) throw new Error('Duration too large');
   return result;
+}
+/** A positive duration usable as a Node timer delay. */
+export function durationMs(value: string): number {
+  const result = parseDurationMs(value);
+  if (result === 0) throw new Error('Duration must be positive');
+  if (result > 2147483647) throw new Error('Duration exceeds timer capacity');
+  return result;
+}
+const duration = z.string().regex(DURATION);
+/** A duration string bounded to [min, max] milliseconds and, when given, a whole multiple of step milliseconds. Parses to milliseconds. */
+function boundedDuration(min: number, max: number, message: string, step = 1) {
+  return z.string().transform((value, ctx) => {
+    let ms: number;
+    try { ms = parseDurationMs(value); } catch { ms = NaN; }
+    if (!(ms >= min && ms <= max && ms % step === 0)) { ctx.addIssue({ code: 'custom', message }); return z.NEVER; }
+    return ms;
+  });
 }
 export const serviceConfigSchema = z.strictObject({
   bind: z.strictObject({ host: z.string().default('0.0.0.0'), port: port.default(8080) }).prefault({}),
@@ -33,7 +52,8 @@ export const serviceConfigSchema = z.strictObject({
     service_id: agentId.default('agent-memory'),
     service_token_file: absolutePath,
     validation_token_file: absolutePath,
-    timeout_ms: z.number().int().min(100).max(30000).default(5000),
+    // Authority request timeout, 100ms to 30s; parsed to milliseconds.
+    timeout: boundedDuration(100, 30000, 'Use a duration from 100ms to 30s, such as 5s').default(5000),
   }).optional(),
   repository_root: absolutePath,
   cache_root: absolutePath,
@@ -47,7 +67,7 @@ export const serviceConfigSchema = z.strictObject({
   embeddings: z.strictObject({ enabled: z.boolean().default(false), base_url: baseUrl.optional(), token_file: absolutePath.optional(), model: z.string().trim().min(1).optional() }).prefault({}),
   reconciliation: z.strictObject({ interval: duration.default('1h') }).prefault({}),
   dreaming: z.strictObject({ enabled: z.boolean().default(true), frequency: z.string().default('0 3 * * *'), timezone: timezone.default('America/Chicago'), upstream: z.record(z.string(), z.unknown()).default({}) }).prefault({}),
-  agentsview: z.strictObject({ base_url: baseUrl, lookback_days: z.number().int().min(1).max(365).default(30), token_file: absolutePath.optional() }).optional(),
+  agentsview: z.strictObject({ base_url: baseUrl, lookback: boundedDuration(86400000, 365 * 86400000, 'Use whole days from 1d to 365d, such as 30d', 86400000).default(30 * 86400000), token_file: absolutePath.optional() }).optional(),
   git: z.strictObject({
     enabled: z.boolean().default(true), remote: z.string().regex(/^[a-zA-Z0-9][a-zA-Z0-9_.-]*$/).default('origin'),
     branch: z.string().min(1).default('main'), push: z.boolean().default(true), url: z.string().trim().min(1).optional(),
