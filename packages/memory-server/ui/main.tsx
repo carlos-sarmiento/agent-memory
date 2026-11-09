@@ -185,7 +185,9 @@ function App() {
     actionPending.current = true; setBusy(true); setActionError(''); setMessage('');
     const body: Record<string,string> = { operation }; if (operation === 'dream') body.agent = owner;
     try {
-      const result = await api<{job_id:string}>('/actions', { method: 'POST', body: JSON.stringify(body) });
+      // Each write gets a fresh session-bound CSRF token; a failed write is reported, never retried automatically.
+      const { token } = await api<{token:string}>('/csrf');
+      const result = await api<{job_id:string}>('/actions', { method: 'POST', headers: { 'x-csrf-token': token }, body: JSON.stringify(body) });
       if (serviceAction || current === actionEpoch.current) { setMessage(operation + ' queued · ' + result.job_id.slice(0, 8)); jobsResource.reload(); activityResource.reload(); }
     } catch (cause) { if (serviceAction || current === actionEpoch.current) setActionError((cause as Error).message); }
     finally { actionPending.current = false; setBusy(false); }

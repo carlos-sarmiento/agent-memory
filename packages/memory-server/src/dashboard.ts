@@ -8,7 +8,8 @@ import { CARLOS_AGENT_ID } from './carlos.js';
 import { aggregateDailyDelta, readDreamManifests } from './dream-history.js';
 import { buildDreamActivity, type DreamActivityLive } from './dream-activity.js';
 import type { DreamSchedulerState } from './scheduler.js';
-import { createOperatorVerifier, type Admission, type BrowserIdentityConfig } from './browser-identity.js';
+import { createOperatorVerifier, type Admission, type BrowserIdentityConfig, type Operator } from './browser-identity.js';
+import { createCsrfTokens, type CsrfBinding, type CsrfTokens } from './csrf.js';
 
 const mutationSchema = z.discriminatedUnion('operation', [
   z.strictObject({ operation: z.literal('dream'), agent: agentId }),
@@ -68,6 +69,8 @@ export interface DashboardOptions {
   agents: () => string[]; notes: NoteRepository; store: MarkdownStore; jobs: AdminJobs; ready: () => boolean; status: () => Record<string, unknown>;
   /** forward-auth gateway human identity checks; absent admits nobody. */
   identity?: BrowserIdentityConfig;
+  /** CSRF token issuer and verifier; defaults to one with a fresh in-memory key per dashboard instance. */
+  csrf?: CsrfTokens;
   carlosDreaming?: boolean;
   /** Browser URL of the conversation history server, when one is configured. */
   transcriptsUrl?: string;
@@ -80,11 +83,17 @@ export interface DashboardOptions {
   dreamSchedule?: (agent: string) => { frequency: string | null; timezone: string | null } | null;
 }
 
-const verifiers = new WeakMap<DashboardOptions, (request: IncomingMessage) => Admission>();
-function admit(request: IncomingMessage, options: DashboardOptions): Admission {
-  let verify = verifiers.get(options);
-  if (!verify) { verify = createOperatorVerifier(options.identity); verifiers.set(options, verify); }
-  return verify(request);
+// Per dashboard instance: the identity verifier and the CSRF key, created once and kept only in memory.
+const instances = new WeakMap<DashboardOptions, { verify: (request: IncomingMessage) => Admission; csrf: CsrfTokens }>();
+function instance(options: DashboardOptions) {
+  let value = instances.get(options);
+  if (!value) { value = { verify: createOperatorVerifier(options.identity), csrf: options.csrf ?? createCsrfTokens() }; instances.set(options, value); }
+  return value;
+}
+const CSRF_HEADER = 'x-csrf-token';
+/** The CSRF binding for an admitted operator: dashboard origin, issuer, subject, and gateway session. */
+function csrfBinding(identity: BrowserIdentityConfig, operator: Operator): CsrfBinding {
+  return { origin: `https://${identity.host}`, issuer: identity.issuer, subject: operator.subject, session: operator.session };
 }
 function denied(response: ServerResponse, status: 401 | 403, code: string, message: string) {
   json(response, status, { error: { code, message, retryable: false } });
@@ -104,10 +113,16 @@ function decodeAgent(segment: string): string {
 
 export async function handleDashboard(request: IncomingMessage, response: ServerResponse, url: URL, options: DashboardOptions) {
   // Every dashboard route, including the shell, requires an admitted operator, checked on each request.
-  const admission = admit(request, options);
+  const { verify, csrf } = instance(options);
+  const admission = verify(request);
   if (admission.kind === 'unauthenticated') { denied(response, 401, 'authentication_required', 'Operator identity must come from the forward-auth gateway through the trusted proxy'); return; }
   if (admission.kind === 'not_allowed') { denied(response, 403, 'group_not_allowed', 'This account is not in a group allowed to use the Shared Memory dashboard'); return; }
-  const { operator } = admission;
+  const { operator } = admission; const identity = options.identity!;
+  // Browser API reads accept only same-origin or user-initiated Fetch Metadata; the shell stays navigable from links.
+  if (url.pathname.startsWith('/ui/api/')) {
+    const site = request.headersDistinct['sec-fetch-site'];
+    if (site !== undefined && (site.length !== 1 || !['same-origin', 'none'].includes(site[0]!))) throw new MemoryError('forbidden', 'Cross-site dashboard API requests are not allowed');
+  }
   // Admitted operators may see Carlos; other namespaces must be registered.
   const assertVisibleAgent = (agent: string) => {
     if (agent !== CARLOS_AGENT_ID && !options.agents().includes(agent)) throw new MemoryError('validation', 'Unknown dashboard agent');
@@ -120,6 +135,8 @@ export async function handleDashboard(request: IncomingMessage, response: Server
     const agents = [...new Set(options.agents().filter(agent => agent !== CARLOS_AGENT_ID)), CARLOS_AGENT_ID];
     json(response, 200, { ...options.status(), agents, viewer: { principal: operator.principal, name: operator.name }, ingestion: { source: 'history-server', stores_conversations: false }, transcripts_url: options.transcriptsUrl ?? null }); return;
   }
+  // Issue a write token bound to this login session; the UI fetches a fresh one before each mutation.
+  if (request.method === 'GET' && url.pathname === '/ui/api/csrf') { json(response, 200, csrf.issue(csrfBinding(identity, operator))); return; }
   // A selected namespace lists global jobs and only its own dream jobs (legacy jobs by their result agent).
   if (request.method === 'GET' && url.pathname === '/ui/api/jobs') {
     const requestedAgent = url.searchParams.get('agent');
@@ -172,7 +189,9 @@ export async function handleDashboard(request: IncomingMessage, response: Server
   if (url.pathname === '/ui/api/actions') {
     if (!options.ready()) throw new MemoryError('not_ready', 'Memory service is not ready');
     if (request.method !== 'POST') throw new MemoryError('validation', 'UI actions require POST');
-    assertSameOrigin(request, options.identity!);
+    assertSameOrigin(request, identity);
+    const tokens = request.headersDistinct[CSRF_HEADER];
+    if (tokens?.length !== 1 || !csrf.verify(csrfBinding(identity, operator), tokens[0])) { denied(response, 403, 'csrf_token_invalid', 'Fetch a fresh CSRF token for this session and send it in X-CSRF-Token'); return; }
     const input = await readMutation(request); let result: { job_id: string };
     const requestedBy = { principal: operator.principal, name: operator.name };
     if (input.operation === 'dream') { assertVisibleAgent(input.agent); if (input.agent === CARLOS_AGENT_ID && !options.carlosDreaming) throw new MemoryError('not_ready', 'Carlos dashboard dreaming is not configured'); result = await options.jobs.enqueue('dream', () => options.dream(input.agent), input.agent, requestedBy); }

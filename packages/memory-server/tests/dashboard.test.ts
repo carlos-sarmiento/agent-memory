@@ -9,13 +9,14 @@ import { AdminJobs } from '../src/admin.js';
 import { createMemoryHttpServer } from '../src/http.js';
 import { encodeDreamManifest, manifestPath, type DreamManifest } from '../src/dream-history.js';
 import type { BrowserIdentityConfig } from '../src/browser-identity.js';
-import { DASHBOARD_ORIGIN, OPERATOR_SUBJECT, call, gatewayIdentity, operatorHeaders, rawStatus, type HeaderValues } from './support/gateway.js';
+import { createCsrfTokens, type CsrfTokens } from '../src/csrf.js';
+import { DASHBOARD_ORIGIN, ISSUER, OPERATOR_SUBJECT, call, gatewayIdentity, operatorHeaders, rawStatus, type HeaderValues } from './support/gateway.js';
 
 describe('shared memory dashboard', () => {
   const cleanups: Array<() => Promise<void>> = [];
   afterEach(async () => { while (cleanups.length) await cleanups.pop()!(); });
 
-  async function fixture(identity: BrowserIdentityConfig | null = gatewayIdentity(), carlosDreaming = false) {
+  async function fixture(identity: BrowserIdentityConfig | null = gatewayIdentity(), carlosDreaming = false, csrf?: CsrfTokens) {
     const root = await mkdtemp(join(tmpdir(), 'memory-dashboard-'));
     const store = await MarkdownStore.open(join(root, 'repo'));
     const notes = new NoteRepository(store);
@@ -34,7 +35,7 @@ describe('shared memory dashboard', () => {
     const server = createMemoryHttpServer({
       notes, index, agents: { nova: { token } }, ready: () => true,
       dashboard: {
-        agents: () => visibleAgents, identity: identity ?? undefined, carlosDreaming, notes, store, jobs, ready: () => true,
+        agents: () => visibleAgents, identity: identity ?? undefined, csrf, carlosDreaming, notes, store, jobs, ready: () => true,
         status: () => ({ ready: true, index: { ready: true }, dreaming: { nova: { enabled: true } }, scheduler: { enabled: true }, snapshots: { enabled: true }, reconciliation: { last_error: 'agents/carlos/private.md', diagnostics: [{ path: 'agents/carlos/private.md', message: 'private' }, { path: 'agents/nova/MEMORY.md', message: 'public' }] } }),
         reindex: async () => ({ indexed: true }), dream: async agent => ({ agent }), snapshot: async () => ({ snapshot: true }),
       },
@@ -47,9 +48,18 @@ describe('shared memory dashboard', () => {
 
   const owner = operatorHeaders();
   const get = (base: string, path: string, headers: HeaderValues = owner) => call(base, path, { headers });
-  const post = (base: string, value: unknown, headers: HeaderValues = {}) => call(base, '/ui/api/actions', {
-    method: 'POST', headers: { ...owner, 'content-type': 'application/json', origin: DASHBOARD_ORIGIN, ...headers }, body: typeof value === 'string' ? value : JSON.stringify(value),
-  });
+  /** A fresh CSRF token for the identity in these headers, or undefined when the dashboard refuses to issue one. */
+  const csrfToken = async (base: string, headers: HeaderValues = owner): Promise<string | undefined> => {
+    const response = await get(base, '/ui/api/csrf', headers);
+    return response.status === 200 ? (response.json() as { token: string }).token : undefined;
+  };
+  /** Like the UI: fetch a token for this identity, then write with it (an explicit x-csrf-token header overrides it). */
+  const post = async (base: string, value: unknown, headers: HeaderValues = {}) => {
+    const identity = { ...owner, ...headers };
+    return call(base, '/ui/api/actions', {
+      method: 'POST', headers: { ...identity, 'content-type': 'application/json', origin: DASHBOARD_ORIGIN, 'x-csrf-token': await csrfToken(base, identity), ...headers }, body: typeof value === 'string' ? value : JSON.stringify(value),
+    });
+  };
 
   it('serves the UI only to an admitted operator while preserving agent API authentication', async () => {
     const { base } = await fixture();
@@ -215,6 +225,89 @@ describe('shared memory dashboard', () => {
       expect((await get(base, '/ui/api/agents/carlos/notes')).status).toBe(401);
       const mapped = await fixture(gatewayIdentity({ trustedProxyIps: ['::ffff:127.0.0.1'] }));
       expect((await get(mapped.base, '/ui/api/status')).status).toBe(200);
+    });
+  });
+  describe('session-bound CSRF tokens', () => {
+    const otherSession = operatorHeaders({ 'remote-session': 'session-fingerprint-2' });
+    const otherSubject = operatorHeaders({ 'remote-user': '11111111-2222-4333-8444-555555555555' });
+    const binding = { origin: DASHBOARD_ORIGIN, issuer: ISSUER, subject: OPERATOR_SUBJECT, session: 'session-fingerprint-1' };
+    const write = (base: string, token: string | string[] | undefined, headers: HeaderValues = owner) => call(base, '/ui/api/actions', {
+      method: 'POST', headers: { ...headers, 'content-type': 'application/json', origin: DASHBOARD_ORIGIN, 'x-csrf-token': token }, body: JSON.stringify({ operation: 'snapshot' }),
+    });
+    const expectRejected = async (response: Awaited<ReturnType<typeof write>>, code = 'csrf_token_invalid') => {
+      expect(response.status, response.text).toBe(403);
+      expect(response.json().error.code).toBe(code);
+      expect(response.headers['cache-control']).toBe('no-store');
+    };
+
+    it('issues a no-store token that authorizes a write only in the session it was issued for', async () => {
+      let clock = Date.parse('2026-11-09T12:00:00Z');
+      const key = Buffer.alloc(32, 7);
+      const { base, jobs } = await fixture(gatewayIdentity(), false, createCsrfTokens({ key, now: () => clock }));
+      const issued = await get(base, '/ui/api/csrf');
+      expect(issued.status).toBe(200);
+      expect(issued.headers['cache-control']).toBe('no-store');
+      const { token, expires_at } = issued.json() as { token: string; expires_at: string };
+      expect(token).toMatch(/^v1\.\d+\.[A-Za-z0-9_-]{43}$/);
+      expect(expires_at).toBe('2026-11-09T13:00:00.000Z');
+      expect((await get(base, '/ui/api/csrf', {})).status).toBe(401);
+      expect((await get(base, '/ui/api/csrf', operatorHeaders({ 'remote-groups': 'users' }))).status).toBe(403);
+
+      const [, expiry, mac] = token.split('.') as [string, string, string];
+      const flipped = mac.slice(0, -2) + (mac.at(-2) === 'A' ? 'B' : 'A') + mac.at(-1);
+      const rejected: Array<[string | string[] | undefined, HeaderValues]> = [
+        [undefined, owner], ['', owner], ['not-a-token', owner], [[token, token], owner],
+        [`v1.${expiry}.${flipped}`, owner], [`v1.${Number(expiry) + 3600}.${mac}`, owner], [`v2.${expiry}.${mac}`, owner], [`v1.${expiry}.${mac}=`, owner],
+        [token, otherSession], [token, otherSubject],
+        // Same key, but bound to another origin or issuer.
+        [createCsrfTokens({ key, now: () => clock }).issue({ ...binding, origin: 'https://evil.example.test' }).token, owner],
+        [createCsrfTokens({ key, now: () => clock }).issue({ ...binding, issuer: 'https://evil.example.test' }).token, owner],
+        // A different key, as after a restart.
+        [createCsrfTokens({ now: () => clock }).issue(binding).token, owner],
+      ];
+      for (const [candidate, headers] of rejected) await expectRejected(await write(base, candidate, headers));
+      expect(jobs.list(100)).toHaveLength(0); // No rejected write changed state.
+
+      // The other session gets its own token, which works there and not in the first session.
+      const second = (await csrfToken(base, otherSession))!;
+      await expectRejected(await write(base, second, owner));
+      expect((await write(base, second, otherSession)).status).toBe(202);
+      expect((await write(base, token, owner)).status).toBe(202);
+      await jobs.settled(); expect(jobs.list(100)).toHaveLength(2);
+
+      clock += 60 * 60 * 1000; // Expired at the one-hour boundary.
+      await expectRejected(await write(base, token, owner));
+      expect(jobs.list(100)).toHaveLength(2);
+    });
+
+    it('rejects a token issued before a restart', async () => {
+      const before = await fixture();
+      const token = (await csrfToken(before.base))!;
+      expect((await write(before.base, token)).status).toBe(202);
+      const after = await fixture(); // A new dashboard instance generates a new in-memory key.
+      await expectRejected(await write(after.base, token));
+      expect(after.jobs.list(100)).toHaveLength(0);
+      expect((await write(after.base, (await csrfToken(after.base))!)).status).toBe(202);
+    });
+
+    it('rejects cross-site Fetch Metadata and keeps browser API responses out of caches', async () => {
+      const { base, jobs } = await fixture();
+      const token = (await csrfToken(base))!;
+      for (const site of ['cross-site', 'same-site']) {
+        await expectRejected(await write(base, token, { ...owner, 'sec-fetch-site': site }), 'forbidden');
+        const read = await get(base, '/ui/api/csrf', { ...owner, 'sec-fetch-site': site });
+        expect(read.status).toBe(403); expect(read.headers['cache-control']).toBe('no-store');
+        expect((await get(base, '/ui/api/status', { ...owner, 'sec-fetch-site': site })).status).toBe(403);
+      }
+      // A cross-site navigation may still open the shell; its API calls are same-origin.
+      expect((await get(base, '/ui/', { ...owner, 'sec-fetch-site': 'cross-site' })).status).toBe(200);
+      for (const site of ['same-origin', 'none']) expect((await get(base, '/ui/api/status', { ...owner, 'sec-fetch-site': site })).status).toBe(200);
+      expect(jobs.list(100)).toHaveLength(0);
+      for (const path of ['/ui/api/status', '/ui/api/csrf', '/ui/api/jobs', '/ui/api/agents/nova/notes', '/ui/api/agents/unknown/notes', '/ui/api/missing']) {
+        expect((await get(base, path)).headers['cache-control'], path).toBe('no-store');
+        expect((await get(base, path, {})).headers['cache-control'], path).toBe('no-store');
+      }
+      expect((await write(base, token)).headers['cache-control']).toBe('no-store');
     });
   });
 });

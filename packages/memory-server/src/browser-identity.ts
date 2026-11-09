@@ -39,6 +39,8 @@ export interface BrowserIdentityConfig {
 
 export interface Operator {
   subject: string;
+  /** Opaque gateway session fingerprint; an identifier, not a credential. */
+  session: string;
   /** Audit and attribution principal. */
   principal: string;
   /** Decoded display name; display text only, never an authority. */
@@ -121,11 +123,11 @@ export function createOperatorVerifier(config: BrowserIdentityConfig | undefined
     if (!peer || !proxies.check(peer.address, peer.type)) return { kind: 'unauthenticated' };
     if (single(request, 'host')?.toLowerCase() !== host) return { kind: 'unauthenticated' };
     if (single(request, 'remote-kind') !== 'human' || single(request, 'remote-issuer') !== config.issuer) return { kind: 'unauthenticated' };
-    const subject = single(request, 'remote-user');
-    if (!subject || !single(request, 'remote-session')) return { kind: 'unauthenticated' };
+    const subject = single(request, 'remote-user'); const session = single(request, 'remote-session');
+    if (!subject || !session) return { kind: 'unauthenticated' };
     const groups = parseGroups(request.headersDistinct['remote-groups']);
     if (!groups) return { kind: 'unauthenticated' };
     if (!allowed.some(group => groups.includes(group))) return { kind: 'not_allowed' };
-    return { kind: 'admitted', operator: { subject, principal: `human:${subject}`, name: decodeDisplayName(request.headersDistinct['remote-name']), groups } };
+    return { kind: 'admitted', operator: { subject, session, principal: `human:${subject}`, name: decodeDisplayName(request.headersDistinct['remote-name']), groups } };
   };
 }

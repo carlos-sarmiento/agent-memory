@@ -134,10 +134,22 @@ is no longer read.
 Attribution uses the principal `human:<subject>`. Dashboard jobs record it as
 `requested_by`, beside the strictly percent-decoded `Remote-Name` as display
 text only; `/ui/api/status` reports the same `viewer`. The unverified
-`Remote-Email` is never used to authorize, key, or record anything. Dashboard
-actions also require the exact `https://<host>` `Origin` and reject
-cross-site Fetch Metadata. Do not expose the service listener directly to
-untrusted clients.
+`Remote-Email` is never used to authorize, key, or record anything. Do not
+expose the service listener directly to untrusted clients.
+
+Dashboard writes (`POST /ui/api/actions`) require a session-bound CSRF token.
+`GET /ui/api/csrf` issues one behind the same operator admission: an expiry
+about one hour away plus an HMAC-SHA256 over the dashboard origin, issuer,
+subject, `Remote-Session`, and that expiry. The HMAC key is 32 random bytes
+held only in process memory and never configured, logged, or persisted, so a
+restart invalidates every token. The UI fetches a fresh token before each
+write, sends it as `X-CSRF-Token`, and never retries a failed write
+automatically. A missing, malformed, expired, or tampered token, or one issued
+to another login session, subject, origin, or issuer, receives
+`403 csrf_token_invalid` without changing state. Writes also require JSON, the
+exact `https://<host>` `Origin`, and same-origin Fetch Metadata when supplied.
+Dashboard API reads reject cross-site and same-site Fetch Metadata, and every
+dashboard API response is `Cache-Control: no-store`.
 Dashboard access does not issue a Nebartva agent grant; REST/MCP still require
 `memory.carlos`. In Nebartva mode, enabled dreaming includes Carlos as a
 protected saved-fact source: it does not use an AgentsView identity or machine.
