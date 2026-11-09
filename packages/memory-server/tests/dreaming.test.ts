@@ -73,19 +73,33 @@ it('consolidates saved Carlos facts without a conversation machine or synthetic 
 it('cancels outstanding inference at the sweep deadline without publishing scratch fallback effects', async () => {
   const root = await mkdtemp(join(tmpdir(), 'dream-deadline-')); const store = await MarkdownStore.open(join(root, 'repo'));
   const scratchRoot = join(root, 'scratch'); let cancelled = false;
+  // The sweep deadline is a wall-clock timer started before the workspace copy
+  // and recall ranking, which alone can outlast a short deadline on a loaded
+  // machine. Control the configured deadline and let it elapse only once
+  // inference is outstanding, which is the case under test.
+  const realTimeout = AbortSignal.timeout.bind(AbortSignal); const deadline = new AbortController();
+  const timeout = vi.spyOn(AbortSignal, 'timeout').mockImplementation(ms => ms === 200 ? deadline.signal : realTimeout(ms));
   const runner = new DreamRunner({ store, history, scratchRoot, agents: { a: {} }, upstream, logger, deadlineMs: 200,
-    complete: async (_request, signal) => { await new Promise<void>((_resolve, reject) => { if (signal.aborted) reject(signal.reason); else signal.addEventListener('abort', () => { cancelled = true; reject(signal.reason); }, { once: true }); }); return { text: '' }; },
+    complete: async (_request, signal) => {
+      await new Promise<void>((_resolve, reject) => {
+        if (signal.aborted) return reject(signal.reason);
+        signal.addEventListener('abort', () => { cancelled = true; reject(signal.reason); }, { once: true });
+        setImmediate(() => deadline.abort(new DOMException('The operation timed out.', 'TimeoutError')));
+      });
+      return { text: '' };
+    },
   });
   try {
     await seed(store, scratchRoot, 'a'); const before = [...store.snapshot()];
     expect(await runner.run('a')).toMatchObject({ state: 'deferred', attempts: 1 });
+    expect(timeout).toHaveBeenCalledWith(200);
     expect(cancelled).toBe(true);
     // A deferred run still records bounded activity metadata; memory content must be untouched.
     expect([...store.snapshot()].filter(([path]) => !path.startsWith('.state/dream-activity/'))).toEqual(before);
     expect(readDreamAttempts(store, 'a')).toHaveLength(1);
     expect(readDreamAttempts(store, 'a')[0]!).toMatchObject({ state: 'deferred', attempts: 1 });
     expect(await readdir(scratchRoot)).toEqual([]);
-  } finally { await runner.close(); await store.close(); await rm(root, { recursive: true, force: true }); }
+  } finally { timeout.mockRestore(); await runner.close(); await store.close(); await rm(root, { recursive: true, force: true }); }
 }, 30000);
 
 it('defers after exactly three conflicts without publishing a stale diff', async () => {
