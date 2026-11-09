@@ -6,14 +6,24 @@ import { createHash, randomBytes } from 'node:crypto';
 import { afterEach, expect, it } from 'vitest';
 import { startService } from '../src/service.js';
 import { serviceConfigSchema } from '../src/config.js';
+import { ResourceConfig } from '@oripoto/nebartva-resource';
 
 const cleanups: Array<() => Promise<unknown>> = [];
 afterEach(async () => { for (const cleanup of cleanups.splice(0).reverse()) await cleanup(); });
-// Synthetic compact claims are accepted only by the controlled test authority.
+// Synthetic compact claims are read only by the controlled test authority,
+// which (like Nebartva) returns the verified principal; the service never decodes them.
 const compact = (value: unknown) => `e30.${Buffer.from(JSON.stringify(value)).toString('base64url')}.c2ln`;
 const proof = (agent = 'a', audience = 'agent-memory') => compact({ version: 'nebartva.request-attestation.v1', aud: audience, assertion: compact({ version: 'nebartva.local-session.v1', aud: 'nebartva-local-signer', agent_id: agent }) });
 async function fixture(agents: Record<string, { timezone: string }> = { a: { timezone: 'UTC' }, b: { timezone: 'UTC' } }) {
   let decision: unknown = { version: 'nebartva.request-authorization.v1', allowed: true, grant_id: 'test-grant', scope: 'agent', expires_at: null, retry: false };
+  // The test authority verifies its synthetic proof: a malformed proof or another audience is refused.
+  const claimed = (attestation: string): string | undefined => {
+    try {
+      const outer = JSON.parse(Buffer.from(attestation.split('.')[1]!, 'base64url').toString());
+      const inner = JSON.parse(Buffer.from(String(outer.assertion).split('.')[1]!, 'base64url').toString());
+      return outer.aud === 'agent-memory' && /^[a-z0-9][a-z0-9_-]{0,63}$/.test(inner.agent_id) ? inner.agent_id : undefined;
+    } catch { return undefined; }
+  };
   const observed: any[] = [];
   // Like Nebartva, one attestation binding gets one capability decision; asking again for another capability is a replay conflict.
   const decided = new Map<string, string>();
@@ -27,19 +37,32 @@ async function fixture(agents: Record<string, { timezone: string }> = { a: { tim
       const previous = decided.get(binding); decided.set(binding, body.capability.type);
       if (previous !== undefined && previous !== body.capability.type) { response.end(JSON.stringify({ version: 'nebartva.request-authorization.v1', allowed: false, reason: 'replay_conflict', expires_at: null, retry: false })); return; }
     }
-    response.end(JSON.stringify(typeof decision === 'function' ? (decision as (body: any) => unknown)(body) : decision));
+    const agent = claimed(body.request_attestation);
+    if (agent === undefined) {
+      response.end(JSON.stringify(body.capability
+        ? { version: 'nebartva.request-authorization.v1', allowed: false, reason: 'attestation_invalid', expires_at: null, retry: false }
+        : { version: 'nebartva.request-authentication.v1', authenticated: false, reason: 'attestation_invalid', retry: false }));
+      return;
+    }
+    const answer = { ...(typeof decision === 'function' ? (decision as (body: any) => any)(body) : decision as any) };
+    // An allow or authentication carries the verified principal (include_principal); null omits it.
+    const principal = { agent_id: answer.agent_id ?? agent, runtime_id: 'agent-runtime-test', session_fingerprint: 'test-session' };
+    if (answer.principal === null) delete answer.principal;
+    else if (answer.allowed === true || answer.authenticated === true) answer.principal ??= principal;
+    response.end(JSON.stringify(answer));
   })(); });
   await new Promise<void>(resolve => authority.listen(0, '127.0.0.1', resolve));
   cleanups.push(() => new Promise<void>(resolve => { authority.closeAllConnections(); authority.close(() => resolve()); }));
   const root = await mkdtemp(join(tmpdir(), 'memory-nebartva-')); cleanups.push(() => rm(root, { recursive: true, force: true }));
   const config = serviceConfigSchema.parse({ repository_root: join(root, 'repo'), cache_root: join(root, 'cache'),
     agents, admin: { token_file: '/unused' }, dreaming: { enabled: false }, git: { enabled: false }, mcp: { enabled: true },
-    nebartva: { authority_url: 'https://authority.example', service_token_file: '/unused', validation_token_file: '/unused' },
+    nebartva: { authority_url: 'https://authority.example', service_id: 'agent-memory', service_token_file: '/unused', validation_token_file: '/unused' },
   });
   config.bind.host = '127.0.0.1'; config.bind.port = 0; config.admin.port = 0;
-  config.nebartva!.authority_url = `http://127.0.0.1:${(authority.address() as { port: number }).port}`;
   const serviceToken = randomBytes(32).toString('hex'), validationToken = randomBytes(32).toString('hex');
-  const service = await startService({ config, agents, adminToken: randomBytes(32).toString('hex'), nebartvaServiceToken: serviceToken, nebartvaValidationToken: validationToken });
+  // The loopback test authority is plain HTTP, which loadConfig refuses, so build the validated config directly.
+  const nebartva = new ResourceConfig({ authorityUrl: `http://127.0.0.1:${(authority.address() as { port: number }).port}`, serviceId: 'agent-memory', serviceToken, validationToken, timeoutMs: 5000 });
+  const service = await startService({ config, agents, adminToken: randomBytes(32).toString('hex'), nebartva });
   cleanups.push(() => service.close());
   const base = `http://127.0.0.1:${(service.http.address() as { port: number }).port}`;
   const request = (path: string, body?: unknown, headers: Record<string, string> = {}) => fetch(base + path, { method: body === undefined ? 'GET' : 'POST', headers: { 'nebartva-request': proof(), 'content-type': 'application/json', 'idempotency-key': 'test-operation', accept: 'application/json, text/event-stream', ...headers }, body: body === undefined ? undefined : JSON.stringify(body) });
@@ -50,7 +73,8 @@ it('binds exact REST bytes and routes only the authorized agent; ignores bearer 
   const result = await f.request('/v1/write', body, { authorization: 'Bearer unrelated' }); expect(result.status).toBe(200);
   const note = await result.json(); expect(note.agent_id).toBe('a');
   expect(f.observed[0].headers.authorization).toBe(`Bearer ${f.serviceToken}`);
-  expect(f.observed[0].body).toMatchObject({ version: 'nebartva.request-authorization.v1', capability: { type: 'memory.access', payload: { resource: 'memory' }, scope: 'session', allow_agent_fallback: true }, observed_request: { method: 'POST', path_query: '/v1/write', body_sha256: createHash('sha256').update(JSON.stringify(body)).digest('base64url'), idempotency_key: 'test-operation' } });
+  expect(f.observed[0].body).toMatchObject({ version: 'nebartva.request-authorization.v1', capability: { type: 'memory.access', payload: { resource: 'memory' }, scope: 'session' }, include_principal: true, observed_request: { method: 'POST', path_query: '/v1/write', body_sha256: createHash('sha256').update(JSON.stringify(body)).digest('base64url'), idempotency_key: 'test-operation' } });
+  expect(f.observed[0].body).not.toHaveProperty('allow_agent_fallback');
   expect((await (await f.request('/v1/write', body)).json()).id).toBe(note.id);
   expect((await f.request('/v1/identity', undefined, { 'nebartva-request': proof('b') })).status).toBe(200);
   const foreign = await (await f.request('/v1/get', { path: note.path, agent: 'a' }, { 'nebartva-request': proof('b') })).json(); expect(foreign.text).toContain('Nebartva note');
@@ -60,17 +84,17 @@ it('requires fresh online decisions and fails closed on denial, malformed respon
   f.decision({ version: 'nebartva.request-authorization.v1', allowed: false, reason: 'no_grant', expires_at: null, retry: false });
   expect((await f.request('/v1/identity')).status).toBe(403);
   f.decision({ allowed: true }); expect((await f.request('/v1/identity')).status).toBe(503);
-  for (const change of [{retry:true},{expires_at:1}]) {
-    f.decision({version:'nebartva.request-authorization.v1',allowed:true,grant_id:'test-grant',scope:'agent',expires_at:null,retry:false,...change});
-    expect((await f.request('/v1/identity')).status).toBe(403);
-  }
-  for (const change of [{grant_id:''},{grant_id:undefined},{reason:'granted'},{expires_at:'never'},{version:'wrong'}]) {
+  // Allows the authority could not legitimately send fail closed as an outage.
+  for (const change of [{retry:true},{expires_at:1},{grant_id:''},{grant_id:undefined},{reason:'granted'},{expires_at:'never'},{version:'wrong'},{scope:'global'},{scope:undefined},{principal:null},{principal:{agent_id:'a',runtime_id:'agent-runtime-test'}}]) {
     f.decision({version:'nebartva.request-authorization.v1',allowed:true,grant_id:'test-grant',scope:'agent',expires_at:null,retry:false,...change});
     expect((await f.request('/v1/identity')).status).toBe(503);
   }
+  // A denial that also carries a principal is malformed.
+  f.decision({ version: 'nebartva.request-authorization.v1', allowed: false, reason: 'no_grant', expires_at: null, retry: false, principal: { agent_id: 'a', runtime_id: 'agent-runtime-test', session_fingerprint: 'x' } });
+  expect((await f.request('/v1/identity')).status).toBe(503);
   await f.stopAuthority(); expect((await f.request('/v1/identity')).status).toBe(503);
 });
-it('asks both capabilities at session scope with agent fallback and honors whichever grant Nebartva applies', async () => {
+it('asks both capabilities at session scope without the retired fallback flag and honors whichever grant Nebartva applies', async () => {
   const f = await fixture({ a: { timezone: 'UTC' }, carlos: { timezone: 'UTC' } });
   const future = Math.floor(Date.now() / 1000) + 300;
   const allows = [
@@ -83,19 +107,35 @@ it('asks both capabilities at session scope with agent fallback and honors which
     f.decision({ version: 'nebartva.request-authorization.v1', allowed: true, grant_id: 'test-grant', retry: false, ...change });
     const own = await f.request('/v1/identity', undefined, { 'idempotency-key': `own-${index}` });
     expect(own.status).toBe(200);
-    expect(f.observed.at(-1).body.capability).toEqual({ type: 'memory.access', payload: { resource: 'memory' }, scope: 'session', allow_agent_fallback: true });
+    expect(f.observed.at(-1).body.capability).toEqual({ type: 'memory.access', payload: { resource: 'memory' }, scope: 'session' });
     const carlos = await f.request('/v1/context?agent=carlos', undefined, { 'idempotency-key': `carlos-${index}` });
     expect(carlos.status).toBe(200);
-    expect(f.observed.at(-1).body.capability).toEqual({ type: 'memory.carlos', payload: { resource: 'carlos' }, scope: 'session', allow_agent_fallback: true });
+    expect(f.observed.at(-1).body.capability).toEqual({ type: 'memory.carlos', payload: { resource: 'carlos' }, scope: 'session' });
   }
 });
 it('rejects missing, duplicate, wrong audience and malformed identities without bearer fallback', async () => {
   const f = await fixture();
   expect((await fetch(f.base + '/v1/identity', { headers: { authorization: 'Bearer unused' } })).status).toBe(401);
   expect(f.observed).toHaveLength(0);
-  expect((await f.request('/v1/identity', undefined, { 'nebartva-request': proof('../invalid') })).status).toBe(401);
-  expect((await f.request('/v1/identity', undefined, { 'nebartva-request': proof('a', 'another-service') })).status).toBe(401);
-  expect((await f.request('/v1/identity', undefined, { 'nebartva-request': proof() + ', ' + proof() })).status).toBe(401);
+  // The authority refuses proofs it cannot verify; the service never reads them.
+  expect((await f.request('/v1/identity', undefined, { 'nebartva-request': proof('../invalid') })).status).toBe(403);
+  expect((await f.request('/v1/identity', undefined, { 'nebartva-request': proof('a', 'another-service') })).status).toBe(403);
+  const discovery = { jsonrpc: '2.0', id: 1, method: 'tools/list' };
+  expect((await f.request('/mcp', discovery, { 'nebartva-request': proof('a', 'another-service') })).status).toBe(401);
+  const before = f.observed.length;
+  expect((await f.request('/v1/identity', undefined, { 'nebartva-request': '' })).status).toBe(401);
+  expect(f.observed).toHaveLength(before);
+});
+it('takes the namespace only from the verified principal, including relayed and issuer identities', async () => {
+  const f = await fixture({});
+  // The attestation claims agent a, but the authority's verified principal is the relay's original agent.
+  f.decision({ version: 'nebartva.request-authorization.v1', allowed: true, grant_id: 'test-grant', scope: 'agent', expires_at: null, retry: false, principal: { agent_id: 'echo', runtime_id: 'runtime-echo', session_fingerprint: 'relayed', relay_id: 'mcp-gateway' } });
+  expect(await (await f.request('/v1/identity')).json()).toEqual({ agent_id: 'echo', api_version: 1 });
+  // An issuer principal is valid Nebartva but not a memory namespace: refused, never mapped.
+  f.decision({ version: 'nebartva.request-authorization.v1', allowed: true, grant_id: 'test-grant', scope: 'agent', expires_at: null, retry: false, principal: { agent_id: 'gateway.claude-code', runtime_id: 'mcp-gateway', session_fingerprint: 'issued' } });
+  const issued = await f.request('/v1/identity', undefined, { 'idempotency-key': 'issued' });
+  expect(issued.status).toBe(401);
+  expect((await issued.json()).error).toMatchObject({ code: 'authentication', message: 'Invalid memory agent identity' });
 });
 it('authenticates callbacks separately and canonicalizes only the documented grant', async () => {
   const f = await fixture(); const input = { agent_id: 'a', session_fingerprint: 'test', type: 'memory.access', payload: { resource: 'memory' }, requested: { scope: 'agent', standing: true } };
@@ -103,8 +143,11 @@ it('authenticates callbacks separately and canonicalizes only the documented gra
   const headers = { authorization: `Bearer ${f.validationToken}` };
   expect(await (await f.request('/.well-known/nebartva/validate', input, headers)).json()).toMatchObject({ valid: true, canonical_type: 'memory.access' });
   expect(await (await f.request('/.well-known/nebartva/validate', { ...input, type: 'memory.carlos', payload: { resource: 'carlos' } }, headers)).json()).toMatchObject({ valid: true, canonical_type: 'memory.carlos', canonical_payload: { resource: 'carlos' } });
-  expect(await (await f.request('/.well-known/nebartva/validate', { ...input, type: 'memory.carlos', payload: { resource: 'memory' } }, headers)).json()).toEqual({ valid: false });
-  expect(await (await f.request('/.well-known/nebartva/validate', { ...input, requested: { scope: 'agent', standing: true, ttl_seconds: 0 } }, headers)).json()).toEqual({ valid: false });
+  expect(await (await f.request('/.well-known/nebartva/validate', { ...input, type: 'memory.carlos', payload: { resource: 'memory' } }, headers)).json()).toEqual({ valid: false, rejection_code: 'capability_invalid' });
+  expect(await (await f.request('/.well-known/nebartva/validate', { ...input, requested: { scope: 'agent', standing: true, ttl_seconds: 0 } }, headers)).json()).toEqual({ valid: false, rejection_code: 'request_invalid' });
+  expect(await (await f.request('/.well-known/nebartva/validate', { ...input, requested: { scope: 'session', standing: false, ttl_seconds: 600 } }, headers)).json()).toEqual({ valid: false, rejection_code: 'scope_unsupported' });
+  const finite = await (await f.request('/.well-known/nebartva/validate', { ...input, requested: { scope: 'agent', standing: false, ttl_seconds: 3600 } }, headers)).json();
+  expect(finite).toMatchObject({ valid: true, canonical_type: 'memory.access', requested_option: { scope: 'agent', standing: false, ttl_seconds: 3600 }, display: { title: 'Shared agent memory' } });
   expect(f.observed).toHaveLength(0);
 });
 it('serves the validation callback only at the well-known path', async () => {
@@ -114,7 +157,7 @@ it('serves the validation callback only at the well-known path', async () => {
   expect((await f.request(path, input)).status).toBe(401);
   expect((await f.request(path, input, { authorization: `Bearer ${f.serviceToken}` })).status).toBe(401);
   expect(await (await f.request(path, input, headers)).json()).toMatchObject({ valid: true, canonical_type: 'memory.access' });
-  expect(await (await f.request(path, { ...input, type: 'memory.carlos', payload: { resource: 'memory' } }, headers)).json()).toEqual({ valid: false });
+  expect(await (await f.request(path, { ...input, type: 'memory.carlos', payload: { resource: 'memory' } }, headers)).json()).toEqual({ valid: false, rejection_code: 'capability_invalid' });
   expect(f.observed).toHaveLength(0);
   // The retired /grants/validate path needs agent authentication like any other route.
   const legacy = await fetch(f.base + '/grants/validate', { method: 'POST', headers: { 'content-type': 'application/json', ...headers }, body: JSON.stringify(input) });
@@ -164,8 +207,11 @@ it('binds complete MCP bodies and requires explicit write idempotency', async ()
 });
 it('rejects mixed bearer/Nebartva mode and non-HTTPS authority configuration', () => {
   const base = { repository_root: '/repo', cache_root: '/cache', agents: { a: { token_file: '/token' } }, admin: { token_file: '/admin' }, dreaming: { enabled: false } };
-  expect(serviceConfigSchema.safeParse({ ...base, nebartva: { authority_url: 'https://authority.example', service_token_file: '/service', validation_token_file: '/callback' } }).success).toBe(false);
-  expect(serviceConfigSchema.safeParse({ ...base, agents: { a: {} }, nebartva: { authority_url: 'http://authority.example', service_token_file: '/service', validation_token_file: '/callback' } }).success).toBe(false);
+  const nebartva = { authority_url: 'https://authority.example', service_id: 'agent-memory', service_token_file: '/service', validation_token_file: '/callback' };
+  expect(serviceConfigSchema.safeParse({ ...base, agents: { a: {} }, nebartva }).success).toBe(true);
+  expect(serviceConfigSchema.safeParse({ ...base, nebartva }).success).toBe(false);
+  expect(serviceConfigSchema.safeParse({ ...base, agents: { a: {} }, nebartva: { ...nebartva, authority_url: 'http://authority.example' } }).success).toBe(false);
+  expect(serviceConfigSchema.safeParse({ ...base, agents: { a: {} }, nebartva: { ...nebartva, service_token: 's'.repeat(32) } }).success).toBe(false);
 });
 
 it('admits a new granted agent with no configured agents and supports its write, search, context and callback', async () => {
@@ -227,7 +273,7 @@ it('enforces a live Carlos grant across REST, MCP and revocation', async () => {
   const query = { path: note.path, agent: 'carlos' };
   expect((await f.request('/v1/get', query)).status).toBe(200);
   expect((await f.request('/v1/context?agent=carlos')).status).toBe(200);
-  expect(f.observed.at(-1).body.capability).toEqual({ type: 'memory.carlos', payload: { resource: 'carlos' }, scope: 'session', allow_agent_fallback: true });
+  expect(f.observed.at(-1).body.capability).toEqual({ type: 'memory.carlos', payload: { resource: 'carlos' }, scope: 'session' });
   granted = false;
   expect((await f.request('/v1/get', query)).status).toBe(403);
   expect((await f.request('/v1/delete', { path: note.path, agent: 'carlos', expected_revision: note.revision })).status).toBe(403);

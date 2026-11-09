@@ -76,9 +76,11 @@ registered, so it can be read and written before it holds any notes.
 
 Nebartva makes one decision per request attestation; asking again for a second
 capability is a replay conflict. The service therefore classifies each request
-before authorizing it. A request that targets `carlos` (or whose caller claims
-the `carlos` identity) asks only for `memory.carlos`; every other request asks
-only for `memory.access`.
+before authorizing it, from the request itself and never from the attestation.
+A request that explicitly targets `carlos` asks only for `memory.carlos`; every
+other request asks only for `memory.access`. A caller whose verified identity
+is `carlos` must therefore name `carlos` explicitly; its implicit self requests
+are refused.
 
 Every Carlos write must be a fact-note create without an explicit path or ID;
 append, replace, and targeted create remain forbidden. Pathless creates append
@@ -435,11 +437,16 @@ changes take effect on restart.
 
 ## Nebartva authorization
 
-Nebartva mode uses exact-request attestations for both REST and MCP. Configure
-`nebartva.authority_url` (HTTPS), `service_id` (default `agent-memory`),
-`service_token_file`, and `validation_token_file`; `timeout` is a duration
-string from `100ms` to `30s` (one integer and one unit of `ms`, `s`, `m`, `h`,
-or `d`) and defaults to `5s`.
+Nebartva mode uses exact-request attestations for both REST and MCP, through
+the shared
+[`@oripoto/nebartva-resource`](https://github.com/carlos-sarmiento/nebartva/src/branch/main/typescript/resource/README.md)
+package, which parses the configuration, authorizes each request, classifies
+discovery, and answers both callbacks. Configure the standard `nebartva` block:
+`authority_url` (HTTPS), `service_id` (`agent-memory`), `service_token_file`
+(or `service_token`), and `validation_token_file` (or `validation_token`);
+`timeout` is a duration string above `0s` and at most `30s` (one integer and
+one unit of `ms`, `s`, `m`, `h`, or `d`) and defaults to `5s`. Token files are
+read once at startup and must stay outside the memory repository.
 Declare named entries in `agents` with timezone and optional dreaming model,
 without agent `token_file` fields. The modes are exclusive: bearer credentials
 cannot bypass Nebartva. The separate loopback administrator credential remains
@@ -455,7 +462,9 @@ acknowledges a revocation with 204. A revocation is at most
 3339 text, or null), `reason`, and unknown fields are ignored. Both
 well-known paths are POST-only and bypass agent authentication; each checks the
 validation token itself. The canonical capability is
-`memory.access`, payload `{"resource":"memory"}`, at `agent` scope. A grant
+`memory.access`, payload `{"resource":"memory"}`, at `agent` scope. Refused
+grant requests carry a rejection code (`capability_invalid`,
+`scope_unsupported`, or `request_invalid`). A grant
 covers self writes and deletes, own context and session ingestion, and explicit
 cross-agent reads. Both finite and standing agent grants are supported; the
 human must approve the grant through Nebartva. The service does not issue grants.
@@ -463,11 +472,13 @@ human must approve the grant through Nebartva. The service does not issue grants
 Each request must carry `Nebartva-Request` from the local request signer. The
 server hashes the exact received body, observes method, path and semantic
 headers, and requests a fresh online decision. Each request asks at `session`
-scope with agent fallback, so Nebartva decides whether the session's grant or
-the agent's standing or finite grant applies; the service honors that allow
-and refuses only denials and malformed or already-expired allows. It selects
-the agent namespace from the nested identity only after the authority verifies
-both signatures, request binding and grant. Session IDs never select a
+scope; session asks fall back to agent grants at the authority, so Nebartva
+decides whether the session's grant or the agent's standing or finite grant
+applies. The service requires the allow's scope to be `session` or `agent` and
+refuses denials and malformed or already-expired allows. It selects the agent
+namespace only from the verified principal in the authority's answer and never
+decodes the attestation, so relayed attestations work; a principal that is not
+a valid memory agent ID is refused. Session IDs never select a
 different memory namespace. Missing grants, failed verification, malformed
 decisions and authority outages deny access. Responses are never cached as
 reusable authorization.
@@ -483,7 +494,7 @@ requests also require attestations. After authentication alone, without a
 grant, agents may call only MCP setup and schema discovery: `initialize`, the
 2026-07-28 protocol's `server/discover` probe, `tools/list`, `skills/list`,
 `resources/list`, `ping`, `notifications/initialized`, and `resources/read` of
-`skill://agent-memory/SKILL.md`. Every other MCP request, including every tool
+`skill://` URIs. Every other MCP request, including every tool
 call, requires the memory grant. MCP writes and deletes
 must supply a stable `request_id`; REST mutations retain their existing
 idempotency and revision requirements. Local policy still forbids foreign writes.

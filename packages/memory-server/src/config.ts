@@ -6,6 +6,12 @@ import { z } from 'zod';
 import { agentId } from '@oripoto/memory-client';
 import { CronExpressionParser } from 'cron-parser';
 import { GROUP_NAME } from './browser-identity.js';
+import { isResourceError, type ResourceConfig } from '@oripoto/nebartva-resource';
+import { loadNebartvaConfig } from './nebartva.js';
+
+/** Stand-in token for validating the block's shape without reading token files. */
+const SHAPE_ONLY_TOKEN = 'shape-only-token-'.padEnd(32, 'x');
+const nebartvaIssue = (error: unknown) => isResourceError(error) ? error.message : 'Invalid Nebartva configuration';
 
 const absolutePath = z.string().min(1).refine(isAbsolute, 'Path must be absolute');
 const timezone = z.string().refine(value => { try { new Intl.DateTimeFormat('en', { timeZone: value }); return true; } catch { return false; } }, 'Invalid timezone');
@@ -55,13 +61,10 @@ export const serviceConfigSchema = z.strictObject({
     enabled: z.boolean().default(false),
     allowed_origins: z.array(origin).default([]),
   }).prefault({}),
-  nebartva: z.strictObject({
-    authority_url: baseUrl.refine(value => new URL(value).protocol === 'https:', 'Nebartva requires HTTPS'),
-    service_id: agentId.default('agent-memory'),
-    service_token_file: absolutePath,
-    validation_token_file: absolutePath,
-    // Authority request timeout, 100ms to 30s; parsed to milliseconds.
-    timeout: boundedDuration(100, 30000, 'Use a duration from 100ms to 30s, such as 5s').default(5000),
+  // The Nebartva config block, validated by @oripoto/nebartva-resource (token files are read later, in loadConfig).
+  nebartva: z.record(z.string(), z.unknown()).superRefine((value, ctx) => {
+    try { loadNebartvaConfig(value, { readTokenFile: () => SHAPE_ONLY_TOKEN }); }
+    catch (error) { ctx.addIssue({ code: 'custom', message: nebartvaIssue(error) }); }
   }).optional(),
   repository_root: absolutePath,
   cache_root: absolutePath,
@@ -134,12 +137,18 @@ export async function loadConfig(path: string) {
   config.repository_root = await physicalPath(resolve(config.repository_root));
   config.cache_root = await physicalPath(resolve(config.cache_root));
   if (inside(config.repository_root, config.cache_root) || inside(config.cache_root, config.repository_root)) throw new Error('Repository and cache roots must be disjoint');
-  const credentialPaths = [config.admin.token_file, ...Object.values(config.agents).map(agent => agent.token_file), config.inference?.token_file, config.embeddings.token_file, config.nebartva?.service_token_file, config.nebartva?.validation_token_file, config.agentsview?.token_file].filter((value): value is string => value !== undefined);
+  const credentialPaths = [config.admin.token_file, ...Object.values(config.agents).map(agent => agent.token_file), config.inference?.token_file, config.embeddings.token_file, config.nebartva?.service_token_file, config.nebartva?.validation_token_file, config.agentsview?.token_file].filter((value): value is string => typeof value === 'string');
   for (const credentialPath of credentialPaths) if (inside(config.repository_root, await physicalPath(credentialPath))) throw new Error('Credentials cannot be stored inside the memory repository');
   const agents: Record<string, { token?: string; timezone: string; dream_model?: string; agentsview_machine?: string }> = {};
   const hashes = new Set<string>();
   const unique = (value: string) => { const hash = createHash('sha256').update(value).digest('hex'); if (hashes.has(hash)) throw new Error('Agent and admin credentials must be unique'); hashes.add(hash); return value; };
   const adminToken = unique(await token(config.admin.token_file, true));
   for (const [id, agent] of Object.entries(config.agents)) agents[id] = { token: agent.token_file ? unique(await token(agent.token_file, true)) : undefined, timezone: agent.timezone ?? config.dreaming.timezone, dream_model: agent.dream_model, agentsview_machine: agent.agentsview_machine };
-  return { config, agents, adminToken, gitPrivateKey, nebartvaServiceToken: config.nebartva ? unique(await token(config.nebartva.service_token_file, true)) : undefined, nebartvaValidationToken: config.nebartva ? unique(await token(config.nebartva.validation_token_file, true)) : undefined, inferenceToken: config.inference ? await token(config.inference.token_file, false) : undefined, embeddingToken: config.embeddings.enabled ? await token(config.embeddings.token_file!, false) : undefined, historyToken: config.agentsview?.token_file ? await token(config.agentsview.token_file, false) : undefined };
+  let nebartva: ResourceConfig | undefined;
+  if (config.nebartva) {
+    try { nebartva = loadNebartvaConfig(config.nebartva); }
+    catch (error) { throw new Error('Invalid service configuration: nebartva: ' + nebartvaIssue(error)); }
+    unique(nebartva.serviceToken.reveal()); unique(nebartva.validationToken.reveal());
+  }
+  return { config, agents, adminToken, gitPrivateKey, nebartva, inferenceToken: config.inference ? await token(config.inference.token_file, false) : undefined, embeddingToken: config.embeddings.enabled ? await token(config.embeddings.token_file!, false) : undefined, historyToken: config.agentsview?.token_file ? await token(config.agentsview.token_file, false) : undefined };
 }

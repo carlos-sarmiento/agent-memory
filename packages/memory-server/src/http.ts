@@ -1,5 +1,5 @@
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
-import { isMcpDiscovery, revocationNotice, type createNebartva } from './nebartva.js';
+import { isMemoryDiscovery, type createNebartva } from './nebartva.js';
 import { handleMemoryMcp } from './mcp.js';
 import { buildContext } from './context.js';
 import { createHash, timingSafeEqual } from 'node:crypto';
@@ -40,14 +40,6 @@ async function rawBody(request: IncomingMessage): Promise<Buffer> {
 }
 // The OpenAPI document (api/openapi.json) is public at this exact path.
 const OPENAPI_PATH='/.well-known/openapi.json';
-// Standard Nebartva callbacks on the origin root.
-const WELL_KNOWN_VALIDATE='/.well-known/nebartva/validate', WELL_KNOWN_REVOCATIONS='/.well-known/nebartva/revocations';
-const REVOCATION_MAX_BYTES=16*1024;
-async function callbackBody(request: IncomingMessage, limit: number) {
- const chunks:Buffer[]=[];let bytes=0;
- for await(const part of request){const chunk=Buffer.from(part);bytes+=chunk.length;if(bytes>limit)throw new MemoryError('too_large',`Request exceeds ${limit} bytes`);chunks.push(chunk);}
- try{return JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(Buffer.concat(chunks)));}catch{throw new MemoryError('validation','Invalid UTF-8 JSON');}
-}
 async function body(request: IncomingMessage) {
  const bytes=await rawBody(request);
  if(!bytes.length)throw new MemoryError('validation','JSON body required');
@@ -71,21 +63,17 @@ export function createMemoryHttpServer(options:HttpOptions){
   }
   if(request.method==='GET'&&(url.pathname==='/health'||url.pathname==='/ready')){const ready=options.ready?.()??true;encode(response,url.pathname==='/ready'&&!ready?503:200,{ready});return;}
   if(url.pathname==='/ui'||url.pathname.startsWith('/ui/')){if(!options.dashboard)throw new MemoryError('not_found','Unknown route');await handleDashboard(request,response,url,options.dashboard);return;}
-  if((url.pathname===WELL_KNOWN_VALIDATE||url.pathname===WELL_KNOWN_REVOCATIONS) && options.nebartva){
-   if(request.method!=='POST'){response.setHeader('Allow','POST');encode(response,405,{error:{code:'validation',message:'Nebartva callbacks accept POST only',retryable:false}});return;}
-   if(url.pathname===WELL_KNOWN_VALIDATE){encode(response,200,options.nebartva.validate(request,await body(request)));return;}
-   options.nebartva.authenticateCallback(request);revocationNotice.parse(await callbackBody(request,REVOCATION_MAX_BYTES));
-   response.writeHead(204,{'cache-control':'no-store','x-content-type-options':'nosniff'});response.end();return;
-  }
+  // Standard Nebartva callbacks on the origin root, answered by the shared package.
+  if(options.nebartva&&await options.nebartva.callbacks(request,response))return;
   const authorization=request.headers.authorization??'';const supplied=digest(authorization.startsWith('Bearer ')?authorization.slice(7):'');
   let agent:string|undefined;
   // One Nebartva decision per request: carlos targets (and the carlos identity) ask for memory.carlos instead of memory.access.
-  let carlosGranted=false;
-  if(options.nebartva){const raw=await rawBody(request);
-   const discovery=url.pathname.startsWith('/mcp')&&isMcpDiscovery(request.method??'',url.pathname,raw);
-   carlosGranted=!discovery&&(requestTargetsCarlos(request.method??'',url.pathname,url.searchParams,raw)||options.nebartva.claimedAgent(request)===CARLOS_AGENT_ID);
-   agent=carlosGranted?await options.nebartva.authenticateCarlos(request,raw):await options.nebartva.authenticate(request,raw);}
-  else for(const token of tokens)if(timingSafeEqual(supplied,token.hash))agent=token.agent;
+  // The identity comes only from the authority's verified principal; the attestation is never decoded.
+  let carlosGranted=false,discovery=false;
+  if(options.nebartva){const verified=await options.nebartva.verify(request,raw=>requestTargetsCarlos(request.method??'',url.pathname,url.searchParams,raw));
+   bodies.set(request,verified.body);agent=verified.agent;carlosGranted=verified.carlosGranted;discovery=verified.discovery;}
+  else{for(const token of tokens)if(timingSafeEqual(supplied,token.hash))agent=token.agent;
+   if(agent)discovery=url.pathname==='/mcp'&&isMemoryDiscovery(request.method??'',url.pathname,await rawBody(request));}
   if(!agent)throw new MemoryError('authentication','Invalid memory credential');
   if(options.nebartva){
    // The carlos namespace exists even before anything is written to it; no agent authenticates as carlos to register it.
@@ -94,7 +82,6 @@ export function createMemoryHttpServer(options:HttpOptions){
   }
   if(options.ready&&!options.ready())throw new MemoryError('not_ready','Memory service is not ready');
   const requireCarlos=async()=>{if(!carlosGranted)throw new MemoryError('forbidden','Nebartva memory.carlos grant required');};
-  const discovery=url.pathname==='/mcp'&&isMcpDiscovery(request.method??'',url.pathname,await rawBody(request));
   if(agent===CARLOS_AGENT_ID&&!discovery)await requireCarlos();
   if(url.pathname==='/mcp' && options.mcp?.enabled){
    const origin=request.headers.origin;

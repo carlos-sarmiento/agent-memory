@@ -3,7 +3,7 @@ FROM ghcr.io/carlos-sarmiento/kalip-init:latest AS kalip-init
 FROM node:slim AS build
 WORKDIR /src
 RUN npm install --global pnpm@11.25.0
-COPY package.json pnpm-lock.yaml pnpm-workspace.yaml tsconfig.json tsconfig.base.json ./
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml .npmrc tsconfig.json tsconfig.base.json ./
 COPY packages ./packages
 RUN pnpm install --frozen-lockfile && pnpm exec tsc --build --force \
     && pnpm --filter @oripoto/memory-server build:ui \

@@ -5,6 +5,7 @@ import { randomBytes } from 'node:crypto';
 import { stringify } from 'yaml';
 import { expect, it } from 'vitest';
 import { durationMs, loadConfig, parseDurationMs, serviceConfigSchema } from '../src/config.js';
+import { loadNebartvaConfig } from '../src/nebartva.js';
 
 it('loads explicit offline configuration and rejects shared credentials or physical path overlap', async () => {
   const root = await mkdtemp(join(tmpdir(), 'memory-config-'));
@@ -52,7 +53,7 @@ it('requires complete enabled provider settings, strict outer keys, timezones an
 it('requires a complete forward-auth gateway identity configuration for dashboard operators', () => {
   const base = { repository_root: '/tmp/repo', cache_root: '/tmp/cache', agents: { a: { token_file: '/tmp/a' } }, admin: { token_file: '/tmp/admin' }, dreaming: { enabled: false } };
   const ui = { host: 'memory.example.com', issuer: 'https://id.example.com', trusted_proxy_ips: ['192.0.2.10'], allowed_groups: ['admins'] };
-  const nebartva = { authority_url: 'https://nebartva.example.test', service_token_file: '/tmp/service', validation_token_file: '/tmp/validate' };
+  const nebartva = { authority_url: 'https://nebartva.example.test', service_id: 'agent-memory', service_token_file: '/tmp/service', validation_token_file: '/tmp/validate' };
   const { agents: _bearerAgents, ...nebartvaBase } = base;
   for (const config of [{ ...nebartvaBase, nebartva, ui }, { ...base, ui }]) expect(serviceConfigSchema.safeParse(config).success).toBe(true);
   const parsed = serviceConfigSchema.parse({ ...base, ui: { ...ui, host: 'Memory.Example.COM:8443', allowed_groups: undefined } });
@@ -73,7 +74,7 @@ it('requires a complete forward-auth gateway identity configuration for dashboar
 });
 
 it('allows protected fact-only Carlos dreaming without a fabricated conversation machine', () => {
-  const base = { repository_root: '/tmp/repo', cache_root: '/tmp/cache', admin: { token_file: '/tmp/admin' }, nebartva: { authority_url: 'https://authority.example.test', service_token_file: '/tmp/service', validation_token_file: '/tmp/validate' }, inference: { base_url: 'https://inference.example.test', token_file: '/tmp/inference' }, dreaming: { enabled: true }, agents: { carlos: { timezone: 'America/Chicago' } } };
+  const base = { repository_root: '/tmp/repo', cache_root: '/tmp/cache', admin: { token_file: '/tmp/admin' }, nebartva: { authority_url: 'https://authority.example.test', service_id: 'agent-memory', service_token_file: '/tmp/service', validation_token_file: '/tmp/validate' }, inference: { base_url: 'https://inference.example.test', token_file: '/tmp/inference' }, dreaming: { enabled: true }, agents: { carlos: { timezone: 'America/Chicago' } } };
   expect(serviceConfigSchema.safeParse(base).success).toBe(true);
   expect(serviceConfigSchema.safeParse({ ...base, agents: {} }).success).toBe(true);
   expect(serviceConfigSchema.safeParse({ ...base, inference: undefined }).success).toBe(false);
@@ -100,15 +101,19 @@ it('parses durations with the duration grammar only', () => {
 });
 
 it('reads the Nebartva timeout and AgentsView lookback as duration strings', () => {
-  const nebartva = { authority_url: 'https://authority.example.test', service_token_file: '/tmp/service', validation_token_file: '/tmp/validate' };
+  const nebartva = { authority_url: 'https://authority.example.test', service_id: 'agent-memory', service_token_file: '/tmp/service', validation_token_file: '/tmp/validate' };
   const base = { repository_root: '/tmp/repo', cache_root: '/tmp/cache', admin: { token_file: '/tmp/admin' }, dreaming: { enabled: false }, nebartva, agentsview: { base_url: 'https://history.example.test' } };
   const parse = (delta: object) => serviceConfigSchema.safeParse({ ...base, ...delta });
   const defaults = parse({});
-  expect(defaults.success && [defaults.data.nebartva?.timeout, defaults.data.agentsview?.lookback]).toEqual([5000, 30 * 86400000]);
+  const timeoutOf = (value: unknown) => loadNebartvaConfig(value, { readTokenFile: () => 't'.repeat(32) }).timeoutMs;
+  expect(defaults.success && [timeoutOf(defaults.data.nebartva), defaults.data.agentsview?.lookback]).toEqual([5000, 30 * 86400000]);
   const explicit = parse({ nebartva: { ...nebartva, timeout: '1500ms' }, agentsview: { base_url: 'https://history.example.test', lookback: '2d' } });
-  expect(explicit.success && [explicit.data.nebartva?.timeout, explicit.data.agentsview?.lookback]).toEqual([1500, 2 * 86400000]);
-  for (const timeout of [5000, '5000', '99ms', '31s', '0s', '1m5s', '5 s']) expect(parse({ nebartva: { ...nebartva, timeout } }).success, String(timeout)).toBe(false);
+  expect(explicit.success && [timeoutOf(explicit.data.nebartva), explicit.data.agentsview?.lookback]).toEqual([1500, 2 * 86400000]);
+  for (const timeout of [5000, '5000', '31s', '0s', '1m5s', '5 s']) expect(parse({ nebartva: { ...nebartva, timeout } }).success, String(timeout)).toBe(false);
   for (const lookback of [2, '2', '0d', '36h', '366d', '1d12h']) expect(parse({ agentsview: { base_url: 'https://history.example.test', lookback } }).success, String(lookback)).toBe(false);
   expect(parse({ nebartva: { ...nebartva, timeout_ms: 5000 } }).success).toBe(false);
+  expect(parse({ nebartva: { ...nebartva, timeout_seconds: 5 } }).success).toBe(false);
+  expect(parse({ nebartva: { ...nebartva, service_id: undefined } }).success).toBe(false);
+  expect(parse({ nebartva: { ...nebartva, service_token_file: 'relative/service' } }).success).toBe(false);
   expect(parse({ agentsview: { base_url: 'https://history.example.test', lookback_days: 2 } }).success).toBe(false);
 });

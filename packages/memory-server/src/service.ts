@@ -84,11 +84,7 @@ export async function startService(loaded: Awaited<ReturnType<typeof loadConfig>
     const reindex = async () => { await store.refresh(); return index!.reindex({ force: true, signal: cancellation.signal }); };
     const dream = async (agent: string) => { if (!runner) throw new Error('Dreaming disabled'); return runner.run(agent); };
     const snapshot = async () => { if (!snapshots) throw new Error('Git snapshots disabled'); return snapshots.snapshot(); };
-    http = createMemoryHttpServer({ nebartva: config.nebartva ? createNebartva({
-      authorityUrl: config.nebartva.authority_url, serviceId: config.nebartva.service_id,
-      serviceToken: loaded.nebartvaServiceToken!, validationToken: loaded.nebartvaValidationToken!,
-      timeoutMs: config.nebartva.timeout,
-    }) : undefined, notes, index, agents, sessions, mcp: config.mcp, ready: healthy, jobs, dream: (target) => { if (!runner) throw new MemoryError('not_ready', 'Dreaming is not configured'); return runner.run(target); }, status: async agent => ({ agent_id: agent, ready: healthy(), index: index!.status(), dreaming: runner?.status(agent) ?? { enabled: false }, ingestion: { source: 'agentsview', stores_conversations: false }, snapshots: snapshots?.status() ?? { enabled: false } }),
+    http = createMemoryHttpServer({ nebartva: loaded.nebartva ? createNebartva(loaded.nebartva) : undefined, notes, index, agents, sessions, mcp: config.mcp, ready: healthy, jobs, dream: (target) => { if (!runner) throw new MemoryError('not_ready', 'Dreaming is not configured'); return runner.run(target); }, status: async agent => ({ agent_id: agent, ready: healthy(), index: index!.status(), dreaming: runner?.status(agent) ?? { enabled: false }, ingestion: { source: 'agentsview', stores_conversations: false }, snapshots: snapshots?.status() ?? { enabled: false } }),
       dashboard: { agents: () => Object.keys(agents), transcriptsUrl: config.agentsview?.base_url, carlosDreaming: Boolean(runner) && Boolean(config.nebartva), identity: config.ui ? { host: config.ui.host, issuer: config.ui.issuer, trustedProxyIps: config.ui.trusted_proxy_ips, allowedGroups: config.ui.allowed_groups } : undefined, notes, store, jobs, ready: healthy, status, reindex, dream, snapshot,
       dreamStatus: agent => runner?.status(agent) ?? { enabled: false, running: false, queued: false, last_run: null },
       schedulerState: agent => readDreamSchedulerState(store, agent),
