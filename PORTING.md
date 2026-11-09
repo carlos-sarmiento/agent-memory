@@ -231,6 +231,15 @@ now await all sibling settlements before throwing an error: otherwise the
 Markdown adapter could release its workspace lock while a sibling still writes.
 The original repair retry assertion exposed this race and passes after the fix.
 
+Promotion apply accepts an optional `fullSourceClaims` resolver for trusted
+saved-fact consolidation (`personal-dream.ts`). A resolved claim is used only
+when its text hashes to the store entry's `claimHash`. Unresolved, mismatched,
+partially rehydrated, over-budget or incompletely written claims are rejected
+before any `MEMORY.md` write or `promotedAt` checkpoint. Without the resolver,
+upstream behavior is unchanged. The manifest records these edits to
+`short-term-promotion-apply.ts` and `short-term-promotion-types.ts` as literal
+changes that replay the port exactly from upstream.
+
 ## Canonical session adapter and light/REM
 
 Session ingestion and light/REM phase code are copied. Agent discovery is

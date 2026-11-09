@@ -849,7 +849,7 @@
       "source": "extensions/memory-core/src/short-term-promotion-types.ts",
       "destination": "packages/memory-core/src/upstream/short-term-promotion-types.ts",
       "source_sha256": "cf651b204d972da7f7b06392da3ca7404714bbff6360d9ea037e2e19b92e2e38",
-      "port_sha256": "96c5b1da852827a7d7eca7940954d1e391904f980d93084b276d2e08a847fae0",
+      "port_sha256": "83f2046ca624ba2b6a5694f1ce92043ff30f0e416533b241b044cfbe747d40c7",
       "changes": [
         {
           "from": "await Promise.all([\n    writeMemoryCoreWorkspaceEntries",
@@ -918,6 +918,14 @@
         {
           "from": "import(\"./dreaming-narrative.js\").DreamingCompletion",
           "to": "import(\"./host/dreaming-completion.js\").DreamingCompletion"
+        },
+        {
+          "from": "\nexport type ApplyShortTermPromotionsOptions = {\n",
+          "to": "\n/** Identifies one authoritative recall-store claim for full-text resolution. */\nexport type FullSourceClaimRequest = {\n  /** Authoritative recall-store entry key (claim- or path-based). */\n  key: string;\n  /** Authoritative source path from the store entry. */\n  path: string;\n  /** Authoritative full-text claim hash (whitespace-normalized, pre-truncation). */\n  claimHash: string;\n};\n\n/**\n * Returns the COMPLETE source text for a claim, or undefined when it cannot\n * vouch for one. Callers must validate buildClaimHash(text) === claimHash\n * before using the returned text.\n */\nexport type FullSourceClaimResolver = (request: FullSourceClaimRequest) => string | undefined;\n\nexport type ApplyShortTermPromotionsOptions = {\n"
+        },
+        {
+          "from": "  maxPromotedSnippetTokens?: number;\n  maxPriorEntryLossFraction?: number;\n",
+          "to": "  maxPromotedSnippetTokens?: number;\n  /**\n   * Optional fail-closed resolver supplying the COMPLETE source text for a\n   * claim (used by trusted saved-fact consolidation). When supplied, every\n   * candidate backed by a store entry must resolve to full text that verifies\n   * against the authoritative entry claimHash (buildClaimHash equality);\n   * unresolved, missing-claimHash, mismatched, or partially rehydrated claims\n   * are rejected before any MEMORY.md write or promotedAt checkpoint. When\n   * omitted, existing store-snippet behavior is preserved exactly.\n   */\n  fullSourceClaims?: FullSourceClaimResolver;\n  maxPriorEntryLossFraction?: number;\n"
         }
       ]
     },
@@ -2665,7 +2673,7 @@
       "source": "extensions/memory-core/src/short-term-promotion-apply.ts",
       "destination": "packages/memory-core/src/upstream/short-term-promotion-apply.ts",
       "source_sha256": "bc5ea9423f4aca92bd97dc291289600bee940cd18e62161421f6f22c2ad9e5c5",
-      "port_sha256": "9861ea392492e33c820db9ce86c8875855016f01fc9359f00b6d6635c7d6876e",
+      "port_sha256": "974b24dcf3bc42d722091b0434aef3b49d6b5b7fc8469267f21949ebf2fb6c6a",
       "changes": [
         {
           "from": "await Promise.all([\n    writeMemoryCoreWorkspaceEntries",
@@ -2754,6 +2762,58 @@
         {
           "from": "const lockDir = path.join(resolveStateDir(), \"locks\");",
           "to": "normalizeMemoryCoreWorkspaceKey(workspaceDir);\n  const lockDir = path.join(workspaceDir, \".runtime\", \"locks\");"
+        },
+        {
+          "from": "} from \"./short-term-promotion-types.js\";\nimport {\n  isContaminatedDreamingSnippet,\n  normalizeSnippet,\n",
+          "to": "} from \"./short-term-promotion-types.js\";\nimport {\n  buildClaimHash,\n  isContaminatedDreamingSnippet,\n  normalizeSnippet,\n"
+        },
+        {
+          "from": "    .trim();\n  return truncatePromotedSnippet(normalized || \"(no snippet captured)\", maxTokens);\n}\n\n",
+          "to": "    .trim();\n  return truncatePromotedSnippet(normalized || \"(no snippet captured)\", maxTokens);\n}\n\n/** Whether the marker-keyed section of MEMORY.md contains the complete claim. */\nfunction promotionSectionContains(existingMemory: string, key: string, expected: string): boolean {\n  const marker = `<!-- openclaw-memory-promotion:${key} -->`;\n  const start = existingMemory.indexOf(marker);\n  if (start === -1) return false;\n  const rest = existingMemory.slice(start + marker.length).trimStart();\n  // The marker belongs to the following entry, never to a later unrelated\n  // bullet, heading or promotion marker whose text happens to match.\n  const end = rest.search(/\\n(?:#{1,6}[ \\t]|[-*+][ \\t]|<!-- openclaw-memory-promotion:)/);\n  const section = end >= 0 ? rest.slice(0, end) : rest;\n  return normalizeSnippet(section).includes(expected);\n}\n\n"
+        },
+        {
+          "from": "  const workspaceDir = options.workspaceDir.trim();\n  const nowMs = resolveMemoryCoreNowMs(options.nowMs);\n  const nowIso = resolveMemoryCoreTimestamp(nowMs);\n  const limit = Number.isFinite(options.limit)\n",
+          "to": "  const workspaceDir = options.workspaceDir.trim();\n  const nowMs = resolveMemoryCoreNowMs(options.nowMs);\n  // Optional fail-closed full-claim resolution (trusted saved-fact\n  // consolidation). The supplied text is never trusted blindly: it must hash\n  // to the authoritative store entry's full-text claimHash.\n  const fullSourceClaims = options.fullSourceClaims;\n  const fullClaimSnippets = new Map<string, string>();\n  const fullClaimRejections = new Map<string, string>();\n  const resolveFullSourceClaim = (entry: {\n    key: string;\n    path: string;\n    claimHash?: string;\n  }): string | undefined => {\n    if (!fullSourceClaims) return undefined;\n    if (!entry.claimHash) {\n      fullClaimRejections.set(entry.key, \"full source claim unavailable\");\n      return undefined;\n    }\n    let resolved: string | undefined;\n    try {\n      resolved = fullSourceClaims({ key: entry.key, path: entry.path, claimHash: entry.claimHash });\n    } catch {\n      resolved = undefined;\n    }\n    if (typeof resolved === \"string\" && resolved.length > 0) {\n      if (buildClaimHash(resolved) === entry.claimHash) {\n        fullClaimSnippets.set(entry.key, resolved);\n        return resolved;\n      }\n      fullClaimRejections.set(entry.key, \"full source claim hash mismatch\");\n      return undefined;\n    }\n    fullClaimRejections.set(entry.key, \"full source claim unavailable\");\n    return undefined;\n  };\n  const nowIso = resolveMemoryCoreTimestamp(nowMs);\n  const limit = Number.isFinite(options.limit)\n"
+        },
+        {
+          "from": "  const currentCandidates = options.candidates.map((candidate) => {\n    const entry = store.entries[candidate.key];\n    const authoritative = entry\n      ? withAuthoritativeProvenance(\n",
+          "to": "  const currentCandidates = options.candidates.map((candidate) => {\n    const entry = store.entries[candidate.key];\n    if (fullSourceClaims && !entry) {\n      fullClaimRejections.set(candidate.key, \"full source claim unavailable\");\n    }\n    const authoritative = entry\n      ? withAuthoritativeProvenance(\n"
+        },
+        {
+          "from": "            startLine: entry.startLine,\n            endLine: entry.endLine,\n            snippet: entry.snippet,\n          },\n          entry.provenance,\n",
+          "to": "            startLine: entry.startLine,\n            endLine: entry.endLine,\n            snippet: resolveFullSourceClaim(entry) ?? entry.snippet,\n          },\n          entry.provenance,\n"
+        },
+        {
+          "from": "  });\n  const rejectionReasons = new Map<string, string>();\n  const eligible = currentCandidates.filter((candidate) => {\n    const latest = store.entries[candidate.key];\n",
+          "to": "  });\n  const rejectionReasons = new Map<string, string>();\n  const hasCompleteClaimOutput = (candidate: PromotionCandidate, content: string, keyed = false): boolean => {\n    if (!fullSourceClaims) return true;\n    const fullClaim = fullClaimSnippets.get(candidate.key);\n    const expected = fullClaim === undefined ? \"\" : normalizeSnippet(fullClaim).replace(/^[-*+] +/, \"\").trim();\n    return expected.length > 0 && (keyed\n      ? promotionSectionContains(content, candidate.key, expected)\n      : normalizeSnippet(content).includes(expected));\n  };\n  const filterCompleteExistingClaims = (candidates: PromotionCandidate[], content: string, markers: Set<string>) =>\n    candidates.filter((candidate) => {\n      if (!markers.has(candidate.key) || hasCompleteClaimOutput(candidate, content, true)) return true;\n      rejectionReasons.set(candidate.key, \"full source claim incomplete in existing memory\");\n      return false;\n    });\n  const eligible = currentCandidates.filter((candidate) => {\n    const latest = store.entries[candidate.key];\n"
+        },
+        {
+          "from": "    // content into MEMORY.md. Workspace memory files index as 'agent', so\n    // legitimate daily-note candidates stay eligible.\n    const reason = isPromotionOriginBlocked(candidate)\n      ? `origin filter (${candidate.provenance?.originClass})`\n      : options.consolidation && (!latest || !isConsolidationCandidateEligible(candidate))\n",
+          "to": "    // content into MEMORY.md. Workspace memory files index as 'agent', so\n    // legitimate daily-note candidates stay eligible.\n    const reason = fullClaimRejections.get(candidate.key)\n      ? fullClaimRejections.get(candidate.key)\n      : isPromotionOriginBlocked(candidate)\n      ? `origin filter (${candidate.provenance?.originClass})`\n      : options.consolidation && (!latest || !isConsolidationCandidateEligible(candidate))\n"
+        },
+        {
+          "from": "    // reshape the snippet (capping, heading context, moved lines), so we do not\n    // additionally require the rehydrated text to equal the stored recall.\n    if (\n      sourceFingerprintBefore === sourceFingerprintAfter &&\n",
+          "to": "    // reshape the snippet (capping, heading context, moved lines), so we do not\n    // additionally require the rehydrated text to equal the stored recall.\n    const fullClaim = fullClaimSnippets.get(candidate.key);\n    const fullClaimComplete =\n      fullClaim !== undefined &&\n      rehydrated !== null &&\n      normalizeSnippet(rehydrated?.snippet ?? \"\").includes(normalizeSnippet(fullClaim));\n    if (fullClaim !== undefined && !fullClaimComplete) {\n      // Never checkpoint a partial rendering of a validated full claim.\n      rejectionReasons.set(candidate.key, \"source content incomplete for claim\");\n      continue;\n    }\n    if (fullClaim !== undefined) {\n      // The display cap applies to the formatted output, not the claim: verify\n      // the ACTUAL formatted snippet still carries the complete claim (heading\n      // context and leading-list-marker normalization allowed).\n      const expected = normalizeSnippet(fullClaim).replace(/^[-*+] +/, \"\").trim();\n      const formatted = formatPromotedSnippetForMemory(\n        rehydrated?.snippet ?? \"\",\n        options.maxPromotedSnippetTokens ?? DEFAULT_MEMORY_DEEP_DREAMING_MAX_PROMOTED_SNIPPET_TOKENS,\n      );\n      if (expected.length > 0 && !normalizeSnippet(formatted).includes(expected)) {\n        rejectionReasons.set(candidate.key, \"full source claim exceeds display budget\");\n        continue;\n      }\n    }\n    if (\n      sourceFingerprintBefore === sourceFingerprintAfter &&\n"
+        },
+        {
+          "from": "        const entry = latestStore.entries[candidate.key];\n        if (!entry) {\n          const wasDirectCandidate =\n            !options.consolidation &&\n",
+          "to": "        const entry = latestStore.entries[candidate.key];\n        if (!entry) {\n          if (fullSourceClaims) {\n            rejectionReasons.set(candidate.key, \"full source claim unavailable\");\n            continue;\n          }\n          const wasDirectCandidate =\n            !options.consolidation &&\n"
+        },
+        {
+          "from": "          continue;\n        }\n        const currentCandidate = withAuthoritativeProvenance(candidate, entry.provenance);\n        if (options.consolidation && !isConsolidationCandidateEligible(currentCandidate)) {\n",
+          "to": "          continue;\n        }\n        if (fullSourceClaims) {\n          // Re-validate the complete-claim handoff against the locked store by\n          // resolving again: no verified full text, no promotion, no checkpoint.\n          const fullClaim = resolveFullSourceClaim(entry);\n          if (fullClaim === undefined) {\n            rejectionReasons.set(\n              candidate.key,\n              fullClaimRejections.get(candidate.key) ?? \"full source claim unavailable\",\n            );\n            continue;\n          }\n        }\n        const currentCandidate = withAuthoritativeProvenance(candidate, entry.provenance);\n        if (options.consolidation && !isConsolidationCandidateEligible(currentCandidate)) {\n"
+        },
+        {
+          "from": "      });\n      existingMarkers = new Set(extractPromotionKeys(existingMemory));\n      alreadyWritten = authoritativeSelected.filter((candidate) =>\n        existingMarkers.has(candidate.key),\n",
+          "to": "      });\n      existingMarkers = new Set(extractPromotionKeys(existingMemory));\n      if (fullSourceClaims) {\n        // A promotion marker alone is not a receipt: the marker's existing\n        // section must contain the complete validated claim output (crash\n        // recovery may have left a partial section). Otherwise conservatively\n        // reject — MEMORY.md bytes unchanged, no promotedAt checkpoint.\n        const incomplete = new Set<string>();\n        for (const candidate of authoritativeSelected) {\n          if (!existingMarkers.has(candidate.key)) continue;\n          const fullClaim = fullClaimSnippets.get(candidate.key);\n          const expected = fullClaim === undefined ? \"\" : normalizeSnippet(fullClaim).replace(/^[-*+] +/, \"\").trim();\n          if (expected.length === 0 || !promotionSectionContains(existingMemory, candidate.key, expected)) {\n            rejectionReasons.set(candidate.key, \"full source claim incomplete in existing memory\");\n            incomplete.add(candidate.key);\n          }\n        }\n        for (let index = authoritativeSelected.length - 1; index >= 0; index--) {\n          if (incomplete.has(authoritativeSelected[index]!.key)) authoritativeSelected.splice(index, 1);\n        }\n      }\n      alreadyWritten = authoritativeSelected.filter((candidate) =>\n        existingMarkers.has(candidate.key),\n"
+        },
+        {
+          "from": "          });\n        }\n      }\n      if (consolidationResult) {\n",
+          "to": "          });\n        }\n      }\n      if (consolidationResult && toAppend.some((candidate) =>\n        !hasCompleteClaimOutput(candidate, consolidationResult!.content))) {\n        options.consolidation?.logger.warn(\n          \"memory-core: consolidation omitted a complete source claim; using append-only fallback.\",\n        );\n        consolidationResult = null;\n      }\n      if (consolidationResult) {\n"
+        },
+        {
+          "from": "          existingMemory = await readMemoryContent(memoryWritePath);\n          existingMarkers = new Set(extractPromotionKeys(existingMemory));\n          alreadyWritten = authoritativeSelected.filter((candidate) =>\n            existingMarkers.has(candidate.key),\n          );\n          toAppend = authoritativeSelected.filter(\n            (candidate) => !existingMarkers.has(candidate.key),\n          );\n          successfulCandidates.clear();\n          for (const candidate of alreadyWritten) {\n",
+          "to": "          existingMemory = await readMemoryContent(memoryWritePath);\n          existingMarkers = new Set(extractPromotionKeys(existingMemory));\n          const currentSelected = filterCompleteExistingClaims(authoritativeSelected, existingMemory, existingMarkers);\n          alreadyWritten = currentSelected.filter((candidate) => existingMarkers.has(candidate.key));\n          toAppend = currentSelected.filter((candidate) => !existingMarkers.has(candidate.key));\n          successfulCandidates.clear();\n          for (const candidate of alreadyWritten) {\n"
         }
       ]
     },
