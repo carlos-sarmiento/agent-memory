@@ -4,7 +4,10 @@ import { z } from 'zod';
 import { agentId } from '@oripoto/memory-client';
 import { MarkdownStore, MemoryError, decodeRecord, encodeRecord, importMarkdown, importOpenClaw, type NoteRepository } from '@oripoto/memory-core';
 
-const jobSchema = z.strictObject({ id: z.string().uuid(), operation: z.enum(['reindex', 'dream', 'snapshot', 'import']), target: agentId.optional(), state: z.enum(['queued', 'running', 'succeeded', 'failed']), created_at: z.string().datetime(), completed_at: z.string().datetime().nullable(), result: z.unknown().optional(), error: z.string().optional() });
+// The dashboard human who requested a job: principal human:<subject> plus display-only name.
+const requestedBySchema = z.strictObject({ principal: z.string().regex(/^human:[\x21-\x7e]{1,2048}$/), name: z.string().max(256).nullable() });
+export type JobRequester = z.infer<typeof requestedBySchema>;
+const jobSchema = z.strictObject({ id: z.string().uuid(), operation: z.enum(['reindex', 'dream', 'snapshot', 'import']), target: agentId.optional(), state: z.enum(['queued', 'running', 'succeeded', 'failed']), created_at: z.string().datetime(), completed_at: z.string().datetime().nullable(), result: z.unknown().optional(), error: z.string().optional(), requested_by: requestedBySchema.optional() });
 type Job = z.infer<typeof jobSchema>;
 export class AdminJobs {
   private tail: Promise<unknown> = Promise.resolve();
@@ -56,10 +59,10 @@ export class AdminJobs {
     // Keep a handled chain even if canonical storage fails during job completion.
     void this.tail.catch(() => {});
   }
-  async enqueue(operation: Job['operation'], work: () => Promise<unknown>, target?: string) {
+  async enqueue(operation: Job['operation'], work: () => Promise<unknown>, target?: string, requestedBy?: JobRequester) {
     if (this.stopping) throw new MemoryError('not_ready', 'Admin jobs are stopping');
     if (this.jobs().filter(job => !job.completed_at).length >= 100) throw new MemoryError('saturated', 'Admin queue is full');
-    const job: Job = { id: randomUUID(), operation, ...(target ? { target: agentId.parse(target) } : {}), state: 'queued', created_at: new Date().toISOString(), completed_at: null };
+    const job: Job = { id: randomUUID(), operation, ...(target ? { target: agentId.parse(target) } : {}), state: 'queued', created_at: new Date().toISOString(), completed_at: null, ...(requestedBy ? { requested_by: requestedBySchema.parse(requestedBy) } : {}) };
     await this.save(job);
     this.schedule(job, work);
     return { job_id: job.id };

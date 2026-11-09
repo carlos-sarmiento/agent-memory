@@ -8,6 +8,7 @@ import { CARLOS_AGENT_ID } from './carlos.js';
 import { aggregateDailyDelta, readDreamManifests } from './dream-history.js';
 import { buildDreamActivity, type DreamActivityLive } from './dream-activity.js';
 import type { DreamSchedulerState } from './scheduler.js';
+import { createOperatorVerifier, type Admission, type BrowserIdentityConfig } from './browser-identity.js';
 
 const mutationSchema = z.discriminatedUnion('operation', [
   z.strictObject({ operation: z.literal('dream'), agent: agentId }),
@@ -65,7 +66,8 @@ function decodePath(value: string) {
 
 export interface DashboardOptions {
   agents: () => string[]; notes: NoteRepository; store: MarkdownStore; jobs: AdminJobs; ready: () => boolean; status: () => Record<string, unknown>;
-  carlosOperator?: { email: string; trustedProxyIps: readonly string[] };
+  /** forward-auth gateway human identity checks; absent admits nobody. */
+  identity?: BrowserIdentityConfig;
   carlosDreaming?: boolean;
   /** Browser URL of the conversation history server, when one is configured. */
   transcriptsUrl?: string;
@@ -78,13 +80,21 @@ export interface DashboardOptions {
   dreamSchedule?: (agent: string) => { frequency: string | null; timezone: string | null } | null;
 }
 
-async function isCarlosOperator(request: IncomingMessage, operator?: DashboardOptions['carlosOperator']): Promise<boolean> {
-  if (!operator) return false;
-  const claimedEmail = request.headers['x-forwarded-user'];
-  const peer = request.socket.remoteAddress?.replace(/^::ffff:/, '');
-  if (typeof claimedEmail !== 'string' || claimedEmail.toLowerCase() !== operator.email.toLowerCase() || !peer) return false;
-  // A forwarded identity is never authority by itself: only the exact proxy socket may supply it.
-  return operator.trustedProxyIps.some(address => address.replace(/^::ffff:/, '') === peer);
+const verifiers = new WeakMap<DashboardOptions, (request: IncomingMessage) => Admission>();
+function admit(request: IncomingMessage, options: DashboardOptions): Admission {
+  let verify = verifiers.get(options);
+  if (!verify) { verify = createOperatorVerifier(options.identity); verifiers.set(options, verify); }
+  return verify(request);
+}
+function denied(response: ServerResponse, status: 401 | 403, code: string, message: string) {
+  json(response, status, { error: { code, message, retryable: false } });
+}
+
+/** Browser writes must come from the dashboard's own HTTPS origin; cross-site Fetch Metadata is rejected when supplied. */
+function assertSameOrigin(request: IncomingMessage, identity: BrowserIdentityConfig) {
+  const origin = request.headersDistinct.origin; const site = request.headersDistinct['sec-fetch-site'];
+  if (origin?.length !== 1 || origin[0] !== `https://${identity.host}`) throw new MemoryError('forbidden', 'UI actions require a same-origin request');
+  if (site !== undefined && (site.length !== 1 || site[0] !== 'same-origin')) throw new MemoryError('forbidden', 'UI actions require a same-origin request');
 }
 
 function decodeAgent(segment: string): string {
@@ -93,35 +103,29 @@ function decodeAgent(segment: string): string {
 }
 
 export async function handleDashboard(request: IncomingMessage, response: ServerResponse, url: URL, options: DashboardOptions) {
-  const assertVisibleAgent = async (agent: string) => {
-    if (agent === CARLOS_AGENT_ID) {
-      if (!await isCarlosOperator(request, options.carlosOperator)) throw new MemoryError('forbidden', 'Carlos operator access required');
-    } else if (!options.agents().includes(agent)) throw new MemoryError('validation', 'Unknown dashboard agent');
+  // Every dashboard route, including the shell, requires an admitted operator, checked on each request.
+  const admission = admit(request, options);
+  if (admission.kind === 'unauthenticated') { denied(response, 401, 'authentication_required', 'Operator identity must come from the forward-auth gateway through the trusted proxy'); return; }
+  if (admission.kind === 'not_allowed') { denied(response, 403, 'group_not_allowed', 'This account is not in a group allowed to use the Shared Memory dashboard'); return; }
+  const { operator } = admission;
+  // Admitted operators may see Carlos; other namespaces must be registered.
+  const assertVisibleAgent = (agent: string) => {
+    if (agent !== CARLOS_AGENT_ID && !options.agents().includes(agent)) throw new MemoryError('validation', 'Unknown dashboard agent');
   };
   if (url.pathname === '/ui') { response.writeHead(308, { location: '/ui/', 'cache-control': 'no-store' }); response.end(); return; }
   if (request.method === 'GET' && url.pathname === '/ui/') { send(response, 200, 'text/html', html); return; }
   if (request.method === 'GET' && url.pathname === '/ui/assets/dashboard.css') { send(response, 200, 'text/css', asset('dashboard.css')); return; }
   if (request.method === 'GET' && url.pathname === '/ui/assets/dashboard.js') { send(response, 200, 'text/javascript', asset('dashboard.js')); return; }
   if (request.method === 'GET' && url.pathname === '/ui/api/status') {
-    const operator = await isCarlosOperator(request, options.carlosOperator);
-    const status = options.status();
-    const dreaming = status.dreaming as Record<string, unknown> | undefined;
-    const reconciliation = status.reconciliation as { diagnostics?: Array<{ agent?: string; path?: string }>; last_error?: string | null } | undefined;
-    if (!operator && dreaming) status.dreaming = Object.fromEntries(Object.entries(dreaming).filter(([agent]) => agent !== CARLOS_AGENT_ID));
-    if (!operator && reconciliation) status.reconciliation = { ...reconciliation, last_error: null, diagnostics: reconciliation.diagnostics?.filter(value => value.agent !== CARLOS_AGENT_ID && typeof value.path === 'string' && !value.path.startsWith('agents/carlos/')) ?? [] };
-    const agents = [...new Set(options.agents().filter(agent => agent !== CARLOS_AGENT_ID))];
-    if (operator) agents.push(CARLOS_AGENT_ID);
-    json(response, 200, { ...status, agents, ingestion: { source: 'history-server', stores_conversations: false }, transcripts_url: options.transcriptsUrl ?? null }); return;
+    const agents = [...new Set(options.agents().filter(agent => agent !== CARLOS_AGENT_ID)), CARLOS_AGENT_ID];
+    json(response, 200, { ...options.status(), agents, viewer: { principal: operator.principal, name: operator.name }, ingestion: { source: 'history-server', stores_conversations: false }, transcripts_url: options.transcriptsUrl ?? null }); return;
   }
-  // Legacy dream jobs lack a target; hide them from operators without `carlos` access.
-  // New jobs disclose only their own non-Carlos namespace to other viewers.
+  // A selected namespace lists global jobs and only its own dream jobs (legacy jobs by their result agent).
   if (request.method === 'GET' && url.pathname === '/ui/api/jobs') {
-    const operator = await isCarlosOperator(request, options.carlosOperator);
     const requestedAgent = url.searchParams.get('agent');
     const selectedAgent = requestedAgent === null ? null : decodeAgent(requestedAgent);
-    if (selectedAgent !== null) await assertVisibleAgent(selectedAgent);
+    if (selectedAgent !== null) assertVisibleAgent(selectedAgent);
     const jobs = options.jobs.list(100).filter(job => {
-      if (!operator && job.operation === 'dream' && (job.target === undefined || job.target === CARLOS_AGENT_ID)) return false;
       if (selectedAgent === null || job.operation !== 'dream') return true;
       const legacyAgent = job.result && typeof job.result === 'object' ? (job.result as { agent?: unknown }).agent : undefined;
       return (job.target ?? legacyAgent) === selectedAgent;
@@ -130,23 +134,21 @@ export async function handleDashboard(request: IncomingMessage, response: Server
   }
   const job = /^\/ui\/api\/jobs\/([a-f0-9-]{36})$/.exec(url.pathname);
   if (request.method === 'GET' && job) {
-    const result = options.jobs.get(job[1]!);
-    if (result.operation === 'dream' && (result.target === undefined || result.target === CARLOS_AGENT_ID) && !await isCarlosOperator(request, options.carlosOperator)) throw new MemoryError('forbidden', 'Carlos operator access required');
-    json(response, 200, result); return;
+    json(response, 200, options.jobs.get(job[1]!)); return;
   }
   const list = /^\/ui\/api\/agents\/([^/]+)\/notes$/.exec(url.pathname);
   if (request.method === 'GET' && list) {
-    const agent = decodeAgent(list[1]!); await assertVisibleAgent(agent);
+    const agent = decodeAgent(list[1]!); assertVisibleAgent(agent);
     const result = options.notes.list(agent); json(response, 200, { agent_id: agent, notes: result.documents.map(note => ({ path: note.path, id: note.metadata.id, tags: note.metadata.tags, updated_at: note.metadata.updated_at, lines: note.content.split('\n').length })), diagnostics: result.diagnostics }); return;
   }
   const note = /^\/ui\/api\/agents\/([^/]+)\/notes\/([^/]+)$/.exec(url.pathname);
   if (request.method === 'GET' && note) {
-    const agent = decodeAgent(note[1]!); await assertVisibleAgent(agent);
+    const agent = decodeAgent(note[1]!); assertVisibleAgent(agent);
     const document = options.notes.read(agent, decodePath(note[2]!)); json(response, 200, { agent_id: agent, path: document.path, content: document.content, revision: document.revision, tags: document.metadata.tags }); return;
   }
   const changes = /^\/ui\/api\/agents\/([^/]+)\/changes(?:\/(\d{4}-\d{2}-\d{2}))?$/.exec(url.pathname);
   if (request.method === 'GET' && changes) {
-    const agent = decodeAgent(changes[1]!); await assertVisibleAgent(agent);
+    const agent = decodeAgent(changes[1]!); assertVisibleAgent(agent);
     const requested = changes[2] ?? null;
     const manifests = readDreamManifests(options.store, agent); const dates = [...new Set(manifests.map(value => value.local_date))].sort().reverse(); const date = requested ?? dates[0] ?? null;
     const runs = date ? manifests.filter(value => value.local_date === date) : [];
@@ -154,7 +156,7 @@ export async function handleDashboard(request: IncomingMessage, response: Server
   }
   const activity = /^\/ui\/api\/agents\/([^/]+)\/activity$/.exec(url.pathname);
   if (request.method === 'GET' && activity) {
-    const agent = decodeAgent(activity[1]!); await assertVisibleAgent(agent);
+    const agent = decodeAgent(activity[1]!); assertVisibleAgent(agent);
     const status = options.dreamStatus?.(agent) ?? null;
     // Queued means waiting on the runner queue or on a queued admin dream job for this agent.
     const queued = status?.queued === true || options.jobs.hasQueued('dream', agent);
@@ -163,17 +165,19 @@ export async function handleDashboard(request: IncomingMessage, response: Server
   }
   const dream = /^\/ui\/api\/agents\/([^/]+)\/dreams\/([a-f0-9-]{36})$/.exec(url.pathname);
   if (request.method === 'GET' && dream) {
-    const agent = decodeAgent(dream[1]!); await assertVisibleAgent(agent);
+    const agent = decodeAgent(dream[1]!); assertVisibleAgent(agent);
     const manifest = readDreamManifests(options.store, agent).find(value => value.run_id === dream[2]); if (!manifest) throw new MemoryError('not_found', 'Dream run not found');
     json(response, 200, manifest); return;
   }
   if (url.pathname === '/ui/api/actions') {
     if (!options.ready()) throw new MemoryError('not_ready', 'Memory service is not ready');
     if (request.method !== 'POST') throw new MemoryError('validation', 'UI actions require POST');
+    assertSameOrigin(request, options.identity!);
     const input = await readMutation(request); let result: { job_id: string };
-    if (input.operation === 'dream') { await assertVisibleAgent(input.agent); if (input.agent === CARLOS_AGENT_ID && !options.carlosDreaming) throw new MemoryError('not_ready', 'Carlos dashboard dreaming is not configured'); result = await options.jobs.enqueue('dream', () => options.dream(input.agent), input.agent); }
-    else if (input.operation === 'reindex') result = await options.jobs.enqueue('reindex', options.reindex);
-    else result = await options.jobs.enqueue('snapshot', options.snapshot);
+    const requestedBy = { principal: operator.principal, name: operator.name };
+    if (input.operation === 'dream') { assertVisibleAgent(input.agent); if (input.agent === CARLOS_AGENT_ID && !options.carlosDreaming) throw new MemoryError('not_ready', 'Carlos dashboard dreaming is not configured'); result = await options.jobs.enqueue('dream', () => options.dream(input.agent), input.agent, requestedBy); }
+    else if (input.operation === 'reindex') result = await options.jobs.enqueue('reindex', options.reindex, undefined, requestedBy);
+    else result = await options.jobs.enqueue('snapshot', options.snapshot, undefined, requestedBy);
     json(response, 202, result); return;
   }
   throw new MemoryError('not_found', 'Unknown dashboard route');

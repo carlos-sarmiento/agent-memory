@@ -9,12 +9,13 @@ import { AdminJobs } from '../src/admin.js';
 import { createMemoryHttpServer } from '../src/http.js';
 import { encodeDreamManifest, manifestPath, type DreamManifest } from '../src/dream-history.js';
 import { writeDreamAttempt } from '../src/dream-activity.js';
+import { call, gatewayIdentity, operatorHeaders } from './support/gateway.js';
 
 describe('dashboard dream activity route', () => {
   const cleanups: Array<() => Promise<void>> = [];
   afterEach(async () => { while (cleanups.length) await cleanups.pop()!(); });
 
-  async function fixture(carlosOperator?: { email: string; trustedProxyIps: string[] }): Promise<{ base: string; store: Store }> {
+  async function fixture(): Promise<{ base: string; store: Store }> {
     const root = await mkdtemp(join(tmpdir(), 'memory-dashboard-activity-'));
     const store = await MarkdownStore.open(join(root, 'repo'));
     const notes = new NoteRepository(store);
@@ -33,7 +34,7 @@ describe('dashboard dream activity route', () => {
     const server = createMemoryHttpServer({
       notes, index, agents: { nova: { token } }, ready: () => true,
       dashboard: {
-        agents: () => visibleAgents, carlosOperator, notes, store, jobs, ready: () => true,
+        agents: () => visibleAgents, identity: gatewayIdentity(), notes, store, jobs, ready: () => true,
         status: () => ({ ready: true }),
         reindex: async () => ({}), dream: async agent => ({ agent }), snapshot: async () => ({}),
         dreamStatus: agent => agent === 'nova' ? { enabled: true, running: false, queued: false, last_run: { state: 'succeeded', attempts: 1, candidates: 1, applied: 1, degraded: 0, run_id: manifest.run_id } } : null,
@@ -48,14 +49,16 @@ describe('dashboard dream activity route', () => {
     return { base, store };
   }
 
-  it('gates carlos activity to the verified operator and rejects unknown agents and non-GET', async () => {
-    const { base } = await fixture({ email: 'operator@example.com', trustedProxyIps: ['127.0.0.1'] });
-    expect((await fetch(base + '/ui/api/agents/unknown/activity')).status).toBe(400);
-    expect((await fetch(base + '/ui/api/agents/carlos/activity')).status).toBe(403);
-    expect((await fetch(base + '/ui/api/agents/nova/activity', { method: 'POST' })).status).toBe(404);
-    const visitor = await (await fetch(base + '/ui/api/agents/nova/activity')).json() as { agent_id: string };
-    expect(visitor.agent_id).toBe('nova');
-    const carlos = await (await fetch(base + '/ui/api/agents/carlos/activity', { headers: { 'x-forwarded-user': 'operator@example.com' } })).json() as { agent_id: string; runs: unknown[]; latest_occurrence: unknown; last_run: unknown; schedule: { enabled: boolean; frequency: string | null } };
+  it('gates activity to admitted operators and rejects unknown agents and non-GET', async () => {
+    const { base } = await fixture();
+    const get = (path: string, headers = operatorHeaders()) => call(base, path, { headers });
+    expect((await get('/ui/api/agents/unknown/activity')).status).toBe(400);
+    expect((await get('/ui/api/agents/carlos/activity', {})).status).toBe(401);
+    expect((await get('/ui/api/agents/nova/activity', {})).status).toBe(401);
+    expect((await get('/ui/api/agents/carlos/activity', operatorHeaders({ 'remote-groups': 'users' }))).status).toBe(403);
+    expect((await call(base, '/ui/api/agents/nova/activity', { method: 'POST', headers: operatorHeaders() })).status).toBe(404);
+    expect((await get('/ui/api/agents/nova/activity')).json().agent_id).toBe('nova');
+    const carlos = (await get('/ui/api/agents/carlos/activity')).json() as { agent_id: string; runs: unknown[]; latest_occurrence: unknown; last_run: unknown; schedule: { enabled: boolean; frequency: string | null } };
     expect(carlos.agent_id).toBe('carlos');
     expect(carlos.runs).toEqual([]);
     expect(carlos.latest_occurrence).toBeNull();
@@ -68,7 +71,7 @@ describe('dashboard dream activity route', () => {
     const deferredId = randomUUID(); const manualId = randomUUID();
     await writeDreamAttempt(store, { version: 1, id: deferredId, agent: 'nova', trigger: 'manual', scheduled_at: null, started_at: '2026-09-15T08:59:00.000Z', completed_at: '2026-09-15T09:00:00.000Z', state: 'deferred', attempts: 1, candidates: 0, applied: 0, degraded: 0, file_count: 0, run_id: null, reason: 'Dream sweep cancelled or deadline exceeded' });
     await writeDreamAttempt(store, { version: 1, id: manualId, agent: 'nova', trigger: 'manual', scheduled_at: null, started_at: '2026-09-14T08:00:00.000Z', completed_at: '2026-09-14T08:01:00.000Z', state: 'succeeded', attempts: 1, candidates: 2, applied: 1, degraded: 0, file_count: 1, run_id: null, reason: null });
-    const body = JSON.stringify(await (await fetch(base + '/ui/api/agents/nova/activity')).json());
+    const body = JSON.stringify((await call(base, '/ui/api/agents/nova/activity', { headers: operatorHeaders() })).json());
     expect(body).not.toContain('orchard');
     expect(body).not.toContain('before');
     const activity = JSON.parse(body) as {
@@ -99,7 +102,7 @@ describe('dashboard dream activity route', () => {
     // Seed a queued dream job for nova directly; dreamStatus reports queued:false, so the
     // flag must come from AdminJobs.hasQueued scanning the full retained window.
     await store.mutate(() => ({ changes: new Map([[`.state/admin-jobs/${id}.md`, encodeRecord('@service', 'admin-job', id, { id, operation: 'dream', target: 'nova', state: 'queued', created_at: '2026-09-15T08:00:00.000Z', completed_at: null })]]), result: undefined }));
-    const activity = JSON.parse(await (await fetch(base + '/ui/api/agents/nova/activity')).text()) as { schedule: { queued: boolean } };
+    const activity = (await call(base, '/ui/api/agents/nova/activity', { headers: operatorHeaders() })).json() as { schedule: { queued: boolean } };
     expect(activity.schedule.queued).toBe(true);
   });
 
@@ -110,7 +113,7 @@ describe('dashboard dream activity route', () => {
       [`.state/admin-jobs/${a}.md`, encodeRecord('@service', 'admin-job', a, { id: a, operation: 'dream', target: 'other', state: 'queued', created_at: '2026-09-15T08:00:00.000Z', completed_at: null })],
       [`.state/admin-jobs/${b}.md`, encodeRecord('@service', 'admin-job', b, { id: b, operation: 'snapshot', target: 'nova', state: 'queued', created_at: '2026-09-15T08:00:00.000Z', completed_at: null })],
     ]), result: undefined }));
-    const activity = JSON.parse(await (await fetch(base + '/ui/api/agents/nova/activity')).text()) as { schedule: { queued: boolean } };
+    const activity = (await call(base, '/ui/api/agents/nova/activity', { headers: operatorHeaders() })).json() as { schedule: { queued: boolean } };
     expect(activity.schedule.queued).toBe(false);
   });
 });

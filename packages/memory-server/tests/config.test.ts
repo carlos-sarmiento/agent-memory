@@ -49,16 +49,27 @@ it('requires complete enabled provider settings, strict outer keys, timezones an
   ]) expect(serviceConfigSchema.safeParse({ ...base, ...delta }).success).toBe(false);
 });
 
-it('requires a complete trusted proxy and Nebartva mode for Carlos operator access', () => {
+it('requires a complete forward-auth gateway identity configuration for dashboard operators', () => {
   const base = { repository_root: '/tmp/repo', cache_root: '/tmp/cache', agents: { a: { token_file: '/tmp/a' } }, admin: { token_file: '/tmp/admin' }, dreaming: { enabled: false } };
-  const ui = { carlos_operator_email: 'operator@example.com', trusted_proxy_ips: ['192.0.2.10'] };
-  expect(serviceConfigSchema.safeParse({ ...base, ui }).success).toBe(false);
+  const ui = { host: 'memory.example.com', issuer: 'https://id.example.com', trusted_proxy_ips: ['192.0.2.10'], allowed_groups: ['admins'] };
   const nebartva = { authority_url: 'https://nebartva.example.test', service_token_file: '/tmp/service', validation_token_file: '/tmp/validate' };
   const { agents: _bearerAgents, ...nebartvaBase } = base;
-  expect(serviceConfigSchema.safeParse({ ...nebartvaBase, nebartva, ui }).success).toBe(true);
-  for (const bad of [{ carlos_operator_email: ui.carlos_operator_email }, { trusted_proxy_ips: ui.trusted_proxy_ips }, { ...ui, trusted_proxy_ips: [] }, { ...ui, trusted_proxy_ips: ['reverse-proxy'] }, { ...ui, trusted_proxy_ips: ['192.0.2.0/24'] }, { ...ui, trusted_proxy_ips: ['192.0.2.10', '192.0.2.10'] }, { carlos_operator_email: ui.carlos_operator_email, trusted_proxy_host: 'reverse-proxy' }, { ...ui, carlos_operator_email: 'not-an-email' }]) {
-    expect(serviceConfigSchema.safeParse({ ...nebartvaBase, nebartva, ui: bad }).success).toBe(false);
-  }
+  for (const config of [{ ...nebartvaBase, nebartva, ui }, { ...base, ui }]) expect(serviceConfigSchema.safeParse(config).success).toBe(true);
+  const parsed = serviceConfigSchema.parse({ ...base, ui: { ...ui, host: 'Memory.Example.COM:8443', allowed_groups: undefined } });
+  // Host is compared case-insensitively; a missing allowed list admits nobody.
+  expect(parsed.ui).toEqual({ host: 'memory.example.com:8443', issuer: 'https://id.example.com', trusted_proxy_ips: ['192.0.2.10'], allowed_groups: [] });
+  expect(serviceConfigSchema.parse({ ...base, ui: { ...ui, allowed_groups: ['admins', 'superusers', 'team.ops:read-1'] } }).ui!.allowed_groups).toEqual(['admins', 'superusers', 'team.ops:read-1']);
+  const { host: _host, ...withoutHost } = ui; const { issuer: _issuer, ...withoutIssuer } = ui; const { trusted_proxy_ips: _ips, ...withoutProxies } = ui;
+  for (const bad of [
+    // The OIDC forward-auth email key is removed and rejected by the strict schema.
+    { ...ui, carlos_operator_email: 'operator@example.com' },
+    { carlos_operator_email: 'operator@example.com', trusted_proxy_ips: ['192.0.2.10'] },
+    withoutHost, withoutIssuer, withoutProxies,
+    { ...ui, host: 'https://memory.example.com' }, { ...ui, host: 'memory.example.com/ui' }, { ...ui, host: 'memory.example.com:0' }, { ...ui, host: 'memory.example.com:70000' }, { ...ui, host: '' }, { ...ui, host: 'bad_host' },
+    { ...ui, issuer: 'http://id.example.com' }, { ...ui, issuer: 'https://user:pw@id.example.com' }, { ...ui, issuer: 'https://id.example.com?x=1' }, { ...ui, issuer: 'https://id.example.com#f' }, { ...ui, issuer: 'id.example.com' },
+    { ...ui, trusted_proxy_ips: [] }, { ...ui, trusted_proxy_ips: ['reverse-proxy'] }, { ...ui, trusted_proxy_ips: ['192.0.2.0/24'] }, { ...ui, trusted_proxy_ips: ['192.0.2.10', '192.0.2.10'] },
+    { ...ui, allowed_groups: [''] }, { ...ui, allowed_groups: ['bad group'] }, { ...ui, allowed_groups: ['a'.repeat(65)] }, { ...ui, allowed_groups: ['admins,users'] }, { ...ui, allowed_groups: ['grüppe'] }, { ...ui, allowed_groups: ['admins', 'admins'] }, { ...ui, allowed_groups: 'admins' },
+  ]) expect(serviceConfigSchema.safeParse({ ...nebartvaBase, nebartva, ui: bad }).success, JSON.stringify(bad)).toBe(false);
 });
 
 it('allows protected fact-only Carlos dreaming without a fabricated conversation machine', () => {

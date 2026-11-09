@@ -99,27 +99,45 @@ Local `buckets`, `grants`, and `readers` config settings are removed and
 rejected by strict configuration validation. Bearer-only service mode cannot
 access the `carlos` namespace.
 
-The human operator dashboard is a separate authorization surface. Carlos
-notes and history appear only for the configured OIDC account arriving
-from an exact trusted reverse-proxy socket address. Other dashboard users
-cannot list or read the `carlos` notes, even through the dashboard API. Configure
-the account's exact OIDC email and the proxy's exact IP addresses on the
-shared Docker network (no CIDRs or host names):
+The human operator dashboard is a separate authorization surface behind
+the forward-auth gateway's OIDC browser contract (on the `/ui`
+router). The gateway authenticates the human with the OIDC provider and forwards
+verified `Remote-*` identity headers; the reverse proxy strips client-supplied copies.
+The dashboard has no users of its own, so it admits a human only when every
+check passes on each request:
+
+- the TCP socket peer is one of `trusted_proxy_ips` (never a forwarded IP);
+- the request has exactly one `Host` equal to `host`;
+- it carries exactly one each of `Remote-Kind: human`, `Remote-Issuer` equal to
+  `issuer`, a nonempty `Remote-User`, and a nonempty `Remote-Session`;
+- exactly one well-formed `Remote-Groups` header lists a group in
+  `allowed_groups`, matched exactly and case-sensitively.
 
 ```yaml
 ui:
-  carlos_operator_email: owner@example.com
+  host: memory.example.com
+  issuer: https://id.example.com
+  # Exact proxy socket addresses on the shared Docker network (no CIDRs or names).
   trusted_proxy_ips: [192.0.2.10]
+  allowed_groups: ['admins'] # exact OIDC group names; empty admits nobody
 ```
 
-Omitting `ui` denies Carlos dashboard access by default; this setting is only
-valid in Nebartva service mode. Keep `/ui` behind OIDC forward-auth, and
-do not expose the service listener directly to untrusted clients. The existing
-The reverse proxy forward-auth middleware lists `X-Forwarded-User` in
-`authResponseHeaders`: the reverse proxy removes any incoming value before copying the
-email claim from the OIDC provider's auth response. Preserve that configuration; a
-proxy that forwards client-supplied identity headers is not safe for this UI.
-The app also verifies the proxy's TCP source address on every Carlos request.
+A request that fails the identity checks, or whose groups header is missing,
+repeated, or malformed, receives `401 authentication_required`. A well-formed
+group list without an allowed group receives `403 group_not_allowed`. Omitting
+`ui`, or leaving `allowed_groups` empty, admits nobody: the dashboard never
+falls back to admitting any authenticated human or to an email or subject list.
+Every admitted operator sees every namespace, including the protected `carlos` namespace. The strict
+schema rejects the removed `carlos_operator_email` key, and `X-Forwarded-User`
+is no longer read.
+
+Attribution uses the principal `human:<subject>`. Dashboard jobs record it as
+`requested_by`, beside the strictly percent-decoded `Remote-Name` as display
+text only; `/ui/api/status` reports the same `viewer`. The unverified
+`Remote-Email` is never used to authorize, key, or record anything. Dashboard
+actions also require the exact `https://<host>` `Origin` and reject
+cross-site Fetch Metadata. Do not expose the service listener directly to
+untrusted clients.
 Dashboard access does not issue a Nebartva agent grant; REST/MCP still require
 `memory.carlos`. In Nebartva mode, enabled dreaming includes Carlos as a
 protected saved-fact source: it does not use an AgentsView identity or machine.
@@ -134,7 +152,7 @@ inspect its manifest and backlog reason, and verify original hashes before
 continuing the backlog. Any historical note lacking verifiable write
 provenance requires separate owner review and attestation.
 
-The verified owner can run a Carlos dream through the dashboard;
+An admitted operator can run a Carlos dream through the dashboard;
 the scheduler also targets the bucket. Ordinary REST/MCP writers still cannot
 rewrite Carlos `MEMORY.md`. Dreaming owns cumulative curation, and deferred or
 failed runs are not reported as successful jobs. Recent dream operations are
@@ -152,7 +170,7 @@ occurrence, and recent completed runs. New outcome records distinguish successfu
 runs (including no-change runs), failures, and deferred runs. Older saved-change
 manifests have no execution outcome; they remain unknown rather than being
 backfilled as successful. Missing history is not proof that dreaming never ran.
-Carlos activity uses the same operator authorization as Carlos notes and history.
+Activity uses the same operator admission as notes and history.
 
 Maintenance actions have narrower meanings than a dream or a system backup:
 

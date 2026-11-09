@@ -5,6 +5,7 @@ import { parseDocument } from 'yaml';
 import { z } from 'zod';
 import { agentId } from '@oripoto/memory-client';
 import { CronExpressionParser } from 'cron-parser';
+import { GROUP_NAME } from './browser-identity.js';
 
 const absolutePath = z.string().min(1).refine(isAbsolute, 'Path must be absolute');
 const timezone = z.string().refine(value => { try { new Intl.DateTimeFormat('en', { timeZone: value }); return true; } catch { return false; } }, 'Invalid timezone');
@@ -13,6 +14,13 @@ const origin = z.string().refine(value => {
   const url = URL.parse(value);
   return url !== null && ['http:', 'https:'].includes(url.protocol) && url.origin === value;
 }, 'Use an exact HTTP(S) origin');
+const HOST_LABEL = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
+/** A lowercase DNS host name with an optional port, as sent in the Host header. */
+function validHost(value: string) {
+  const [name, port, ...rest] = value.split(':');
+  return !rest.length && name!.length <= 253 && name!.split('.').every(label => HOST_LABEL.test(label))
+    && (port === undefined || (/^[0-9]{1,5}$/.test(port) && Number(port) >= 1 && Number(port) <= 65535));
+}
 const port = z.number().int().min(1).max(65535);
 const DURATION = /^(0|[1-9][0-9]*)(ms|s|m|h|d)$/;
 const UNIT_MS: Record<string, number> = { ms: 1, s: 1000, m: 60000, h: 3600000, d: 86400000 };
@@ -60,9 +68,15 @@ export const serviceConfigSchema = z.strictObject({
   agents: z.record(agentId, z.strictObject({ token_file: absolutePath.optional(), timezone: timezone.optional(), dream_model: z.string().trim().min(1).optional(), agentsview_machine: z.string().trim().min(1).optional() })).default({}),
 
   admin: z.strictObject({ host: z.literal('127.0.0.1').default('127.0.0.1'), port: port.default(8081), token_file: absolutePath }),
-  // The operator identity is accepted only from the named reverse proxy's socket.
-  // trusted_proxy_ips: the exact proxy socket peers (no CIDRs, no names) allowed to supply X-Forwarded-User.
-  ui: z.strictObject({ carlos_operator_email: z.email(), trusted_proxy_ips: z.array(z.union([z.ipv4(), z.ipv6()])).min(1).refine(ips => new Set(ips).size === ips.length, 'Duplicate trusted proxy IP') }).optional(),
+  // Dashboard operators: the forward-auth gateway's verified human headers, accepted only from the exact proxy socket for the
+  // expected Host and issuer. trusted_proxy_ips are exact socket peers (no CIDRs, no names). allowed_groups lists exact,
+  // case-sensitive OIDC group names; an empty or missing list admits nobody.
+  ui: z.strictObject({
+    host: z.string().transform(value => value.toLowerCase()).refine(validHost, 'Use the dashboard host name with an optional port'),
+    issuer: z.string().refine(value => { const url = URL.parse(value); return url !== null && url.protocol === 'https:' && !url.username && !url.password && !url.search && !url.hash && !/[?#\s]/.test(value); }, 'Use an HTTPS issuer URL without credentials, query or fragment'),
+    trusted_proxy_ips: z.array(z.union([z.ipv4(), z.ipv6()])).min(1).refine(ips => new Set(ips).size === ips.length, 'Duplicate trusted proxy IP'),
+    allowed_groups: z.array(z.string().regex(GROUP_NAME, 'Use a OIDC group name matching ^[A-Za-z0-9._:-]{1,64}$')).refine(groups => new Set(groups).size === groups.length, 'Duplicate allowed group').default([]),
+  }).optional(),
   inference: z.strictObject({ base_url: baseUrl, token_file: absolutePath, model: z.string().trim().min(1).default('MainModel'), context_window: z.number().int().min(4097).default(32768) }).optional(),
   embeddings: z.strictObject({ enabled: z.boolean().default(false), base_url: baseUrl.optional(), token_file: absolutePath.optional(), model: z.string().trim().min(1).optional() }).prefault({}),
   reconciliation: z.strictObject({ interval: duration.default('1h') }).prefault({}),
@@ -75,7 +89,6 @@ export const serviceConfigSchema = z.strictObject({
   }).prefault({}),
 }).superRefine((value, ctx) => {
   if (!value.nebartva && !Object.keys(value.agents).length) ctx.addIssue({ code: 'custom', path: ['agents'], message: 'At least one bearer credential required' });
-  if (value.ui && !value.nebartva) ctx.addIssue({ code: 'custom', path: ['ui'], message: 'Carlos operator view requires Nebartva mode' });
   for (const [id, agent] of Object.entries(value.agents)) {
     if (value.nebartva ? agent.token_file !== undefined : agent.token_file === undefined) ctx.addIssue({ code: 'custom', path: ['agents', id, 'token_file'], message: 'Agent token files are required only in bearer mode and forbidden in Nebartva mode' });
   }
