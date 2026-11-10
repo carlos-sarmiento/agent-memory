@@ -4684,7 +4684,7 @@
       "source": "extensions/memory-core/src/dreaming-phases.test.ts",
       "destination": "packages/memory-core/src/upstream/dreaming-phases.test.ts",
       "source_sha256": "d7a0698081c7c8b56a93c9adb03b3a244dda89c9ff031399e0a700ec926e6eca",
-      "port_sha256": "0f250ffdca45ce702443d2e156b285ec29262e177d35bba29365341c8b61823b",
+      "port_sha256": "d4eb50da276a9025d7eec825d9f24ec6f9a28369f8b85493317057d0475a3720",
       "changes": [
         {
           "from": "@openclaw/normalization-core",
@@ -4785,6 +4785,26 @@
         {
           "from": "    expect(corpus).toContain(\"bulk-line-159\");\n  });\n\n",
           "to": "    expect(corpus).toContain(\"bulk-line-159\");\n  }, 30_000);\n\n"
+        },
+        {
+          "from": "import { appendSessionTranscriptMessageByIdentity } from \"../../tests/phase-session-fixture.js\";\nimport { afterEach, describe, expect, it, vi } from \"vitest\";\n",
+          "to": "import { appendSessionTranscriptMessageByIdentity } from \"../../tests/phase-session-fixture.js\";\nimport {\n  assertCurrentDreamingTest,\n  bindDreamingTest,\n  isStaleDreamingTest,\n} from \"../../tests/phase-session-fixture.js\";\nimport { afterEach, describe, expect, it, vi } from \"vitest\";\n"
+        },
+        {
+          "from": "function setDreamingTestEnv(stateDir: string): void {\n  Reflect.set(process.env, \"OPENCLAW_TEST_FAST\", \"1\");\n",
+          "to": "function setDreamingTestEnv(stateDir: string): void {\n  // A timed-out test's late cleanup must not undo the next test's environment.\n  bindDreamingTest();\n  Reflect.set(process.env, \"OPENCLAW_TEST_FAST\", \"1\");\n"
+        },
+        {
+          "from": "function restoreDreamingTestEnv(): void {\n  if (originalDreamingTestFast === undefined) {\n",
+          "to": "function restoreDreamingTestEnv(): void {\n  if (isStaleDreamingTest()) return;\n  if (originalDreamingTestFast === undefined) {\n"
+        },
+        {
+          "from": "function setDreamingTestTime(offsetMinutes = 0) {\n  vi.setSystemTime(new Date(DREAMING_TEST_BASE_TIME.getTime() + offsetMinutes * 60_000));\n",
+          "to": "function setDreamingTestTime(offsetMinutes = 0) {\n  assertCurrentDreamingTest();\n  vi.setSystemTime(new Date(DREAMING_TEST_BASE_TIME.getTime() + offsetMinutes * 60_000));\n"
+        },
+        {
+          "from": "  } finally {\n    vi.useRealTimers();\n  }\n",
+          "to": "  } finally {\n    if (!isStaleDreamingTest()) vi.useRealTimers();\n  }\n"
         }
       ]
     },

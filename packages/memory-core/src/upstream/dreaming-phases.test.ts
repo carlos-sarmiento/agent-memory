@@ -15,6 +15,11 @@ import {
 import { clearRuntimeConfigSnapshot } from "../../tests/phase-session-fixture.js";
 import { upsertSessionEntry } from "../../tests/phase-session-fixture.js";
 import { appendSessionTranscriptMessageByIdentity } from "../../tests/phase-session-fixture.js";
+import {
+  assertCurrentDreamingTest,
+  bindDreamingTest,
+  isStaleDreamingTest,
+} from "../../tests/phase-session-fixture.js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   filterRecallEntriesWithinLookback,
@@ -81,12 +86,15 @@ const LIGHT_DREAMING_TEST_CONFIG: OpenClawConfig = {
 };
 
 function setDreamingTestEnv(stateDir: string): void {
+  // A timed-out test's late cleanup must not undo the next test's environment.
+  bindDreamingTest();
   Reflect.set(process.env, "OPENCLAW_TEST_FAST", "1");
   Reflect.set(process.env, "OPENCLAW_STATE_DIR", stateDir);
   clearRuntimeConfigSnapshot();
 }
 
 function restoreDreamingTestEnv(): void {
+  if (isStaleDreamingTest()) return;
   if (originalDreamingTestFast === undefined) {
     Reflect.deleteProperty(process.env, "OPENCLAW_TEST_FAST");
   } else {
@@ -349,6 +357,7 @@ function firstNarrativeRun(subagent: ReturnType<typeof createMockNarrativeSubage
 }
 
 function setDreamingTestTime(offsetMinutes = 0) {
+  assertCurrentDreamingTest();
   vi.setSystemTime(new Date(DREAMING_TEST_BASE_TIME.getTime() + offsetMinutes * 60_000));
 }
 
@@ -357,7 +366,7 @@ async function withDreamingTestClock(run: () => Promise<void>) {
   try {
     await run();
   } finally {
-    vi.useRealTimers();
+    if (!isStaleDreamingTest()) vi.useRealTimers();
   }
 }
 
