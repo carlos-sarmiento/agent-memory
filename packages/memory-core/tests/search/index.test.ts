@@ -10,6 +10,7 @@ import { renderMarkdown } from '../../dist/storage/markdown.js';
 import { randomUUID } from 'node:crypto';
 import { projectDocuments } from '../../src/search/projection.js';
 
+// Indexes 10,000 notes twice (26-30 s on an idle host), so this test keeps a deliberate 120 s budget.
 it('scopes both paths before top-k across 10 agents and 10,000 canonical notes, then rebuilds a relocated Markdown clone',async()=>{
  const root=await mkdtemp(join(tmpdir(),'memory-search-'));const store=await MarkdownStore.open(join(root,'repo'));const notes=new NoteRepository(store);
  const agents=Array.from({length:10},(_,i)=>`agent${i}`);let index: SearchIndex|undefined;let restored:MarkdownStore|undefined;
