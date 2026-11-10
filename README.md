@@ -466,8 +466,8 @@ validation token itself. The canonical capability is
 grant requests carry a rejection code (`capability_invalid`,
 `scope_unsupported`, or `request_invalid`). A grant
 covers self writes and deletes, own context and session ingestion, and explicit
-cross-agent reads. Both finite and standing agent grants are supported; the
-human must approve the grant through Nebartva. The service does not issue grants.
+cross-agent reads. Both finite (up to one year) and standing agent grants are
+supported; the human must approve the grant through Nebartva. The service does not issue grants.
 
 Each request must carry `Nebartva-Request` from the local request signer. The
 server hashes the exact received body, observes method, path and semantic

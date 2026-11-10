@@ -24,7 +24,7 @@
     "@modelcontextprotocol/sdk": "^1.30.0",
     "@oripoto/memory-client": "workspace:*",
     "@oripoto/memory-core": "workspace:*",
-    "@oripoto/nebartva-resource": "0.2.0",
+    "@oripoto/nebartva-resource": "1.1.0",
     "cron-parser": "5.4.0",
     "yaml": "^2.8.1",
     "zod": "^4.1.5"

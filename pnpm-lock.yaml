@@ -69,8 +69,8 @@ importers:
         specifier: workspace:*
         version: link:../memory-core
       '@oripoto/nebartva-resource':
-        specifier: 0.2.0
-        version: 0.2.0(hono@4.13.7)(zod@4.5.4)
+        specifier: 1.1.0
+        version: 1.1.0(hono@4.13.7)(zod@4.5.4)
       cron-parser:
         specifier: 5.4.0
         version: 5.4.0
@@ -718,8 +718,8 @@ packages:
     resolution: {integrity: sha512-i+0a4yQYa4ThUahaSLMledG99AL38XdAn8q/ppVMr49zr0dsOO+1gf8Jz6jgI0ggdcq6U4IhgsNunACsSymjyA==}
     engines: {node: '>=22'}
 
-  '@oripoto/nebartva-resource@0.2.0':
-    resolution: {integrity: sha512-3Rv/pmX5cWrWcW7kglLeGhhu8Xm767NJp1b+srXtMHwaNi9ObBrSNJ2VLl94IHnmL5u/grzT7BNYjSRm04Begw==}
+  '@oripoto/nebartva-resource@1.1.0':
+    resolution: {integrity: sha512-aCLSoBUgNnpWooxDmLx/S8NItPRM3oY0kUNAUHRjTG/7iVZDvdkh020U+H1y7tLPqyCOxxI/TsIY3+roK0rQoA==}
     peerDependencies:
       hono: ^4.0.0
       zod: ^4.0.0
@@ -3025,7 +3025,7 @@ snapshots:
       jszip: 3.10.1
       tar: 7.5.22
 
-  '@oripoto/nebartva-resource@0.2.0(hono@4.13.7)(zod@4.5.4)':
+  '@oripoto/nebartva-resource@1.1.0(hono@4.13.7)(zod@4.5.4)':
     dependencies:
       hono: 4.13.7
       zod: 4.5.4

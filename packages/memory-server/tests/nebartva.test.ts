@@ -148,6 +148,9 @@ it('authenticates callbacks separately and canonicalizes only the documented gra
   expect(await (await f.request('/.well-known/nebartva/validate', { ...input, requested: { scope: 'session', standing: false, ttl_seconds: 600 } }, headers)).json()).toEqual({ valid: false, rejection_code: 'scope_unsupported' });
   const finite = await (await f.request('/.well-known/nebartva/validate', { ...input, requested: { scope: 'agent', standing: false, ttl_seconds: 3600 } }, headers)).json();
   expect(finite).toMatchObject({ valid: true, canonical_type: 'memory.access', requested_option: { scope: 'agent', standing: false, ttl_seconds: 3600 }, display: { title: 'Shared agent memory' } });
+  // Finite grants stay available up to one year (maxTtlSeconds 31536000).
+  const year = await (await f.request('/.well-known/nebartva/validate', { ...input, type: 'memory.carlos', payload: { resource: 'carlos' }, requested: { scope: 'agent', standing: false, ttl_seconds: 31_536_000 } }, headers)).json();
+  expect(year).toMatchObject({ valid: true, canonical_type: 'memory.carlos', requested_option: { scope: 'agent', standing: false, ttl_seconds: 31_536_000 } });
   expect(f.observed).toHaveLength(0);
 });
 it('serves the validation callback only at the well-known path', async () => {

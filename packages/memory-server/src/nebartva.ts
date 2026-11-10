@@ -24,9 +24,14 @@ export const discoveryOptions: DiscoveryOptions = { extraMethods: ['resources/li
 /** Request bodies are buffered up to 2 MiB, as before. */
 const BODY_LIMIT = 2 * 1024 * 1024;
 
-/** Both grants are agent-scoped, standing or finite, with no approval alternatives. */
+/**
+ * Both grants are agent-scoped, standing or finite up to one year, with no
+ * approval alternatives. A grant-table row without a maximum offers no finite
+ * grant, so the one-year maximum keeps finite grants available.
+ */
+const MAX_FINITE_TTL_SECONDS = 31_536_000;
 const grant = (capability: Capability, title: string, summary: string): GrantPolicy =>
-  ({ payload: capability.payload, title, summary, scopes: ['agent'], standing: true, finite: true });
+  ({ payload: capability.payload, title, summary, scopes: ['agent'], standing: true, maxTtlSeconds: MAX_FINITE_TTL_SECONDS });
 export const memoryGrantPolicy = grantTablePolicy({
   [memoryCapability.type]: grant(memoryCapability, 'Shared agent memory',
     'Read own and explicitly selected other agents’ memories; write and delete only your own memories. Includes session ingestion and recall for dreaming.'),
