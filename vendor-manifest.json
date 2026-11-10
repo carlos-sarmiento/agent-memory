@@ -4684,7 +4684,7 @@
       "source": "extensions/memory-core/src/dreaming-phases.test.ts",
       "destination": "packages/memory-core/src/upstream/dreaming-phases.test.ts",
       "source_sha256": "d7a0698081c7c8b56a93c9adb03b3a244dda89c9ff031399e0a700ec926e6eca",
-      "port_sha256": "a47371d620ef2b316ad0596417cb15c3b39dc11219b17227c937fbd236cb3274",
+      "port_sha256": "0f250ffdca45ce702443d2e156b285ec29262e177d35bba29365341c8b61823b",
       "changes": [
         {
           "from": "@openclaw/normalization-core",
@@ -4777,6 +4777,14 @@
         {
           "from": "// Memory Core tests cover dreaming phases plugin behavior.",
           "to": "// Memory Core tests cover dreaming phases plugin behavior.\nimport { resolveMemoryDreamingPluginConfig } from \"./host/dreaming-config.js\";\nimport { resolveSessionTranscriptsDirForAgent } from \"../../tests/phase-session-fixture.js\";\nimport { applyShortTermPromotionsForTests as applyShortTermPromotions } from \"../../tests/dreaming-harness.js\";"
+        },
+        {
+          "from": "\n  it(\"drains >80 unseen transcript messages across multiple unchanged sweeps\", async () => {\n",
+          "to": "\n  // About 1,400 durable, fsynced record writes: the repo's heavy-test budget.\n  it(\"drains >80 unseen transcript messages across multiple unchanged sweeps\", async () => {\n"
+        },
+        {
+          "from": "    expect(corpus).toContain(\"bulk-line-159\");\n  });\n\n",
+          "to": "    expect(corpus).toContain(\"bulk-line-159\");\n  }, 30_000);\n\n"
         }
       ]
     },

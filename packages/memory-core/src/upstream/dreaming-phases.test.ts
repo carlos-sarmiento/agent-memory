@@ -2044,6 +2044,7 @@ describe("memory-core dreaming phases", () => {
     expect(dayCorpus).not.toContain("Old planning note that should stay out of lookback.");
   });
 
+  // About 1,400 durable, fsynced record writes: the repo's heavy-test budget.
   it("drains >80 unseen transcript messages across multiple unchanged sweeps", async () => {
     const workspaceDir = await createDreamingWorkspace();
     setDreamingTestEnv(path.join(workspaceDir, ".state"));
@@ -2083,7 +2084,7 @@ describe("memory-core dreaming phases", () => {
     expect(persistedLines).toHaveLength(160);
     expect(corpus).toContain("bulk-line-0");
     expect(corpus).toContain("bulk-line-159");
-  });
+  }, 30_000);
 
   it("preserves checkpoints for known sessions beyond a capped sweep", async () => {
     const workspaceDir = await createDreamingWorkspace();
