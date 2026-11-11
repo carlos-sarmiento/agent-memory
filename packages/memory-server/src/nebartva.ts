@@ -1,7 +1,7 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import {
   Authorizer, grantTablePolicy, isDiscovery, isResourceError, loadConfig, type Capability, type DiscoveryOptions,
-  type GrantPolicy, type LoadConfigOptions, type ResourceConfig,
+  type GrantPolicy, type LoadConfigOptions, type ResourceConfig, type Transport,
 } from '@oripoto/nebartva-resource';
 import { NodeVerificationError, nodeCallbacks, verifyNodeRequest } from '@oripoto/nebartva-resource/node';
 import { MemoryError } from '@oripoto/memory-core';
@@ -73,8 +73,20 @@ export interface MemoryVerification {
   carlosGranted: boolean;
 }
 
-export function createNebartva(config: ResourceConfig) {
-  const authorizer = new Authorizer(config, { defaultCapability: memoryCapability });
+export interface NebartvaOptions {
+  /**
+   * The authority transport. Production leaves it unset: the package's
+   * default trusts only its pinned Mozilla roots (plus `ca_file`) over HTTPS.
+   * Tests inject one to reach a loopback authority.
+   */
+  transport?: Transport;
+}
+
+export function createNebartva(config: ResourceConfig, options: NebartvaOptions = {}) {
+  const authorizer = new Authorizer(config, {
+    defaultCapability: memoryCapability,
+    ...(options.transport ? { transport: options.transport } : {}),
+  });
   const callbacks = nodeCallbacks(config, { validation: memoryGrantPolicy });
   return {
     /** Serve `/.well-known/nebartva/validate` and `/revocations`; false for any other path. */

@@ -6,7 +6,15 @@ import { createHash, randomBytes } from 'node:crypto';
 import { afterEach, expect, it } from 'vitest';
 import { startService } from '../src/service.js';
 import { serviceConfigSchema } from '../src/config.js';
-import { ResourceConfig } from '@oripoto/nebartva-resource';
+import { ResourceConfig, type Transport } from '@oripoto/nebartva-resource';
+
+// The package's default transport is HTTPS only and trusts only its pinned
+// roots, so the loopback (plain HTTP) test authority is reached through an
+// injected transport that, like the default, follows no redirects.
+const loopbackTransport: Transport = async ({ method, url, headers, body, signal }) => {
+  const response = await fetch(url, { method, headers, body, signal, redirect: 'manual' });
+  return { status: response.status, body: response.body };
+};
 
 const cleanups: Array<() => Promise<unknown>> = [];
 afterEach(async () => { for (const cleanup of cleanups.splice(0).reverse()) await cleanup(); });
@@ -62,7 +70,7 @@ async function fixture(agents: Record<string, { timezone: string }> = { a: { tim
   const serviceToken = randomBytes(32).toString('hex'), validationToken = randomBytes(32).toString('hex');
   // The loopback test authority is plain HTTP, which loadConfig refuses, so build the validated config directly.
   const nebartva = new ResourceConfig({ authorityUrl: `http://127.0.0.1:${(authority.address() as { port: number }).port}`, serviceId: 'agent-memory', serviceToken, validationToken, timeoutMs: 5000 });
-  const service = await startService({ config, agents, adminToken: randomBytes(32).toString('hex'), nebartva });
+  const service = await startService({ config, agents, adminToken: randomBytes(32).toString('hex'), nebartva, nebartvaTransport: loopbackTransport });
   cleanups.push(() => service.close());
   const base = `http://127.0.0.1:${(service.http.address() as { port: number }).port}`;
   const request = (path: string, body?: unknown, headers: Record<string, string> = {}) => fetch(base + path, { method: body === undefined ? 'GET' : 'POST', headers: { 'nebartva-request': proof(), 'content-type': 'application/json', 'idempotency-key': 'test-operation', accept: 'application/json, text/event-stream', ...headers }, body: body === undefined ? undefined : JSON.stringify(body) });
@@ -85,7 +93,7 @@ it('requires fresh online decisions and fails closed on denial, malformed respon
   expect((await f.request('/v1/identity')).status).toBe(403);
   f.decision({ allowed: true }); expect((await f.request('/v1/identity')).status).toBe(503);
   // Allows the authority could not legitimately send fail closed as an outage.
-  for (const change of [{retry:true},{expires_at:1},{grant_id:''},{grant_id:undefined},{reason:'granted'},{expires_at:'never'},{version:'wrong'},{scope:'global'},{scope:undefined},{principal:null},{principal:{agent_id:'a',runtime_id:'agent-runtime-test'}}]) {
+  for (const change of [{expires_at:1},{grant_id:''},{grant_id:undefined},{reason:'granted'},{expires_at:'never'},{version:'wrong'},{scope:'global'},{scope:undefined},{principal:null},{principal:{agent_id:'a',runtime_id:'agent-runtime-test'}}]) {
     f.decision({version:'nebartva.request-authorization.v1',allowed:true,grant_id:'test-grant',scope:'agent',expires_at:null,retry:false,...change});
     expect((await f.request('/v1/identity')).status).toBe(503);
   }
@@ -93,6 +101,19 @@ it('requires fresh online decisions and fails closed on denial, malformed respon
   f.decision({ version: 'nebartva.request-authorization.v1', allowed: false, reason: 'no_grant', expires_at: null, retry: false, principal: { agent_id: 'a', runtime_id: 'agent-runtime-test', session_fingerprint: 'x' } });
   expect((await f.request('/v1/identity')).status).toBe(503);
   await f.stopAuthority(); expect((await f.request('/v1/identity')).status).toBe(503);
+});
+it('answers an exact replay as an authentication failure, not an outage', async () => {
+  // nebartva-resource 1.3.0: a replayed allow (retry: true) or a replayed
+  // authentication (reason replay_detected) is 401 replay_detected; only a
+  // freshly signed request can succeed, so it must not look retryable (503).
+  const f = await fixture();
+  f.decision({ version: 'nebartva.request-authorization.v1', allowed: true, grant_id: 'test-grant', scope: 'agent', expires_at: null, retry: true });
+  const replayed = await f.request('/v1/identity');
+  expect(replayed.status).toBe(401);
+  expect((await replayed.json()).error.code).toBe('authentication');
+  f.decision({ version: 'nebartva.request-authentication.v1', authenticated: false, reason: 'replay_detected', retry: false });
+  expect((await f.request('/mcp', { jsonrpc: '2.0', id: 1, method: 'tools/list' })).status).toBe(401);
+  expect(f.observed.at(-1).body.version).toBe('nebartva.request-authentication.v1');
 });
 it('asks both capabilities at session scope without the retired fallback flag and honors whichever grant Nebartva applies', async () => {
   const f = await fixture({ a: { timezone: 'UTC' }, carlos: { timezone: 'UTC' } });

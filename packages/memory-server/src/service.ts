@@ -2,7 +2,7 @@ import { lstat, mkdir, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { Server } from 'node:http';
 import { MarkdownStore, MemoryError, NoteRepository, SearchIndex, HttpEmbeddings, createSearchRecallRecorder } from '@oripoto/memory-core';
-import { createNebartva } from './nebartva.js';
+import { createNebartva, type NebartvaOptions } from './nebartva.js';
 import { loadConfig, durationMs } from './config.js';
 import { createMemoryHttpServer } from './http.js';
 import { SessionRepository } from './sessions.js';
@@ -25,7 +25,8 @@ async function closeServer(server?: Server) {
     server.close(() => { clearTimeout(timer); resolve(); }); server.closeIdleConnections();
   });
 }
-export async function startService(loaded: Awaited<ReturnType<typeof loadConfig>>) {
+/** `nebartvaTransport` is a test seam; production uses the package's default transport. */
+export async function startService(loaded: Awaited<ReturnType<typeof loadConfig>> & { nebartvaTransport?: NebartvaOptions['transport'] }) {
   const { config, agents } = loaded;
   // Carlos is a protected fact namespace, not an AgentsView conversation identity.
   if (config.nebartva && !agents[CARLOS_AGENT_ID]) agents[CARLOS_AGENT_ID] = { timezone: config.dreaming.timezone };
@@ -84,7 +85,7 @@ export async function startService(loaded: Awaited<ReturnType<typeof loadConfig>
     const reindex = async () => { await store.refresh(); return index!.reindex({ force: true, signal: cancellation.signal }); };
     const dream = async (agent: string) => { if (!runner) throw new Error('Dreaming disabled'); return runner.run(agent); };
     const snapshot = async () => { if (!snapshots) throw new Error('Git snapshots disabled'); return snapshots.snapshot(); };
-    http = createMemoryHttpServer({ nebartva: loaded.nebartva ? createNebartva(loaded.nebartva) : undefined, notes, index, agents, sessions, mcp: config.mcp, ready: healthy, jobs, dream: (target) => { if (!runner) throw new MemoryError('not_ready', 'Dreaming is not configured'); return runner.run(target); }, status: async agent => ({ agent_id: agent, ready: healthy(), index: index!.status(), dreaming: runner?.status(agent) ?? { enabled: false }, ingestion: { source: 'agentsview', stores_conversations: false }, snapshots: snapshots?.status() ?? { enabled: false } }),
+    http = createMemoryHttpServer({ nebartva: loaded.nebartva ? createNebartva(loaded.nebartva, { transport: loaded.nebartvaTransport }) : undefined, notes, index, agents, sessions, mcp: config.mcp, ready: healthy, jobs, dream: (target) => { if (!runner) throw new MemoryError('not_ready', 'Dreaming is not configured'); return runner.run(target); }, status: async agent => ({ agent_id: agent, ready: healthy(), index: index!.status(), dreaming: runner?.status(agent) ?? { enabled: false }, ingestion: { source: 'agentsview', stores_conversations: false }, snapshots: snapshots?.status() ?? { enabled: false } }),
       dashboard: { agents: () => Object.keys(agents), transcriptsUrl: config.agentsview?.base_url, carlosDreaming: Boolean(runner) && Boolean(config.nebartva), identity: config.ui ? { host: config.ui.host, issuer: config.ui.issuer, trustedProxyIps: config.ui.trusted_proxy_ips, allowedGroups: config.ui.allowed_groups } : undefined, notes, store, jobs, ready: healthy, status, reindex, dream, snapshot,
       dreamStatus: agent => runner?.status(agent) ?? { enabled: false, running: false, queued: false, last_run: null },
       schedulerState: agent => readDreamSchedulerState(store, agent),
