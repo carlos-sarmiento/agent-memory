@@ -9,13 +9,13 @@ function gate() {
   const promise = new Promise<void>(resolve => { release = resolve; });
   return { promise, release };
 }
-async function fixture(embeddings?: Parameters<typeof SearchIndex.open>[3]) {
+async function fixture(embeddings?: Parameters<typeof SearchIndex.open>[3], options?: Parameters<typeof SearchIndex.open>[4]) {
   const root = await mkdtemp(join(tmpdir(), 'memory-concurrent-'));
   const store = await MarkdownStore.open(join(root, 'repo'));
   const notes = new NoteRepository(store);
   await notes.write('a', { operation: 'create', content: 'orchard alpha apples', tags: ['alpha'] }, 'a');
   await notes.write('b', { operation: 'create', content: 'orchard beta pears', tags: ['beta'] }, 'b');
-  const index = await SearchIndex.open(notes, ['a', 'b'], join(root, 'cache'), embeddings);
+  const index = await SearchIndex.open(notes, ['a', 'b'], join(root, 'cache'), embeddings, options);
   await index.reindex();
   return { root, store, notes, index, async close() { await index.close(); await store.close(); await rm(root, { recursive: true, force: true }); } };
 }
@@ -144,6 +144,33 @@ it('bounds admitted searches and propagates cancellation without blocking other 
     expect((await settled).every(result => result.status === 'rejected')).toBe(true);
     expect((await f.index.search('a', { query: 'orchard', min_score: 0 })).matches).toHaveLength(1);
   } finally { held.release(); await settled; await f.close(); }
+});
+
+it('answers from keywords when the query embedding exceeds its budget, even if the provider ignores cancellation', async () => {
+  const hung = gate();
+  let seen: AbortSignal | undefined;
+  const f = await fixture({ identity: 'fixed', async embed(texts, signal) {
+    if (texts[0] === 'orchard') { seen = signal; await hung.promise; }
+    return texts.map(() => [1, 1]);
+  } }, { queryEmbeddingTimeoutMs: 50 });
+  try {
+    const started = Date.now();
+    const result = await f.index.search('a', { query: 'orchard', min_score: 0 });
+    expect(Date.now() - started).toBeLessThan(2000);
+    expect(result.mode).toBe('keyword');
+    expect(result.degradation).toBe('Query embedding exceeded 50 ms; keyword results only');
+    expect(result.matches).toHaveLength(1);
+    expect(seen?.aborted).toBe(true);
+    // A caller's own cancellation still rejects rather than degrading.
+    const controller = new AbortController(); controller.abort(new Error('caller cancelled'));
+    await expect(f.index.search('a', { query: 'orchard' }, controller.signal)).rejects.toThrow('caller cancelled');
+    // The slow query does not poison the index: the next fast query is hybrid.
+    expect((await f.index.search('a', { query: 'pears', agents: ['b'], min_score: 0 })).mode).toBe('hybrid');
+  } finally { hung.release(); await f.close(); }
+});
+
+it('rejects a non-positive query embedding budget', async () => {
+  await expect(fixture(undefined, { queryEmbeddingTimeoutMs: 0 })).rejects.toMatchObject({ code: 'validation' });
 });
 
 it('parses only the affected documents and recovers when change history is exceeded',async()=>{

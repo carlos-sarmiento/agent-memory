@@ -15,6 +15,8 @@ export interface Embeddings {
 export interface SearchMatch { agent_id: string; path: string; id: string; revision: string; start_line: number; end_line: number; score: number; snippet: string; tags: string[] }
 interface WorkerMatch extends SearchMatch { chunkId: string; provenance: IndexedChunk['provenance'] }
 export interface SearchInput { query: string; agents?: 'self' | 'all' | string[]; tags?: string[]; limit?: number; min_score?: number }
+export const DEFAULT_QUERY_EMBEDDING_TIMEOUT_MS = 2500;
+export interface SearchIndexOptions { queryEmbeddingTimeoutMs?: number }
 export interface RecallRequest {caller:string;input:SearchInput;requestId:string;snapshot:Snapshot;matches:Array<{match:SearchMatch;chunk:Pick<IndexedChunk,'provenance'>}>;signal?:AbortSignal}
 export class SearchIndex {
   private recallRecorder?: (request:RecallRequest)=>Promise<boolean>;
@@ -69,7 +71,14 @@ export class SearchIndex {
   private fault?: Error;
   private closed = false;
   private chunks = new Map<string, IndexedChunk>();
-  private constructor(readonly notes: NoteRepository, readonly agents: string[], private worker: Worker, readonly embeddings?: Embeddings) {
+  /** Query embeddings share an upstream with bulk indexing. A search spends at
+   * most this long on its query vector before answering from keywords alone,
+   * so a saturated embedding provider cannot consume the caller's deadline. */
+  private readonly queryEmbeddingTimeoutMs: number;
+  private constructor(readonly notes: NoteRepository, readonly agents: string[], private worker: Worker, readonly embeddings?: Embeddings, options: SearchIndexOptions = {}) {
+    const timeout = options.queryEmbeddingTimeoutMs ?? DEFAULT_QUERY_EMBEDDING_TIMEOUT_MS;
+    if (!Number.isSafeInteger(timeout) || timeout <= 0) throw new MemoryError('validation', 'Query embedding timeout must be a positive integer');
+    this.queryEmbeddingTimeoutMs = timeout;
     this.attach(worker);
   }
   registerAgent(agent: string): void {
@@ -93,11 +102,13 @@ export class SearchIndex {
     worker.on('error', fail);
     worker.on('exit', code => { if (!this.closed) fail(new Error(`Search worker exited (${code})`)); });
   }
-  static async open(notes: NoteRepository, agents: string[], cacheRoot: string, embeddings?: Embeddings) {
+  static async open(notes: NoteRepository, agents: string[], cacheRoot: string, embeddings?: Embeddings, options: SearchIndexOptions = {}) {
     await mkdir(cacheRoot, { recursive: true });
     const path = join(cacheRoot, 'index.sqlite');
     const worker = new Worker(new URL('./index-worker.js', import.meta.url), { workerData: { path } });
-    const index = new SearchIndex(notes, [...agents].sort(compareCodePoints), worker, embeddings);
+    let index: SearchIndex;
+    try { index = new SearchIndex(notes, [...agents].sort(compareCodePoints), worker, embeddings, options); }
+    catch (error) { await worker.terminate(); throw error; }
     for (const path of notes.store.snapshot().keys()) {
       const match = /^agents\/([a-z0-9][a-z0-9_-]{0,63})\//.exec(path);
       if (match) index.registerAgent(match[1]!);
@@ -282,12 +293,18 @@ export class SearchIndex {
         let degradation = this.degradation;
         let vector: number[] | undefined;
         if (this.embeddings && !degradation && model === this.embeddings.identity) {
+          const budget = AbortSignal.timeout(this.queryEmbeddingTimeoutMs);
+          const embedSignal = signal ? AbortSignal.any([signal, budget]) : budget;
           try {
-            [vector] = await this.embeddings.embed([query], signal);
+            [vector] = await withAbort(this.embeddings.embed([query], embedSignal), embedSignal);
             if (model !== this.embeddings.identity) {
               vector = undefined; degradation = 'Embedding space changed; semantic projection pending'; this.scheduleReindex();
             } else if (!vector?.length || (dimensions !== undefined && vector.length !== dimensions) || !vector.every(Number.isFinite) || !vector.some(value => value !== 0)) throw new Error('Query embedding mismatch');
-          } catch (error) { signal?.throwIfAborted(); degradation = String(error); vector = undefined; }
+          } catch (error) {
+            signal?.throwIfAborted();
+            degradation = budget.aborted ? `Query embedding exceeded ${this.queryEmbeddingTimeoutMs} ms; keyword results only` : String(error);
+            vector = undefined;
+          }
         }
         const reader = this.readers[this.nextReader++ % this.readers.length]!;
         const response = await this.call<{ generation: string; mode: 'hybrid' | 'keyword'; matches: WorkerMatch[] }>('search', { query, agents, tags, limit, minScore, vector, model, generation }, reader);
@@ -309,4 +326,16 @@ export class SearchIndex {
     await Promise.all([this.worker, ...this.readers].map(worker => worker.terminate()));
     await Promise.allSettled([this.background, this.recallTail]);
   }
+}
+/** Settle with the operation, or reject as soon as the signal aborts, even if
+ * the operation ignores the signal. A losing operation's rejection is consumed. */
+function withAbort<T>(operation: Promise<T>, signal: AbortSignal): Promise<T> {
+  operation.catch(() => {});
+  if (signal.aborted) return Promise.reject(signal.reason);
+  return new Promise<T>((resolve, reject) => {
+    const abort = () => reject(signal.reason);
+    signal.addEventListener('abort', abort, { once: true });
+    operation.then(value => { signal.removeEventListener('abort', abort); resolve(value); },
+      error => { signal.removeEventListener('abort', abort); reject(error); });
+  });
 }
