@@ -9,6 +9,7 @@ import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/
 import { MemoryClient } from '@oripoto/memory-client';
 import { startService } from '../src/service.js';
 import { serviceConfigSchema } from '../src/config.js';
+import { call as httpCall } from './support/gateway.js';
 
 const cleanups: Array<() => Promise<unknown>> = [];
 afterEach(async () => { for (const cleanup of cleanups.splice(0).reverse()) await cleanup(); });
@@ -53,6 +54,50 @@ it('advertises and serves the packaged skill through authenticated MCP discovery
   expect((await read.json()).result.contents[0].text).toBe(content);
   expect((await f.post({ jsonrpc: '2.0', id: 4, method: 'resources/read', params: { uri: 'skill://other/SKILL.md' } })).status).toBe(200);
   expect((await f.post({ jsonrpc: '2.0', id: 5, method: 'skills/list', params: {} }, { authorization: '' })).status).toBe(401);
+});
+
+it('accepts any Host behind the proxy and keeps Origin validation on the MCP route', async () => {
+  const f = await fixture();
+  const init = { jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-03-26', capabilities: {}, clientInfo: { name: 'host-test', version: '1' } } };
+  const body = JSON.stringify(init);
+  const credential = { authorization: `Bearer ${f.agents.a.token}`, 'content-type': 'application/json', accept: 'application/json, text/event-stream' };
+  // The reverse proxy already routed /mcp by Host, so an alias, an internal name, a port or odd casing must never
+  // reject a credentialed client; the bearer credential is the MCP trust boundary.
+  for (const host of ['memory.example.com', 'memory.internal.example.com', 'evil.example.test', '127.0.0.1:8080', 'MEMORY.Example.COM']) {
+    const response = await httpCall(f.base, '/mcp', { method: 'POST', headers: { ...credential, host }, body });
+    expect(response.status, host).toBe(200);
+    expect(response.json().result.serverInfo.name, host).toBe('agent-memory');
+    // The bare path reaches the protected handler on the FIRST response: no redirect at all, so there is
+    // nothing for the router to rebuild from the (untrusted) Host header.
+    expect(response.status, `${host} first response`).toBeLessThan(300);
+    expect(response.headers.location, host).toBeUndefined();
+  }
+  // A slash-suffixed MCP path is a plain 404 rather than a Host-derived absolute redirect to /mcp/.
+  for (const path of ['/mcp/', '/mcp//']) {
+    const response = await httpCall(f.base, path, { method: 'POST', headers: { ...credential, host: 'alias.example.test' }, body });
+    expect(response.status, path).toBe(404);
+    expect(response.headers.location, path).toBeUndefined();
+  }
+  // Origin validation is kept, and it is exact: only no Origin header at all, or exactly one Origin equal to
+  // a configured origin byte-for-byte, is accepted. Everything else is refused before the MCP app runs.
+  const refused: Array<[string, string | string[]]> = [
+    ['disallowed Origin', 'https://evil.example'],
+    ['slash-suffixed Origin', 'https://agents.example/'],
+    ['Origin with a path', 'https://agents.example/ui'],
+    ['null Origin', 'null'],
+    ['insecure Origin', 'http://agents.example'],
+    ['repeated Origin', ['https://agents.example', 'https://agents.example']],
+    ['repeated differing Origin', ['https://agents.example', 'https://evil.example']],
+  ];
+  for (const [label, value] of refused) {
+    const response = await httpCall(f.base, '/mcp', { method: 'POST', headers: { ...credential, host: 'memory.example.com', origin: value }, body });
+    expect(response.status, label).toBe(403);
+    expect(response.json().error.code, label).toBe('authorization');
+  }
+  // One exact Origin is accepted even under an alias Host: the Origin and Host rules stay independent.
+  expect((await httpCall(f.base, '/mcp', { method: 'POST', headers: { ...credential, host: 'evil.example.test', origin: 'https://agents.example' }, body })).status).toBe(200);
+  // Dropping the Host rule did not weaken authentication either.
+  expect((await httpCall(f.base, '/mcp', { method: 'POST', headers: { host: 'memory.example.com', 'content-type': 'application/json', accept: 'application/json, text/event-stream' }, body })).status).toBe(401);
 });
 
 it('returns compact search previews in both MCP content representations', async () => {

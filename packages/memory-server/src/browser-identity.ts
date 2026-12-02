@@ -6,8 +6,12 @@ import type { IncomingMessage } from 'node:http';
  *
  * The dashboard has no users of its own. forward-auth gateway authenticates humans with
  * OIDC and forwards `Remote-*` identity headers; the reverse proxy strips client copies.
- * Those headers mean something only from the configured proxy socket peer, for
- * the configured Host and issuer. A verified human is admitted only when
+ * Those headers mean something only from the configured proxy socket peer and
+ * for the configured issuer. The request `Host` header is never compared: the
+ * service is reachable only through the reverse proxy, which already routed on it, so the
+ * exact proxy peer is the whole trust boundary, and an extra Host equality
+ * would only add failures for aliases, internal names and ports without adding
+ * trust. A verified human is admitted only when
  * `Remote-Groups` contains one of the configured allowed groups; an empty
  * allowed list admits nobody.
  *
@@ -27,7 +31,11 @@ const VISIBLE_ASCII = /^[\x21-\x7e]+$/;
 const PRINTABLE_ASCII = /^[\x20-\x7e]+$/;
 
 export interface BrowserIdentityConfig {
-  /** Expected destination Host, lowercase, with an optional port. */
+  /**
+   * Public dashboard host name, lowercase, with an optional port. It forms the
+   * `https://<host>` browser Origin that CSRF-bound writes must carry. It is
+   * never compared against the request `Host` header.
+   */
   host: string;
   /** Exact `Remote-Issuer` value. */
   issuer: string;
@@ -115,13 +123,11 @@ export function createOperatorVerifier(config: BrowserIdentityConfig | undefined
     if (!proxy) throw new Error('Invalid trusted proxy IP');
     proxies.addAddress(proxy.address, proxy.type);
   }
-  const host = config.host.toLowerCase();
   const allowed = [...config.allowedGroups];
   return request => {
-    // Identity headers mean nothing unless the actual socket peer is the proxy; forwarded IPs are never consulted.
+    // The socket peer is the whole trust boundary; forwarded IPs and the Host header are never consulted.
     const peer = peerAddress(request.socket.remoteAddress);
     if (!peer || !proxies.check(peer.address, peer.type)) return { kind: 'unauthenticated' };
-    if (single(request, 'host')?.toLowerCase() !== host) return { kind: 'unauthenticated' };
     if (single(request, 'remote-kind') !== 'human' || single(request, 'remote-issuer') !== config.issuer) return { kind: 'unauthenticated' };
     const subject = single(request, 'remote-user'); const session = single(request, 'remote-session');
     if (!subject || !session) return { kind: 'unauthenticated' };

@@ -42,14 +42,17 @@ export function call(base: string, path: string, options: { method?: string; hea
   });
 }
 
-/** Send raw header lines (for example a repeated Host, which Node's client refuses) and return the response status. */
-export function rawStatus(base: string, headerLines: string[], path = '/ui/api/status'): Promise<number> {
+/**
+ * Send raw header lines and return the response status. Use this instead of `call` when a request must
+ * omit a header Node's client insists on adding (Host) or repeat one it refuses to repeat.
+ */
+export function rawStatus(base: string, headerLines: string[], path = '/ui/api/status', protocol = 'HTTP/1.1'): Promise<number> {
   const url = new URL(base);
   return new Promise((resolve, reject) => {
-    const socket = connect(Number(url.port), url.hostname, () => socket.end(`GET ${path} HTTP/1.1\r\n${headerLines.join('\r\n')}\r\nconnection: close\r\n\r\n`));
+    const socket = connect(Number(url.port), url.hostname, () => socket.end(`GET ${path} ${protocol}\r\n${headerLines.join('\r\n')}\r\nconnection: close\r\n\r\n`));
     let received = '';
     socket.on('data', chunk => { received += chunk.toString('latin1'); });
-    socket.on('end', () => resolve(Number(/^HTTP\/1\.1 (\d{3})/.exec(received)?.[1] ?? 0)));
+    socket.on('end', () => resolve(Number(/^HTTP\/\d(?:\.\d)? (\d{3})/.exec(received)?.[1] ?? 0)));
     socket.on('error', reject);
   });
 }

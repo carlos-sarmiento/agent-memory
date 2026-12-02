@@ -84,8 +84,10 @@ export function createMemoryHttpServer(options:HttpOptions){
   const requireCarlos=async()=>{if(!carlosGranted)throw new MemoryError('forbidden','Nebartva memory.carlos grant required');};
   if(agent===CARLOS_AGENT_ID&&!discovery)await requireCarlos();
   if(url.pathname==='/mcp' && options.mcp?.enabled){
-   const origin=request.headers.origin;
-   if(origin !== undefined && !options.mcp.allowed_origins.includes(origin)){encode(response,403,{error:{code:'authorization',message:'Origin is not allowed',retryable:false}});return;}
+   // Origin is exact: no Origin header at all, or exactly one whose value equals a configured origin
+   // byte-for-byte. A repeated, slash-suffixed, "null" or otherwise altered Origin is refused before the MCP app runs.
+   const origins=request.headersDistinct.origin;
+   if(origins !== undefined && !(origins.length===1 && options.mcp.allowed_origins.includes(origins[0]!))){encode(response,403,{error:{code:'authorization',message:'Origin is not allowed',retryable:false}});return;}
    if(request.method!=='POST'){response.setHeader('Allow','POST');encode(response,405,{error:{code:'validation',message:'Stateless MCP accepts POST only',retryable:false}});return;}
    if(!request.headers['content-type']?.startsWith('application/json'))throw new MemoryError('validation','Content-Type must be application/json');
    response.setHeader('Cache-Control','no-store');

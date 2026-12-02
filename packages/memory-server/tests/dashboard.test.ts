@@ -10,7 +10,7 @@ import { createMemoryHttpServer } from '../src/http.js';
 import { encodeDreamManifest, manifestPath, type DreamManifest } from '../src/dream-history.js';
 import type { BrowserIdentityConfig } from '../src/browser-identity.js';
 import { createCsrfTokens, type CsrfTokens } from '../src/csrf.js';
-import { DASHBOARD_ORIGIN, ISSUER, OPERATOR_SUBJECT, call, gatewayIdentity, operatorHeaders, rawStatus, type HeaderValues } from './support/gateway.js';
+import { DASHBOARD_HOST, DASHBOARD_ORIGIN, ISSUER, OPERATOR_SUBJECT, call, gatewayIdentity, operatorHeaders, rawStatus, type HeaderValues } from './support/gateway.js';
 
 describe('shared memory dashboard', () => {
   const cleanups: Array<() => Promise<void>> = [];
@@ -208,15 +208,64 @@ describe('shared memory dashboard', () => {
         { 'remote-issuer': undefined }, { 'remote-issuer': 'https://evil.example.test' }, { 'remote-issuer': 'https://id.example.test/' }, { 'remote-issuer': ['https://id.example.test', 'https://id.example.test'] },
         { 'remote-user': undefined }, { 'remote-user': '' }, { 'remote-user': [OPERATOR_SUBJECT, OPERATOR_SUBJECT] },
         { 'remote-session': undefined }, { 'remote-session': '' }, { 'remote-session': ['a', 'b'] },
-        { host: undefined }, { host: 'evil.example.test' }, { host: 'memory.example.test:8443' },
       ] satisfies HeaderValues[]) await expectStatus(base, operatorHeaders(overrides), 401, 'authentication_required');
-      expect((await get(base, '/ui/api/status', operatorHeaders({ host: 'MEMORY.example.test' }))).status).toBe(200);
       const lines = Object.entries(operatorHeaders()).map(([name, value]) => `${name}: ${value}`);
       expect(await rawStatus(base, lines)).toBe(200);
-      expect(await rawStatus(base, [...lines, 'host: memory.example.test'])).toBe(401);
       // The legacy OIDC forward-auth identity no longer authenticates anyone.
       await expectStatus(base, { host: 'memory.example.test', 'x-forwarded-user': 'operator@example.com' }, 401, 'authentication_required');
       await expectStatus(base, { host: 'memory.example.test', 'x-forwarded-user': `human:${OPERATOR_SUBJECT}`, 'remote-email': 'operator@example.com' }, 401, 'authentication_required');
+    });
+
+    it('admits a verified operator behind the proxy whatever the Host header says', async () => {
+      const { base } = await fixture();
+      // The reverse proxy already routed on Host, so the exact proxy peer is the whole trust boundary: aliases,
+      // internal names, ports and odd casing all stay admitted.
+      for (const host of [DASHBOARD_HOST, 'MEMORY.example.test', 'memory.example.test:8443', 'evil.example.test', 'memory.internal.example.com', '127.0.0.1:8080']) {
+        expect((await get(base, '/ui/api/status', operatorHeaders({ host }))).status, host).toBe(200);
+      }
+      // Node's own client supplies a Host when the caller omits one, so this case carries the socket address
+      // (127.0.0.1:<port>) rather than a genuinely absent header; it is admitted like any other value.
+      expect((await get(base, '/ui/api/status', operatorHeaders({ host: undefined }))).status).toBe(200);
+      // A genuinely absent Host header, which no HTTP client can produce, sent over a raw socket instead. Over
+      // HTTP/1.0 it is admitted: nothing in the service looks at Host at all. Over HTTP/1.1 the Node HTTP parser
+      // rejects the request as malformed (RFC 7230 requires Host in HTTP/1.1) before any check of ours runs,
+      // so that 400 is protocol conformance and not a Host comparison by the service.
+      const noHost = Object.entries(operatorHeaders()).map(([name, value]) => `${name}: ${value}`).filter(line => !line.toLowerCase().startsWith('host:'));
+      expect(await rawStatus(base, noHost, '/ui/api/status', 'HTTP/1.0')).toBe(200);
+      expect(await rawStatus(base, noHost, '/ui/api/status', 'HTTP/1.1')).toBe(400);
+      const lines = Object.entries(operatorHeaders()).map(([name, value]) => `${name}: ${value}`);
+      expect(await rawStatus(base, [...lines, 'host: memory.example.test'])).toBe(200); // repeated Host no longer breaks identity
+      expect(await rawStatus(base, [...lines.filter(line => !line.toLowerCase().startsWith('host:')), 'host: first.example.test', 'host: second.example.test'])).toBe(200);
+      // The one redirect this listener issues stays relative, so an alias Host can never be baked into a
+      // Location header that a browser would then be sent to.
+      const redirected = await get(base, '/ui', operatorHeaders({ host: 'evil.example.test' }));
+      expect(redirected.status).toBe(308);
+      expect(redirected.headers.location).toBe('/ui/');
+      // Host never authenticates either: with the correct Host an untrusted peer is still refused.
+      const untrusted = await fixture(gatewayIdentity({ trustedProxyIps: ['192.0.2.1'] }));
+      await expectStatus(untrusted.base, operatorHeaders({ host: DASHBOARD_HOST }), 401, 'authentication_required');
+    });
+
+    it('treats the real socket peer as the client address and never a forwarded one', async () => {
+      // This listener runs plain node:http with no ProxyFix/RealIP/trust-proxy rewriting, so the forwarded
+      // client-address headers are opaque payload: they can neither grant access nor take it away.
+      const trusted = await fixture();
+      for (const forwarded of [
+        { 'x-forwarded-for': '203.0.113.9' },
+        { 'x-forwarded-for': '203.0.113.9, 198.51.100.7' },
+        { 'x-real-ip': '203.0.113.9' },
+        { forwarded: 'for=203.0.113.9;by=127.0.0.1' },
+        { 'x-client-ip': '203.0.113.9', 'x-forwarded': 'for=203.0.113.9', 'forwarded-for': '203.0.113.9' },
+      ]) expect((await get(trusted.base, '/ui/api/status', operatorHeaders(forwarded))).status, JSON.stringify(forwarded)).toBe(200);
+      // With the Host rule gone the peer check is the whole boundary, so forging the trusted proxy address in a
+      // forwarded header must not turn an untrusted peer into the proxy.
+      const spoofed = await fixture(gatewayIdentity({ trustedProxyIps: ['192.0.2.1'] }));
+      for (const forwarded of [
+        { 'x-forwarded-for': '192.0.2.1' },
+        { 'x-real-ip': '192.0.2.1' },
+        { forwarded: 'for=192.0.2.1' },
+        { 'x-forwarded-for': '127.0.0.1' },
+      ]) await expectStatus(spoofed.base, operatorHeaders(forwarded), 401, 'authentication_required');
     });
 
     it('ignores identity headers from any socket peer other than the trusted proxy', async () => {

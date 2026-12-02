@@ -6,6 +6,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import { afterEach, expect, it } from 'vitest';
 import { startService } from '../src/service.js';
 import { serviceConfigSchema } from '../src/config.js';
+import { call as httpCall } from './support/gateway.js';
 import { ResourceConfig, type Transport } from '@oripoto/nebartva-resource';
 
 // The package's default transport is HTTPS only and trusts only its pinned
@@ -228,6 +229,26 @@ it('binds complete MCP bodies and requires explicit write idempotency', async ()
   const first = await (await f.request('/mcp', body)).json(); const second = await (await f.request('/mcp', body)).json();
   expect(first.result.isError).not.toBe(true); expect(second.result.structuredContent.id).toBe(first.result.structuredContent.id);
   expect(f.observed.at(-1).body.observed_request.body_sha256).toBe(createHash('sha256').update(JSON.stringify(body)).digest('base64url'));
+});
+it('serves a signed MCP request on the bare /mcp path directly under an alias Host', async () => {
+  // The bare path must be served by the protected handler on the FIRST response: a redirect would force the
+  // client to sign a second Nebartva attestation, and a Host-derived one would leak the untrusted Host.
+  const f = await fixture();
+  // MCP discovery is authenticated, not authorized: the authority answers with an authentication decision.
+  f.decision({ version: 'nebartva.request-authentication.v1', authenticated: true, agent_id: 'a', expires_at: Math.floor(Date.now() / 1000) + 60, retry: false });
+  const init = { jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-03-26', capabilities: {}, clientInfo: { name: 'signed-host-test', version: '1' } } };
+  const response = await httpCall(f.base, '/mcp', {
+    method: 'POST',
+    headers: { 'nebartva-request': proof(), 'content-type': 'application/json', accept: 'application/json, text/event-stream', host: 'alias.example.test' },
+    body: JSON.stringify(init),
+  });
+  expect(response.status).toBe(200);
+  expect(response.status).toBeLessThan(300);
+  expect(response.headers.location).toBeUndefined();
+  expect(response.json().result.serverInfo.name).toBe('agent-memory');
+  // Exactly one authority round trip: the single attestation covered the single dispatch.
+  expect(f.observed.length).toBe(1);
+  expect(f.observed[0].body.observed_request.path_query).toBe('/mcp');
 });
 it('rejects mixed bearer/Nebartva mode and non-HTTPS authority configuration', () => {
   const base = { repository_root: '/repo', cache_root: '/cache', agents: { a: { token_file: '/token' } }, admin: { token_file: '/admin' }, dreaming: { enabled: false } };

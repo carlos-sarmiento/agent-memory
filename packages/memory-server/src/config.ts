@@ -71,8 +71,10 @@ export const serviceConfigSchema = z.strictObject({
   agents: z.record(agentId, z.strictObject({ token_file: absolutePath.optional(), timezone: timezone.optional(), dream_model: z.string().trim().min(1).optional(), agentsview_machine: z.string().trim().min(1).optional() })).default({}),
 
   admin: z.strictObject({ host: z.literal('127.0.0.1').default('127.0.0.1'), port: port.default(8081), token_file: absolutePath }),
-  // Dashboard operators: the forward-auth gateway's verified human headers, accepted only from the exact proxy socket for the
-  // expected Host and issuer. trusted_proxy_ips are exact socket peers (no CIDRs, no names). allowed_groups lists exact,
+  // Dashboard operators: the forward-auth gateway's verified human headers, accepted only from the exact proxy socket peer and
+  // for the expected issuer. The request Host header is never checked: the reverse proxy already routed on it, so the socket
+  // peer is the trust boundary. `host` is the public dashboard host name that forms the https://<host> Origin CSRF-bound
+  // writes must carry. trusted_proxy_ips are exact socket peers (no CIDRs, no names). allowed_groups lists exact,
   // case-sensitive OIDC group names; an empty or missing list admits nobody.
   ui: z.strictObject({
     host: z.string().transform(value => value.toLowerCase()).refine(validHost, 'Use the dashboard host name with an optional port'),

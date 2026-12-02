@@ -57,7 +57,7 @@ it('requires a complete forward-auth gateway identity configuration for dashboar
   const { agents: _bearerAgents, ...nebartvaBase } = base;
   for (const config of [{ ...nebartvaBase, nebartva, ui }, { ...base, ui }]) expect(serviceConfigSchema.safeParse(config).success).toBe(true);
   const parsed = serviceConfigSchema.parse({ ...base, ui: { ...ui, host: 'Memory.Example.COM:8443', allowed_groups: undefined } });
-  // Host is compared case-insensitively; a missing allowed list admits nobody.
+  // The host is lowercased to form the write Origin; a missing allowed list admits nobody.
   expect(parsed.ui).toEqual({ host: 'memory.example.com:8443', issuer: 'https://id.example.com', trusted_proxy_ips: ['192.0.2.10'], allowed_groups: [] });
   expect(serviceConfigSchema.parse({ ...base, ui: { ...ui, allowed_groups: ['admins', 'superusers', 'team.ops:read-1'] } }).ui!.allowed_groups).toEqual(['admins', 'superusers', 'team.ops:read-1']);
   const { host: _host, ...withoutHost } = ui; const { issuer: _issuer, ...withoutIssuer } = ui; const { trusted_proxy_ips: _ips, ...withoutProxies } = ui;

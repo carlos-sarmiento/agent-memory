@@ -109,15 +109,25 @@ The dashboard has no users of its own, so it admits a human only when every
 check passes on each request:
 
 - the TCP socket peer is one of `trusted_proxy_ips` (never a forwarded IP);
-- the request has exactly one `Host` equal to `host`;
 - it carries exactly one each of `Remote-Kind: human`, `Remote-Issuer` equal to
   `issuer`, a nonempty `Remote-User`, and a nonempty `Remote-Session`;
 - exactly one well-formed `Remote-Groups` header lists a group in
   `allowed_groups`, matched exactly and case-sensitively.
 
+The request `Host` header is **not** checked. The service is reachable only
+through the reverse proxy, which has already routed on `Host`, so the exact proxy socket
+peer is the whole trust boundary; comparing `Host` again only added rejections
+for aliases, internal names and ports without adding any trust. Because that
+peer check is now the entire boundary, the listener is plain `node:http` with no
+ProxyFix, RealIP or trust-proxy rewriting anywhere in the start-up path or the
+container entrypoint: `X-Forwarded-For`, `X-Real-IP` and `Forwarded` are never
+consulted, so only the real socket peer can be the proxy. `ui.host` is still
+required: it names the public host whose `https://<host>` Origin dashboard
+writes must carry (see below).
+
 ```yaml
 ui:
-  host: memory.example.com
+  host: memory.example.com # public host: forms the write Origin, never compared to the request Host header
   issuer: https://id.example.com
   # Exact proxy socket addresses on the shared Docker network (no CIDRs or names).
   trusted_proxy_ips: [192.0.2.10]
@@ -264,8 +274,40 @@ retry to avoid duplicate effects after a lost response. Tool failures use MCP's
 
 Requests with an `Origin` header are rejected by default. An operator can allow
 specific trusted origins with `mcp.allowed_origins`, for example
-`["https://agents.example"]`. This checks origins; it does not enable browser
-CORS or replace authentication. Non-browser agent clients normally omit Origin.
+`["https://agents.example"]`. The match is exact: a request is accepted only with
+no `Origin` header at all, or with exactly one `Origin` that equals a configured
+origin byte-for-byte. A repeated `Origin` header, a trailing slash
+(`https://agents.example/`), `null` or any other value receives 403 before the MCP
+app runs, and no trimming or normalisation is applied. This checks origins; it does
+not enable browser CORS or replace authentication. Non-browser agent clients
+normally omit Origin.
+The `Host` header is never checked here either: the reverse proxy has already routed the
+request by `Host`, and the bearer credential is what authenticates an MCP call.
+The bare `/mcp` path is dispatched straight to the protected MCP handler, so there
+is no redirect for a router to build from `Host`; a slash-suffixed `/mcp/` is a
+plain 404 rather than a Host-derived absolute redirect to `/mcp/`.
+
+**Response precedence on `/mcp`.** Authentication is answered first. A missing or
+invalid bearer token, or a Nebartva attestation that fails authentication or
+replay checks, is `401 authentication` (or `503 not_ready` when the authority
+cannot be reached) **before** the `Origin`, method and content-type checks above
+run and before the `404 not_found` for an unknown route: a request with a
+perfectly acceptable `Origin` but no valid credential gets 401, not 403.
+Discovery (`initialize`, `ping`, `tools/list`, `resources/list`,
+`server/discover`, `skills/list`, `notifications/initialized`) needs
+authentication only, for every agent including `carlos`. The
+`memory.carlos` grant applies only to protected operations: any
+non-discovery call made as `carlos`, and a `tools/call` that targets the
+`carlos` namespace. Without a live grant, a call made as `carlos` is
+`403 forbidden` before the `Origin` check, and so is a Nebartva-attested
+call that targets `carlos`, because that request's single Nebartva decision
+asks for `memory.carlos`. With a static bearer token, a call targeting
+`carlos` is refused with `forbidden` by the tool itself, after the `Origin`
+check. Only an authenticated request then reaches the
+`403 authorization` for a disallowed `Origin`, the `405` for a non-`POST`,
+the `400 validation` for a non-JSON body, and the `404` for `/mcp/`.
+`api/openapi.json` documents only the `/v1/*` REST surface and
+`/health` + `/ready`, so it carries no MCP responses to state this in.
 Terminate HTTPS at the deployment's reverse proxy. The agent runtime continues to use REST.
 
 ## Search concurrency and indexing
