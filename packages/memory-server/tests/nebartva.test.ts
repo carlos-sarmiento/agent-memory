@@ -30,7 +30,8 @@ async function fixture(agents: Record<string, { timezone: string }> = { a: { tim
     try {
       const outer = JSON.parse(Buffer.from(attestation.split('.')[1]!, 'base64url').toString());
       const inner = JSON.parse(Buffer.from(String(outer.assertion).split('.')[1]!, 'base64url').toString());
-      return outer.aud === 'agent-memory' && /^[a-z0-9][a-z0-9_-]{0,63}$/.test(inner.agent_id) ? inner.agent_id : undefined;
+      // Same agent-id grammar the package accepts, including issuer prefixes such as `gateway.x` and service identities `service.scheduler`.
+      return outer.aud === 'agent-memory' && /^(?:[a-z0-9][a-z0-9_-]{0,63}|[a-z0-9][a-z0-9_-]{0,62}\.[a-z0-9-]{1,64})$/.test(inner.agent_id) ? inner.agent_id : undefined;
     } catch { return undefined; }
   };
   const observed: any[] = [];
@@ -116,6 +117,33 @@ it('answers an exact replay as an authentication failure, not an outage', async 
   expect((await f.request('/mcp', { jsonrpc: '2.0', id: 1, method: 'tools/list' })).status).toBe(401);
   expect(f.observed.at(-1).body.version).toBe('nebartva.request-authentication.v1');
 });
+it('refuses a Nebartva service identity on the MCP paths (nebartva-resource 1.4.0)', async () => {
+  // MCP is for agents: the package refuses a service.<service_id> principal on /mcp
+  // with 403 service_identity_http_only, on discovery (authentication) and on a
+  // tool call (authorization) alike, before any grant policy.
+  const f = await fixture();
+  const future = Math.floor(Date.now() / 1000) + 300;
+  f.decision((body: any) => body.version === 'nebartva.request-authentication.v1'
+    ? { version: 'nebartva.request-authentication.v1', authenticated: true, agent_id: 'service.scheduler', expires_at: future, retry: false }
+    : { version: 'nebartva.request-authorization.v1', allowed: true, grant_id: 'test-grant', scope: 'agent', expires_at: null, retry: false });
+  for (const path of ['/mcp', '/mcp/']) {
+    // Discovery asks request-authenticate; a tool call asks request-authorize.
+    for (const body of [{ jsonrpc: '2.0', id: 1, method: 'tools/list' }, { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'memory_identity' } }]) {
+      const refused = await f.request(path, body, { 'nebartva-request': proof('service.scheduler') });
+      expect(refused.status, path).toBe(403);
+      expect((await refused.json()).error).toMatchObject({ code: 'forbidden', message: 'MCP requires an agent identity; a Nebartva service identity cannot use it', retryable: false });
+    }
+  }
+  // The rule is scoped to the MCP paths: the same identity on the HTTP API is
+  // refused by the memory namespace rule instead, never as a service identity.
+  const api = await f.request('/v1/identity', undefined, { 'nebartva-request': proof('service.scheduler') });
+  expect(api.status).toBe(401);
+  expect((await api.json()).error.code).toBe('authentication');
+  // An ordinary agent identity is unaffected: discovery on /mcp still authenticates.
+  f.decision({ version: 'nebartva.request-authentication.v1', authenticated: true, agent_id: 'a', expires_at: future, retry: false });
+  expect((await f.request('/mcp', { jsonrpc: '2.0', id: 1, method: 'tools/list' })).status).toBe(200);
+});
+
 it('asks both capabilities at session scope without the retired fallback flag and honors whichever grant Nebartva applies', async () => {
   const f = await fixture({ a: { timezone: 'UTC' }, carlos: { timezone: 'UTC' } });
   const future = Math.floor(Date.now() / 1000) + 300;

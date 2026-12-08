@@ -55,7 +55,13 @@ function memoryError(error: unknown): unknown {
   if (!isResourceError(failure)) return error;
   switch (failure.status) {
     case 401: return new MemoryError('authentication', 'Nebartva request authentication failed');
-    case 403: return new MemoryError('forbidden', `Nebartva ${failure.capability?.type ?? memoryCapability.type} grant required`);
+    // nebartva-resource 1.4.0: MCP requires an agent identity, so a Nebartva
+    // service identity there is refused outright. Telling it to request a grant
+    // would be wrong: no grant makes MCP right for a service identity, and no
+    // different URL gives it one.
+    case 403: return failure.category === 'service_identity_http_only'
+      ? new MemoryError('forbidden', 'MCP requires an agent identity; a Nebartva service identity cannot use it')
+      : new MemoryError('forbidden', `Nebartva ${failure.capability?.type ?? memoryCapability.type} grant required`);
     case 413: return new MemoryError('too_large', 'Request exceeds 2 MiB');
     case 400: return new MemoryError('validation', 'Invalid request');
     default: return new MemoryError('not_ready', 'Nebartva authority unavailable or invalid response');
