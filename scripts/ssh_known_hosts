@@ -1,1 +1,3 @@
-# Add the SSH host keys of the Git remote used for snapshots, one per line.
+# Add the SSH host keys of the Git remote used for snapshots, one per line
+# (for example the output of: ssh-keyscan git.example.com). See README
+# "Container packaging".

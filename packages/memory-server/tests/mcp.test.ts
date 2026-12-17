@@ -206,15 +206,15 @@ it('aborts disconnected searches and hides unexpected internal errors', async ()
 });
 
 
-it('rejects bearer-only Carlos MCP operations while retaining ordinary self access', async () => {
+it('rejects bearer-only owner MCP operations while retaining ordinary self access', async () => {
   const f = await fixture();
   const a = await f.connect('a');
-  expect((await a.callTool({ name: 'memory_context', arguments: { agent: 'carlos' } })).isError).toBe(true);
-  expect((await a.callTool({ name: 'memory_get', arguments: { agent: 'carlos', path: 'MEMORY.md' } })).isError).toBe(true);
-  expect((await a.callTool({ name: 'memory_search', arguments: { query: 'private', agents: ['carlos'] } })).isError).toBe(true);
-  expect((await a.callTool({ name: 'memory_write', arguments: { operation: 'create', agent: 'carlos', content: 'private', request_id: 'bearer-carlos-write' } })).isError).toBe(true);
-  expect((await a.callTool({ name: 'memory_delete', arguments: { agent: 'carlos', path: 'MEMORY.md', expected_revision: 'deadbeef', request_id: 'bearer-carlos-delete' } })).isError).toBe(true);
-  expect((await a.callTool({ name: 'memory_dream', arguments: { agent: 'carlos', request_id: 'bearer-carlos-dream' } })).isError).toBe(true);
+  expect((await a.callTool({ name: 'memory_context', arguments: { agent: 'owner' } })).isError).toBe(true);
+  expect((await a.callTool({ name: 'memory_get', arguments: { agent: 'owner', path: 'MEMORY.md' } })).isError).toBe(true);
+  expect((await a.callTool({ name: 'memory_search', arguments: { query: 'private', agents: ['owner'] } })).isError).toBe(true);
+  expect((await a.callTool({ name: 'memory_write', arguments: { operation: 'create', agent: 'owner', content: 'private', request_id: 'bearer-owner-write' } })).isError).toBe(true);
+  expect((await a.callTool({ name: 'memory_delete', arguments: { agent: 'owner', path: 'MEMORY.md', expected_revision: 'deadbeef', request_id: 'bearer-owner-delete' } })).isError).toBe(true);
+  expect((await a.callTool({ name: 'memory_dream', arguments: { agent: 'owner', request_id: 'bearer-owner-dream' } })).isError).toBe(true);
   expect((await call(a, 'memory_search', { query: 'private', agents: 'all' })).matches).toHaveLength(0);
   expect((await call(a, 'memory_context')).agent_id).toBe('a');
 });

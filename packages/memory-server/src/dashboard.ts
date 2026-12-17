@@ -4,7 +4,7 @@ import { z } from 'zod';
 import { agentId } from '@oripoto/memory-client';
 import { MemoryError, type MarkdownStore, type NoteRepository } from '@oripoto/memory-core';
 import type { AdminJobs } from './admin.js';
-import { CARLOS_AGENT_ID } from './carlos.js';
+import { DEFAULT_OWNER_NAMESPACE } from './owner.js';
 import { aggregateDailyDelta, readDreamManifests } from './dream-history.js';
 import { buildDreamActivity, type DreamActivityLive } from './dream-activity.js';
 import type { DreamSchedulerState } from './scheduler.js';
@@ -67,11 +67,13 @@ function decodePath(value: string) {
 
 export interface DashboardOptions {
   agents: () => string[]; notes: NoteRepository; store: MarkdownStore; jobs: AdminJobs; ready: () => boolean; status: () => Record<string, unknown>;
-  /** forward-auth gateway human identity checks; absent admits nobody. */
+  /** Forward-auth gateway identity checks; absent admits nobody. */
   identity?: BrowserIdentityConfig;
   /** CSRF token issuer and verifier; defaults to one with a fresh in-memory key per dashboard instance. */
   csrf?: CsrfTokens;
-  carlosDreaming?: boolean;
+  ownerDreaming?: boolean;
+  /** Protected operator namespace; defaults to `owner`. */
+  ownerNamespace?: string;
   /** Browser URL of the conversation history server, when one is configured. */
   transcriptsUrl?: string;
   reindex: () => Promise<unknown>; dream: (agent: string) => Promise<unknown>; snapshot: () => Promise<unknown>;
@@ -91,9 +93,9 @@ function instance(options: DashboardOptions) {
   return value;
 }
 const CSRF_HEADER = 'x-csrf-token';
-/** The CSRF binding for an admitted operator: dashboard origin, issuer, subject, and gateway session. */
+/** The CSRF binding for an admitted operator: dashboard origin and verified user. */
 function csrfBinding(identity: BrowserIdentityConfig, operator: Operator): CsrfBinding {
-  return { origin: `https://${identity.host}`, issuer: identity.issuer, subject: operator.subject, session: operator.session };
+  return { origin: `https://${identity.host}`, subject: operator.subject };
 }
 function denied(response: ServerResponse, status: 401 | 403, code: string, message: string) {
   json(response, status, { error: { code, message, retryable: false } });
@@ -118,24 +120,25 @@ export async function handleDashboard(request: IncomingMessage, response: Server
   if (admission.kind === 'unauthenticated') { denied(response, 401, 'authentication_required', 'Operator identity must come from the forward-auth gateway through the trusted proxy'); return; }
   if (admission.kind === 'not_allowed') { denied(response, 403, 'group_not_allowed', 'This account is not in a group allowed to use the Shared Memory dashboard'); return; }
   const { operator } = admission; const identity = options.identity!;
+  const OWNER = options.ownerNamespace ?? DEFAULT_OWNER_NAMESPACE;
   // Browser API reads accept only same-origin or user-initiated Fetch Metadata; the shell stays navigable from links.
   if (url.pathname.startsWith('/ui/api/')) {
     const site = request.headersDistinct['sec-fetch-site'];
     if (site !== undefined && (site.length !== 1 || !['same-origin', 'none'].includes(site[0]!))) throw new MemoryError('forbidden', 'Cross-site dashboard API requests are not allowed');
   }
-  // Admitted operators may see Carlos; other namespaces must be registered.
+  // Admitted operators may see the owner namespace; other namespaces must be registered.
   const assertVisibleAgent = (agent: string) => {
-    if (agent !== CARLOS_AGENT_ID && !options.agents().includes(agent)) throw new MemoryError('validation', 'Unknown dashboard agent');
+    if (agent !== OWNER && !options.agents().includes(agent)) throw new MemoryError('validation', 'Unknown dashboard agent');
   };
   if (url.pathname === '/ui') { response.writeHead(308, { location: '/ui/', 'cache-control': 'no-store' }); response.end(); return; }
   if (request.method === 'GET' && url.pathname === '/ui/') { send(response, 200, 'text/html', html); return; }
   if (request.method === 'GET' && url.pathname === '/ui/assets/dashboard.css') { send(response, 200, 'text/css', asset('dashboard.css')); return; }
   if (request.method === 'GET' && url.pathname === '/ui/assets/dashboard.js') { send(response, 200, 'text/javascript', asset('dashboard.js')); return; }
   if (request.method === 'GET' && url.pathname === '/ui/api/status') {
-    const agents = [...new Set(options.agents().filter(agent => agent !== CARLOS_AGENT_ID)), CARLOS_AGENT_ID];
-    json(response, 200, { ...options.status(), agents, viewer: { principal: operator.principal, name: operator.name }, ingestion: { source: 'history-server', stores_conversations: false }, transcripts_url: options.transcriptsUrl ?? null }); return;
+    const agents = [...new Set(options.agents().filter(agent => agent !== OWNER)), OWNER];
+    json(response, 200, { ...options.status(), agents, owner_namespace: OWNER, viewer: { principal: operator.principal, name: operator.name }, ingestion: { source: 'history-server', stores_conversations: false }, transcripts_url: options.transcriptsUrl ?? null }); return;
   }
-  // Issue a write token bound to this login session; the UI fetches a fresh one before each mutation.
+  // Issue a write token bound to this origin and user; the UI fetches a fresh one before each mutation.
   if (request.method === 'GET' && url.pathname === '/ui/api/csrf') { json(response, 200, csrf.issue(csrfBinding(identity, operator))); return; }
   // A selected namespace lists global jobs and only its own dream jobs (legacy jobs by their result agent).
   if (request.method === 'GET' && url.pathname === '/ui/api/jobs') {
@@ -191,10 +194,10 @@ export async function handleDashboard(request: IncomingMessage, response: Server
     if (request.method !== 'POST') throw new MemoryError('validation', 'UI actions require POST');
     assertSameOrigin(request, identity);
     const tokens = request.headersDistinct[CSRF_HEADER];
-    if (tokens?.length !== 1 || !csrf.verify(csrfBinding(identity, operator), tokens[0])) { denied(response, 403, 'csrf_token_invalid', 'Fetch a fresh CSRF token for this session and send it in X-CSRF-Token'); return; }
+    if (tokens?.length !== 1 || !csrf.verify(csrfBinding(identity, operator), tokens[0])) { denied(response, 403, 'csrf_token_invalid', 'Fetch a fresh CSRF token and send it in X-CSRF-Token'); return; }
     const input = await readMutation(request); let result: { job_id: string };
     const requestedBy = { principal: operator.principal, name: operator.name };
-    if (input.operation === 'dream') { assertVisibleAgent(input.agent); if (input.agent === CARLOS_AGENT_ID && !options.carlosDreaming) throw new MemoryError('not_ready', 'Carlos dashboard dreaming is not configured'); result = await options.jobs.enqueue('dream', () => options.dream(input.agent), input.agent, requestedBy); }
+    if (input.operation === 'dream') { assertVisibleAgent(input.agent); if (input.agent === OWNER && !options.ownerDreaming) throw new MemoryError('not_ready', 'Owner namespace dashboard dreaming is not configured'); result = await options.jobs.enqueue('dream', () => options.dream(input.agent), input.agent, requestedBy); }
     else if (input.operation === 'reindex') result = await options.jobs.enqueue('reindex', options.reindex, undefined, requestedBy);
     else result = await options.jobs.enqueue('snapshot', options.snapshot, undefined, requestedBy);
     json(response, 202, result); return;

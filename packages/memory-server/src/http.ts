@@ -9,7 +9,7 @@ import * as api from '@oripoto/memory-client';
 import { MemoryError, type NoteRepository, type SearchIndex } from '@oripoto/memory-core';
 import { handleDashboard, type DashboardOptions } from './dashboard.js';
 import type { AdminJobs } from './admin.js';
-import { CARLOS_AGENT_ID, scopeForCarlos, assertCarlosFactWrite, requestTargetsCarlos } from './carlos.js';
+import { DEFAULT_OWNER_NAMESPACE, scopeForOwner, assertOwnerFactWrite, requestTargetsOwner } from './owner.js';
 export interface AgentCredential { token?: string; timezone?: string }
 export interface HttpOptions {
   nebartva?: ReturnType<typeof createNebartva>;
@@ -20,6 +20,8 @@ export interface HttpOptions {
   sessions?: SessionRepository;
   status?: (agent:string)=>Promise<unknown>;
   dashboard?: DashboardOptions;
+  /** Protected operator namespace (`owner_namespace`); defaults to `owner`. */
+  ownerNamespace?: string;
   /** Optional lifecycle adapter for pre-compaction checkpoints. */
   additionalRoute?: (agent:string,request:IncomingMessage,path:string)=>Promise<unknown>;
   /** Manual dream trigger (DreamRunner.run); absent when dreaming is disabled. */
@@ -46,6 +48,7 @@ async function body(request: IncomingMessage) {
  try{return JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes));}catch{throw new MemoryError('validation','Invalid UTF-8 JSON');}
 }
 export function createMemoryHttpServer(options:HttpOptions){
+ const OWNER=api.agentId.parse(options.ownerNamespace??DEFAULT_OWNER_NAMESPACE);
  const openApiDocument=JSON.stringify(api.memoryOpenApi());
  const tokens=Object.entries(options.agents).map(([agent,credential])=>{
   api.agentId.parse(agent);if(options.nebartva)return {agent,hash:digest('')};if(!credential.token || credential.token.length<43||/[\r\n]/.test(credential.token))throw new Error('Agent tokens must encode at least 32 random bytes');
@@ -67,22 +70,22 @@ export function createMemoryHttpServer(options:HttpOptions){
   if(options.nebartva&&await options.nebartva.callbacks(request,response))return;
   const authorization=request.headers.authorization??'';const supplied=digest(authorization.startsWith('Bearer ')?authorization.slice(7):'');
   let agent:string|undefined;
-  // One Nebartva decision per request: carlos targets (and the carlos identity) ask for memory.carlos instead of memory.access.
+  // One Nebartva decision per request: owner targets (and the owner identity) ask for memory.owner instead of memory.access.
   // The identity comes only from the authority's verified principal; the attestation is never decoded.
-  let carlosGranted=false,discovery=false;
-  if(options.nebartva){const verified=await options.nebartva.verify(request,raw=>requestTargetsCarlos(request.method??'',url.pathname,url.searchParams,raw));
-   bodies.set(request,verified.body);agent=verified.agent;carlosGranted=verified.carlosGranted;discovery=verified.discovery;}
+  let ownerGranted=false,discovery=false;
+  if(options.nebartva){const verified=await options.nebartva.verify(request,raw=>requestTargetsOwner(request.method??'',url.pathname,url.searchParams,raw,OWNER));
+   bodies.set(request,verified.body);agent=verified.agent;ownerGranted=verified.ownerGranted;discovery=verified.discovery;}
   else{for(const token of tokens)if(timingSafeEqual(supplied,token.hash))agent=token.agent;
    if(agent)discovery=url.pathname==='/mcp'&&isMemoryDiscovery(request.method??'',url.pathname,await rawBody(request));}
   if(!agent)throw new MemoryError('authentication','Invalid memory credential');
   if(options.nebartva){
-   // The carlos namespace exists even before anything is written to it; no agent authenticates as carlos to register it.
-   for(const name of [agent,CARLOS_AGENT_ID]){if(!Object.hasOwn(options.agents,name))options.agents[name]={timezone:'UTC'};options.index.registerAgent(name);}
+   // The owner namespace exists even before anything is written to it; no agent authenticates as owner to register it.
+   for(const name of [agent,OWNER]){if(!Object.hasOwn(options.agents,name))options.agents[name]={timezone:'UTC'};options.index.registerAgent(name);}
    for(const known of options.index.agents)if(!Object.hasOwn(options.agents,known))options.agents[known]={timezone:'UTC'};
   }
   if(options.ready&&!options.ready())throw new MemoryError('not_ready','Memory service is not ready');
-  const requireCarlos=async()=>{if(!carlosGranted)throw new MemoryError('forbidden','Nebartva memory.carlos grant required');};
-  if(agent===CARLOS_AGENT_ID&&!discovery)await requireCarlos();
+  const requireOwner=async()=>{if(!ownerGranted)throw new MemoryError('forbidden','Nebartva memory.owner grant required');};
+  if(agent===OWNER&&!discovery)await requireOwner();
   if(url.pathname==='/mcp' && options.mcp?.enabled){
    // Origin is exact: no Origin header at all, or exactly one whose value equals a configured origin
    // byte-for-byte. A repeated, slash-suffixed, "null" or otherwise altered Origin is refused before the MCP app runs.
@@ -91,7 +94,7 @@ export function createMemoryHttpServer(options:HttpOptions){
    if(request.method!=='POST'){response.setHeader('Allow','POST');encode(response,405,{error:{code:'validation',message:'Stateless MCP accepts POST only',retryable:false}});return;}
    if(!request.headers['content-type']?.startsWith('application/json'))throw new MemoryError('validation','Content-Type must be application/json');
    response.setHeader('Cache-Control','no-store');
-   await handleMemoryMcp(options,agent,request,response,await body(request),await rawBody(request),carlosGranted);return;
+   await handleMemoryMcp(options,agent,request,response,await body(request),await rawBody(request),ownerGranted);return;
   }
   if(!url.pathname.startsWith('/v1/'))throw new MemoryError('not_found','Unknown route');
   const path=url.pathname.slice(4);let value:unknown;
@@ -105,9 +108,9 @@ export function createMemoryHttpServer(options:HttpOptions){
    else if(path==='context'){let target=agent;const requested=url.searchParams.get('agent');
    if(requested!==null){if([...url.searchParams.keys()].length!==1)throw new MemoryError('validation','Query parameters are not supported');api.agentId.parse(requested);
    if(requested!==agent){if(!Object.hasOwn(options.agents,requested))throw new MemoryError('validation','Unknown agent');
-   if(requested!==CARLOS_AGENT_ID)throw new MemoryError('forbidden','Explicit context reads are limited to self and granted carlos reads');
+   if(requested!==OWNER)throw new MemoryError('forbidden','Explicit context reads are limited to self and granted owner reads');
    target=requested;}}
-   if(target===CARLOS_AGENT_ID)await requireCarlos();
+   if(target===OWNER)await requireOwner();
    value=buildContext({notes:options.notes,agent:target,timezone:options.agents[target]!.timezone,maxChars:options.contextMaxChars});}
    else if(/^sessions\/[^/]+\/flush$/.test(path)&&options.sessions){let id;try{id=decodeURIComponent(path.split('/')[1]!);}catch{throw new MemoryError('validation','Invalid encoded session ID');}value=options.sessions.flushCheckpoint(agent,id,options.agents[agent]!.timezone);}
    else if(path==='status'&&options.status)value=await options.status(agent);
@@ -116,24 +119,24 @@ export function createMemoryHttpServer(options:HttpOptions){
   }else if(request.method==='POST'){
    if(!request.headers['content-type']?.startsWith('application/json'))throw new MemoryError('validation','Content-Type must be application/json');
    if(path==='search'){const input=api.searchRequest.parse(await body(request));
-   const scope=input.agents??'self';let carlosAuthorized=false;
-   if(scope==='all')carlosAuthorized=carlosGranted;
-   else if((Array.isArray(scope)&&scope.includes(CARLOS_AGENT_ID))||(scope==='self'&&agent===CARLOS_AGENT_ID)){await requireCarlos();carlosAuthorized=true;}
-   value=await options.index.search(agent,{...input,agents:scopeForCarlos(scope,options.index.agents,carlosAuthorized)},cancelled.signal,requestId());}
+   const scope=input.agents??'self';let ownerAuthorized=false;
+   if(scope==='all')ownerAuthorized=ownerGranted;
+   else if((Array.isArray(scope)&&scope.includes(OWNER))||(scope==='self'&&agent===OWNER)){await requireOwner();ownerAuthorized=true;}
+   value=await options.index.search(agent,{...input,agents:scopeForOwner(scope,options.index.agents,ownerAuthorized,OWNER)},cancelled.signal,requestId());}
    else if(path==='sessions/flush'&&options.sessions)value=await options.sessions.saveFlushCheckpoint(agent,api.flushCheckpointRequest.parse(await body(request)),options.agents[agent]!.timezone);
-   else if(path==='get'){const input=api.getRequest.parse(await body(request));const target=own(input.agent);if(target===CARLOS_AGENT_ID)await requireCarlos();value=options.notes.get(target,input.path,input);}
+   else if(path==='get'){const input=api.getRequest.parse(await body(request));const target=own(input.agent);if(target===OWNER)await requireOwner();value=options.notes.get(target,input.path,input);}
    else if(path==='write'){const input=api.writeRequest.parse(await body(request));const target=own(input.agent);
-   if(target!==agent&&target!==CARLOS_AGENT_ID)throw new MemoryError('forbidden','Cross-namespace writes are limited to the carlos bucket');
-   if(target===CARLOS_AGENT_ID){await requireCarlos();assertCarlosFactWrite(input);}
+   if(target!==agent&&target!==OWNER)throw new MemoryError('forbidden','Cross-namespace writes are limited to the owner namespace');
+   if(target===OWNER){await requireOwner();assertOwnerFactWrite(input);}
    value=await options.notes.write(target,input,requestId(),{timezone:options.agents[target]!.timezone,indexAfterCommit:()=>options.index.acknowledgeWrite()});}
    else if(path==='delete'){const input=api.deleteRequest.parse(await body(request));const target=own(input.agent);
-   if(target!==agent&&target!==CARLOS_AGENT_ID)throw new MemoryError('forbidden','Cross-namespace deletes are limited to the carlos bucket');
-   if(target===CARLOS_AGENT_ID)await requireCarlos();
+   if(target!==agent&&target!==OWNER)throw new MemoryError('forbidden','Cross-namespace deletes are limited to the owner namespace');
+   if(target===OWNER)await requireOwner();
    value=await options.notes.delete(target,input.path,input.expected_revision,requestId());}
     else if(path==='dream'){const input=api.dreamRequest.parse(await body(request));const target=input.agent===undefined||input.agent==='self'?agent:api.agentId.parse(input.agent);
     if(target!==agent){if(!Object.hasOwn(options.agents,target))throw new MemoryError('validation','Unknown agent');
-    if(target!==CARLOS_AGENT_ID)throw new MemoryError('forbidden','Cross-namespace dreaming is limited to the carlos bucket');}
-    if(target===CARLOS_AGENT_ID)await requireCarlos();
+    if(target!==OWNER)throw new MemoryError('forbidden','Cross-namespace dreaming is limited to the owner namespace');}
+    if(target===OWNER)await requireOwner();
     if(!options.jobs||!options.dream)throw new MemoryError('not_ready','Dreaming is not configured');
     value=await options.jobs.enqueueIdempotentDream(agent!,target,requestId(),()=>options.dream!(target));}
    else if(options.additionalRoute)value=await options.additionalRoute(agent,request,path);

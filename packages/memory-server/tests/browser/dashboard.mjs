@@ -103,10 +103,10 @@ try {
   await click(button('Rebuild search index'));await wait('document.body.textContent.includes("reindex queued")','agent-less reindex feedback');await click(button('Save checkpoint'));await wait('document.body.textContent.includes("snapshot queued")','agent-less snapshot feedback');
   await check('agent-less actions fetched a CSRF token before posting',csrfBeforeActions(2));
   await check('empty-agent Operations reads global job history','performance.getEntriesByType("resource").some(e=>e.name.endsWith("/ui/api/jobs"))&&document.body.textContent.includes("reindex")');
-  await fixture({emptyAgents:false,personal:true,empty:false,noteFail:false});await navigate();await wait('document.body.textContent.includes("Synthetic carlos memory")','synthetic personal reader');
+  await fixture({emptyAgents:false,personal:true,empty:false,noteFail:false});await navigate();await wait('document.body.textContent.includes("Synthetic owner memory")','synthetic personal reader');
   await fixture({noteFail:true});await click(button('memory/fixture-01-long-document-title-for-layout-verification.md'));await wait('document.body.textContent.includes("Memory access unavailable")','personal fail-closed state');
-  await check('personal failure removes content and filename metadata','!document.body.textContent.includes("Synthetic carlos memory")&&!document.body.textContent.includes("fixture-01-long-document-title")');
-  await fixture({noteFail:false});await click(button('Refresh access'));await wait('document.body.textContent.includes("Synthetic carlos memory")','explicit personal access recovery');
+  await check('personal failure removes content and filename metadata','!document.body.textContent.includes("Synthetic owner memory")&&!document.body.textContent.includes("fixture-01-long-document-title")');
+  await fixture({noteFail:false});await click(button('Refresh access'));await wait('document.body.textContent.includes("Synthetic owner memory")','explicit personal access recovery');
   await fixture({personal:false});await navigate();await wait('document.body.textContent.includes("Synthetic alpha memory")','restore public synthetic scope');
   await check('no uncaught browser exceptions',JSON.stringify(events.length===0));
   console.log(JSON.stringify({matrix,uncaught:events},null,2));

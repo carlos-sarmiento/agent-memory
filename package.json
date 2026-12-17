@@ -2,6 +2,7 @@
   "name": "@oripoto/shared-memory-workspace",
   "private": true,
   "version": "2026.10.18-1",
+  "license": "AGPL-3.0-or-later",
   "type": "module",
   "packageManager": "pnpm@11.25.0",
   "engines": {

@@ -5,7 +5,8 @@ import { parseDocument } from 'yaml';
 import { z } from 'zod';
 import { agentId } from '@oripoto/memory-client';
 import { CronExpressionParser } from 'cron-parser';
-import { GROUP_NAME } from './browser-identity.js';
+import { DEFAULT_HEADERS, GROUP_NAME, GROUP_SEPARATORS, HEADER_NAME } from './browser-identity.js';
+import { DEFAULT_OWNER_NAMESPACE } from './owner.js';
 import { isResourceError, type ResourceConfig } from '@oripoto/nebartva-resource';
 import { loadNebartvaConfig } from './nebartva.js';
 
@@ -28,6 +29,9 @@ function validHost(value: string) {
     && (port === undefined || (/^[0-9]{1,5}$/.test(port) && Number(port) >= 1 && Number(port) <= 65535));
 }
 const port = z.number().int().min(1).max(65535);
+// Identity header names. The user and groups headers are required, so they cannot be "none".
+const requiredHeader = z.string().regex(HEADER_NAME, 'Use an HTTP header name').refine(name => name.toLowerCase() !== 'none', 'Required header cannot be none');
+const optionalHeader = z.union([z.literal('none'), z.string().regex(HEADER_NAME, 'Use an HTTP header name or none')]);
 const DURATION = /^(0|[1-9][0-9]*)(ms|s|m|h|d)$/;
 const UNIT_MS: Record<string, number> = { ms: 1, s: 1000, m: 60000, h: 3600000, d: 86400000 };
 /** Parse an duration (one non-negative integer and one unit of ms, s, m, h or d; a day is exactly 24 hours) into milliseconds. Fractions, compounds such as 1h30m, signs, whitespace and uppercase are rejected. */
@@ -66,21 +70,30 @@ export const serviceConfigSchema = z.strictObject({
     try { loadNebartvaConfig(value, { readTokenFile: () => SHAPE_ONLY_TOKEN }); }
     catch (error) { ctx.addIssue({ code: 'custom', message: nebartvaIssue(error) }); }
   }).optional(),
+  // Protected namespace for the operator's personal memory, reachable only with the memory.owner grant.
+  owner_namespace: agentId.default(DEFAULT_OWNER_NAMESPACE),
   repository_root: absolutePath,
   cache_root: absolutePath,
   agents: z.record(agentId, z.strictObject({ token_file: absolutePath.optional(), timezone: timezone.optional(), dream_model: z.string().trim().min(1).optional(), agentsview_machine: z.string().trim().min(1).optional() })).default({}),
 
   admin: z.strictObject({ host: z.literal('127.0.0.1').default('127.0.0.1'), port: port.default(8081), token_file: absolutePath }),
-  // Dashboard operators: the forward-auth gateway's verified human headers, accepted only from the exact proxy socket peer and
-  // for the expected issuer. The request Host header is never checked: the reverse proxy already routed on it, so the socket
-  // peer is the trust boundary. `host` is the public dashboard host name that forms the https://<host> Origin CSRF-bound
-  // writes must carry. trusted_proxy_ips are exact socket peers (no CIDRs, no names). allowed_groups lists exact,
-  // case-sensitive OIDC group names; an empty or missing list admits nobody.
-  ui: z.strictObject({
+  // Dashboard operators: identity headers set by a forward-auth gateway (Authelia, Authentik, oauth2-proxy, ...), accepted
+  // only from the exact proxy socket peer. The proxy must strip client-sent copies of every configured header. The request
+  // Host header is never checked: the reverse proxy already routed on it, so the socket peer is the trust boundary. `host`
+  // is the public dashboard host name that forms the https://<host> Origin CSRF-bound writes must carry.
+  // trusted_proxy_ips are exact socket peers (no CIDRs, no names). allowed_groups lists exact, case-sensitive group names;
+  // an empty or missing list admits nobody. `headers` names the identity headers; email and name accept "none".
+  browser: z.strictObject({
     host: z.string().transform(value => value.toLowerCase()).refine(validHost, 'Use the dashboard host name with an optional port'),
-    issuer: z.string().refine(value => { const url = URL.parse(value); return url !== null && url.protocol === 'https:' && !url.username && !url.password && !url.search && !url.hash && !/[?#\s]/.test(value); }, 'Use an HTTPS issuer URL without credentials, query or fragment'),
     trusted_proxy_ips: z.array(z.union([z.ipv4(), z.ipv6()])).min(1).refine(ips => new Set(ips).size === ips.length, 'Duplicate trusted proxy IP'),
-    allowed_groups: z.array(z.string().regex(GROUP_NAME, 'Use a OIDC group name matching ^[A-Za-z0-9._:-]{1,64}$')).refine(groups => new Set(groups).size === groups.length, 'Duplicate allowed group').default([]),
+    allowed_groups: z.array(z.string().regex(GROUP_NAME, 'Use a group name matching ^[A-Za-z0-9._:-]{1,64}$')).refine(groups => new Set(groups).size === groups.length, 'Duplicate allowed group').default([]),
+    headers: z.strictObject({
+      user: requiredHeader.default(DEFAULT_HEADERS.user),
+      email: optionalHeader.default(DEFAULT_HEADERS.email),
+      name: optionalHeader.default(DEFAULT_HEADERS.name),
+      groups: requiredHeader.default(DEFAULT_HEADERS.groups),
+      group_separator: z.enum(GROUP_SEPARATORS).default(DEFAULT_HEADERS.group_separator),
+    }).prefault({}),
   }).optional(),
   inference: z.strictObject({ base_url: baseUrl, token_file: absolutePath, model: z.string().trim().min(1).default('MainModel'), context_window: z.number().int().min(4097).default(32768) }).optional(),
   embeddings: z.strictObject({ enabled: z.boolean().default(false), base_url: baseUrl.optional(), token_file: absolutePath.optional(), model: z.string().trim().min(1).optional() }).prefault({}),
@@ -98,7 +111,7 @@ export const serviceConfigSchema = z.strictObject({
     if (value.nebartva ? agent.token_file !== undefined : agent.token_file === undefined) ctx.addIssue({ code: 'custom', path: ['agents', id, 'token_file'], message: 'Agent token files are required only in bearer mode and forbidden in Nebartva mode' });
   }
   if (value.dreaming.enabled && !value.inference) ctx.addIssue({ code: 'custom', path: ['inference'], message: 'Dreaming requires explicit inference configuration' });
-  const conversationAgents = Object.entries(value.agents).filter(([id]) => !(value.nebartva && id === 'carlos'));
+  const conversationAgents = Object.entries(value.agents).filter(([id]) => !(value.nebartva && id === value.owner_namespace));
   if (value.dreaming.enabled && conversationAgents.length > 0 && !value.agentsview) ctx.addIssue({ code: 'custom', path: ['agentsview'], message: 'Dreaming requires AgentsView conversation history' });
   if (value.dreaming.enabled) for (const [id, agent] of conversationAgents) if (!agent.agentsview_machine) ctx.addIssue({ code: 'custom', path: ['agents', id, 'agentsview_machine'], message: 'Dreaming agents require an AgentsView machine identity' });
   if (value.embeddings.enabled && (!value.embeddings.base_url || !value.embeddings.token_file || !value.embeddings.model)) ctx.addIssue({ code: 'custom', path: ['embeddings'], message: 'Enabled embeddings require URL, token file and model' });

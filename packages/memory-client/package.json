@@ -1,6 +1,7 @@
 {
   "name": "@oripoto/memory-client",
   "version": "2026.10.18-1",
+  "license": "AGPL-3.0-or-later",
   "type": "module",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",

@@ -12,7 +12,7 @@ describe('dashboard scoped resource state', () => {
     }
   });
   it('projects a disabled resource as idle without retained data or errors', () => {
-    expect(resourceForKey(null, {key:'carlos', phase:'error', data:null, error:'private detail'})).toEqual({key:null, phase:'idle', data:null, error:''});
+    expect(resourceForKey(null, {key:'owner', phase:'error', data:null, error:'private detail'})).toEqual({key:null, phase:'idle', data:null, error:''});
   });
   it('keeps a matching snapshot', () => {
     const snapshot = {key:'same', phase:'success' as const, data:'value', error:''};

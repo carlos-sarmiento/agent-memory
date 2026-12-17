@@ -1,0 +1,14 @@
+title = "agent-memory gitleaks config"
+
+[extend]
+useDefault = true
+
+# Reviewed synthetic test fixtures: redaction tests feed a fake API key value
+# and assert it is scrubbed; config tests reject a fake user:secret URL on example.test.
+[allowlist]
+description = "Reviewed synthetic test fixtures"
+paths = [
+  '''^packages/memory-server/tests/session-dreaming\.test\.ts$''',
+  '''^packages/memory-core/src/upstream/dreaming-phases\.test\.ts$''',
+  '''^packages/memory-server/tests/config\.test\.ts$''',
+]

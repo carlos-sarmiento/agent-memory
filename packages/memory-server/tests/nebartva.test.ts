@@ -145,7 +145,7 @@ it('refuses a Nebartva service identity on the MCP paths (nebartva-resource 1.4.
 });
 
 it('asks both capabilities at session scope without the retired fallback flag and honors whichever grant Nebartva applies', async () => {
-  const f = await fixture({ a: { timezone: 'UTC' }, carlos: { timezone: 'UTC' } });
+  const f = await fixture({ a: { timezone: 'UTC' }, owner: { timezone: 'UTC' } });
   const future = Math.floor(Date.now() / 1000) + 300;
   const allows = [
     { scope: 'agent', expires_at: null },
@@ -158,9 +158,9 @@ it('asks both capabilities at session scope without the retired fallback flag an
     const own = await f.request('/v1/identity', undefined, { 'idempotency-key': `own-${index}` });
     expect(own.status).toBe(200);
     expect(f.observed.at(-1).body.capability).toEqual({ type: 'memory.access', payload: { resource: 'memory' }, scope: 'session' });
-    const carlos = await f.request('/v1/context?agent=carlos', undefined, { 'idempotency-key': `carlos-${index}` });
-    expect(carlos.status).toBe(200);
-    expect(f.observed.at(-1).body.capability).toEqual({ type: 'memory.carlos', payload: { resource: 'carlos' }, scope: 'session' });
+    const owner = await f.request('/v1/context?agent=owner', undefined, { 'idempotency-key': `owner-${index}` });
+    expect(owner.status).toBe(200);
+    expect(f.observed.at(-1).body.capability).toEqual({ type: 'memory.owner', payload: { resource: 'owner' }, scope: 'session' });
   }
 });
 it('rejects missing, duplicate, wrong audience and malformed identities without bearer fallback', async () => {
@@ -192,15 +192,15 @@ it('authenticates callbacks separately and canonicalizes only the documented gra
   expect((await f.request('/.well-known/nebartva/validate', input)).status).toBe(401);
   const headers = { authorization: `Bearer ${f.validationToken}` };
   expect(await (await f.request('/.well-known/nebartva/validate', input, headers)).json()).toMatchObject({ valid: true, canonical_type: 'memory.access' });
-  expect(await (await f.request('/.well-known/nebartva/validate', { ...input, type: 'memory.carlos', payload: { resource: 'carlos' } }, headers)).json()).toMatchObject({ valid: true, canonical_type: 'memory.carlos', canonical_payload: { resource: 'carlos' } });
-  expect(await (await f.request('/.well-known/nebartva/validate', { ...input, type: 'memory.carlos', payload: { resource: 'memory' } }, headers)).json()).toEqual({ valid: false, rejection_code: 'capability_invalid' });
+  expect(await (await f.request('/.well-known/nebartva/validate', { ...input, type: 'memory.owner', payload: { resource: 'owner' } }, headers)).json()).toMatchObject({ valid: true, canonical_type: 'memory.owner', canonical_payload: { resource: 'owner' } });
+  expect(await (await f.request('/.well-known/nebartva/validate', { ...input, type: 'memory.owner', payload: { resource: 'memory' } }, headers)).json()).toEqual({ valid: false, rejection_code: 'capability_invalid' });
   expect(await (await f.request('/.well-known/nebartva/validate', { ...input, requested: { scope: 'agent', standing: true, ttl_seconds: 0 } }, headers)).json()).toEqual({ valid: false, rejection_code: 'request_invalid' });
   expect(await (await f.request('/.well-known/nebartva/validate', { ...input, requested: { scope: 'session', standing: false, ttl_seconds: 600 } }, headers)).json()).toEqual({ valid: false, rejection_code: 'scope_unsupported' });
   const finite = await (await f.request('/.well-known/nebartva/validate', { ...input, requested: { scope: 'agent', standing: false, ttl_seconds: 3600 } }, headers)).json();
   expect(finite).toMatchObject({ valid: true, canonical_type: 'memory.access', requested_option: { scope: 'agent', standing: false, ttl_seconds: 3600 }, display: { title: 'Shared agent memory' } });
   // Finite grants stay available up to one year (maxTtlSeconds 31536000).
-  const year = await (await f.request('/.well-known/nebartva/validate', { ...input, type: 'memory.carlos', payload: { resource: 'carlos' }, requested: { scope: 'agent', standing: false, ttl_seconds: 31_536_000 } }, headers)).json();
-  expect(year).toMatchObject({ valid: true, canonical_type: 'memory.carlos', requested_option: { scope: 'agent', standing: false, ttl_seconds: 31_536_000 } });
+  const year = await (await f.request('/.well-known/nebartva/validate', { ...input, type: 'memory.owner', payload: { resource: 'owner' }, requested: { scope: 'agent', standing: false, ttl_seconds: 31_536_000 } }, headers)).json();
+  expect(year).toMatchObject({ valid: true, canonical_type: 'memory.owner', requested_option: { scope: 'agent', standing: false, ttl_seconds: 31_536_000 } });
   expect(f.observed).toHaveLength(0);
 });
 it('serves the validation callback only at the well-known path', async () => {
@@ -210,7 +210,7 @@ it('serves the validation callback only at the well-known path', async () => {
   expect((await f.request(path, input)).status).toBe(401);
   expect((await f.request(path, input, { authorization: `Bearer ${f.serviceToken}` })).status).toBe(401);
   expect(await (await f.request(path, input, headers)).json()).toMatchObject({ valid: true, canonical_type: 'memory.access' });
-  expect(await (await f.request(path, { ...input, type: 'memory.carlos', payload: { resource: 'memory' } }, headers)).json()).toEqual({ valid: false, rejection_code: 'capability_invalid' });
+  expect(await (await f.request(path, { ...input, type: 'memory.owner', payload: { resource: 'memory' } }, headers)).json()).toEqual({ valid: false, rejection_code: 'capability_invalid' });
   expect(f.observed).toHaveLength(0);
   // The retired /grants/validate path needs agent authentication like any other route.
   const legacy = await fetch(f.base + '/grants/validate', { method: 'POST', headers: { 'content-type': 'application/json', ...headers }, body: JSON.stringify(input) });
@@ -325,60 +325,60 @@ it('discovers schemas without a grant but rejects protected calls and unauthenti
   expect((await f.request('/mcp',{jsonrpc:'2.0',id:3,method:'tools/list'})).status).toBe(401);
 });
 
-it('enforces a live Carlos grant across REST, MCP and revocation', async () => {
-  const f = await fixture({ a: { timezone: 'UTC' }, b: { timezone: 'UTC' }, carlos: { timezone: 'UTC' } });
+it('enforces a live owner grant across REST, MCP and revocation', async () => {
+  const f = await fixture({ a: { timezone: 'UTC' }, b: { timezone: 'UTC' }, owner: { timezone: 'UTC' } });
   let granted = false;
   const allowed = { version: 'nebartva.request-authorization.v1', allowed: true, grant_id: 'test-grant', scope: 'agent', expires_at: null, retry: false };
   const denied = { version: 'nebartva.request-authorization.v1', allowed: false, reason: 'no_grant', expires_at: null, retry: false };
-  f.decision((body: any) => body.capability?.type === 'memory.carlos' && !granted ? denied : allowed);
-  const fact = { operation: 'create', agent: 'carlos', content: 'Carlos private mango fact.' };
+  f.decision((body: any) => body.capability?.type === 'memory.owner' && !granted ? denied : allowed);
+  const fact = { operation: 'create', agent: 'owner', content: 'owner private mango fact.' };
   expect((await f.request('/v1/write', fact)).status).toBe(403);
-  expect((await f.request('/v1/context?agent=carlos')).status).toBe(403);
-  expect((await f.request('/v1/context', undefined, { 'nebartva-request': proof('carlos') })).status).toBe(403);
-  expect((await f.request('/v1/identity', undefined, { 'nebartva-request': proof('carlos') })).status).toBe(403);
-  expect((await f.request('/v1/sessions/session/flush', undefined, { 'nebartva-request': proof('carlos') })).status).toBe(403);
-  expect((await f.request('/v1/sessions/flush', {}, { 'nebartva-request': proof('carlos') })).status).toBe(403);
-  expect((await f.request('/v1/dream', { agent: 'carlos' })).status).toBe(403);
+  expect((await f.request('/v1/context?agent=owner')).status).toBe(403);
+  expect((await f.request('/v1/context', undefined, { 'nebartva-request': proof('owner') })).status).toBe(403);
+  expect((await f.request('/v1/identity', undefined, { 'nebartva-request': proof('owner') })).status).toBe(403);
+  expect((await f.request('/v1/sessions/session/flush', undefined, { 'nebartva-request': proof('owner') })).status).toBe(403);
+  expect((await f.request('/v1/sessions/flush', {}, { 'nebartva-request': proof('owner') })).status).toBe(403);
+  expect((await f.request('/v1/dream', { agent: 'owner' })).status).toBe(403);
   granted = true;
-  const created = await f.request('/v1/write', fact, { 'idempotency-key': 'create-carlos-fact' });
+  const created = await f.request('/v1/write', fact, { 'idempotency-key': 'create-owner-fact' });
   expect(created.status).toBe(200);
-  const note = await created.json(); expect(note.agent_id).toBe('carlos');
-  const query = { path: note.path, agent: 'carlos' };
+  const note = await created.json(); expect(note.agent_id).toBe('owner');
+  const query = { path: note.path, agent: 'owner' };
   expect((await f.request('/v1/get', query)).status).toBe(200);
-  expect((await f.request('/v1/context?agent=carlos')).status).toBe(200);
-  expect(f.observed.at(-1).body.capability).toEqual({ type: 'memory.carlos', payload: { resource: 'carlos' }, scope: 'session' });
+  expect((await f.request('/v1/context?agent=owner')).status).toBe(200);
+  expect(f.observed.at(-1).body.capability).toEqual({ type: 'memory.owner', payload: { resource: 'owner' }, scope: 'session' });
   granted = false;
   expect((await f.request('/v1/get', query)).status).toBe(403);
-  expect((await f.request('/v1/delete', { path: note.path, agent: 'carlos', expected_revision: note.revision })).status).toBe(403);
-  const all = await f.request('/v1/search', { query: 'mango', agents: 'all' }, { 'idempotency-key': 'all-no-carlos' });
+  expect((await f.request('/v1/delete', { path: note.path, agent: 'owner', expected_revision: note.revision })).status).toBe(403);
+  const all = await f.request('/v1/search', { query: 'mango', agents: 'all' }, { 'idempotency-key': 'all-no-owner' });
   expect(all.status).toBe(200);
-  expect(JSON.stringify(await all.json())).not.toContain('Carlos private mango fact.');
-  expect((await f.request('/v1/search', { query: 'mango', agents: ['carlos'] }, { 'idempotency-key': 'explicit-carlos' })).status).toBe(403);
+  expect(JSON.stringify(await all.json())).not.toContain('owner private mango fact.');
+  expect((await f.request('/v1/search', { query: 'mango', agents: ['owner'] }, { 'idempotency-key': 'explicit-owner' })).status).toBe(403);
   const rpc = { jsonrpc: '2.0', id: 13, method: 'tools/call', params: { name: 'memory_get', arguments: query } };
-  // A carlos call has one decision, made before MCP dispatch, so a missing grant is an HTTP refusal naming it.
+  // An owner call has one decision, made before MCP dispatch, so a missing grant is an HTTP refusal naming it.
   const refused = await f.request('/mcp', rpc);
   expect(refused.status).toBe(403);
-  expect((await refused.json()).error.message).toBe('Nebartva memory.carlos grant required');
+  expect((await refused.json()).error.message).toBe('Nebartva memory.owner grant required');
   granted = true;
   const result = await (await f.request('/mcp', rpc)).json();
   expect(result.result.isError).not.toBe(true);
-  expect(JSON.stringify(result.result)).toContain('Carlos private mango fact.');
+  expect(JSON.stringify(result.result)).toContain('owner private mango fact.');
 });
 
-it('authorizes a carlos request once, with memory.carlos, even before the namespace exists', async () => {
+it('authorizes an owner request once, with memory.owner, even before the namespace exists', async () => {
   const f = await fixture();
   f.decision((body: any) => ({ version: 'nebartva.request-authorization.v1', allowed: true, grant_id: body.capability.type, scope: 'agent', expires_at: null, retry: false }));
   const before = f.observed.length;
-  const search = await f.request('/v1/search', { query: 'shipping', agents: ['carlos'] }, { 'idempotency-key': 'empty-carlos-search' });
+  const search = await f.request('/v1/search', { query: 'shipping', agents: ['owner'] }, { 'idempotency-key': 'empty-owner-search' });
   expect(search.status).toBe(200);
-  expect(f.observed.slice(before).map(o => o.body.capability?.type)).toEqual(['memory.carlos']);
-  expect((await f.request('/v1/context?agent=carlos')).status).toBe(200);
+  expect(f.observed.slice(before).map(o => o.body.capability?.type)).toEqual(['memory.owner']);
+  expect((await f.request('/v1/context?agent=owner')).status).toBe(200);
   expect((await f.request('/v1/agents')).status).toBe(200);
-  expect((await (await f.request('/v1/agents', undefined, { 'idempotency-key': 'agents-list' })).json()).agents).toContain('carlos');
-  const created = await f.request('/v1/write', { operation: 'create', agent: 'carlos', content: 'Ships to the office.' }, { 'idempotency-key': 'first-carlos-fact' });
+  expect((await (await f.request('/v1/agents', undefined, { 'idempotency-key': 'agents-list' })).json()).agents).toContain('owner');
+  const created = await f.request('/v1/write', { operation: 'create', agent: 'owner', content: 'Ships to the office.' }, { 'idempotency-key': 'first-owner-fact' });
   expect(created.status).toBe(200);
-  const rpc = { jsonrpc: '2.0', id: 21, method: 'tools/call', params: { name: 'memory_search', arguments: { query: 'office', agents: ['carlos'] } } };
-  const found = await (await f.request('/mcp', rpc, { 'idempotency-key': 'mcp-carlos-search' })).json();
+  const rpc = { jsonrpc: '2.0', id: 21, method: 'tools/call', params: { name: 'memory_search', arguments: { query: 'office', agents: ['owner'] } } };
+  const found = await (await f.request('/mcp', rpc, { 'idempotency-key': 'mcp-owner-search' })).json();
   expect(found.result.isError).not.toBe(true);
   // Ordinary requests still ask only for memory.access.
   const own = f.observed.length; expect((await f.request('/v1/identity', undefined, { 'idempotency-key': 'own-identity' })).status).toBe(200);

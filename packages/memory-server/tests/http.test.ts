@@ -40,21 +40,21 @@ it('uses real HTTP authentication and shared client for default-self, explicit f
  }finally{server.closeAllConnections();await new Promise<void>((resolve,reject)=>server.close(error=>error?reject(error):resolve()));await index.close();await store.close();await rm(root,{recursive:true,force:true});}
 });
 
-it('does not accept bearer identity as a Carlos grant, including Carlos self', async () => {
- const root=await mkdtemp(join(tmpdir(),'memory-carlos-bearer-'));const store=await MarkdownStore.open(join(root,'repo'));const notes=new NoteRepository(store);const index=await SearchIndex.open(notes,['a','carlos'],join(root,'cache'));
- const tokens={a:randomBytes(32).toString('base64url'),carlos:randomBytes(32).toString('base64url')};
- const agents={a:{token:tokens.a},carlos:{token:tokens.carlos}};
+it('does not accept bearer identity as an owner grant, including owner self', async () => {
+ const root=await mkdtemp(join(tmpdir(),'memory-owner-bearer-'));const store=await MarkdownStore.open(join(root,'repo'));const notes=new NoteRepository(store);const index=await SearchIndex.open(notes,['a','owner'],join(root,'cache'));
+ const tokens={a:randomBytes(32).toString('base64url'),owner:randomBytes(32).toString('base64url')};
+ const agents={a:{token:tokens.a},owner:{token:tokens.owner}};
  const server=createMemoryHttpServer({notes,index,agents,sessions:new SessionRepository(store)});server.listen(0,'127.0.0.1');await once(server,'listening');
  const baseUrl=`http://127.0.0.1:${(server.address() as {port:number}).port}`;
- const a=new MemoryClient({baseUrl,token:tokens.a});const c=new MemoryClient({baseUrl,token:tokens.carlos});
+ const a=new MemoryClient({baseUrl,token:tokens.a});const c=new MemoryClient({baseUrl,token:tokens.owner});
  try{
-  await expect(a.contextFor('carlos')).rejects.toMatchObject({status:403});
-  await expect(a.get({agent:'carlos',path:'MEMORY.md'})).rejects.toMatchObject({status:403});
-  await expect(a.search({query:'private',agents:['carlos']})).rejects.toMatchObject({status:403});
+  await expect(a.contextFor('owner')).rejects.toMatchObject({status:403});
+  await expect(a.get({agent:'owner',path:'MEMORY.md'})).rejects.toMatchObject({status:403});
+  await expect(a.search({query:'private',agents:['owner']})).rejects.toMatchObject({status:403});
   expect((await a.search({query:'private',agents:'all'})).matches).toHaveLength(0);
-  await expect(a.write({operation:'create',agent:'carlos',content:'No grant'})).rejects.toMatchObject({status:403});
-  await expect(a.delete({agent:'carlos',path:'MEMORY.md',expected_revision:'a'.repeat(64)})).rejects.toMatchObject({status:403});
-  await expect(a.dream({agent:'carlos'})).rejects.toMatchObject({status:403});
+  await expect(a.write({operation:'create',agent:'owner',content:'No grant'})).rejects.toMatchObject({status:403});
+  await expect(a.delete({agent:'owner',path:'MEMORY.md',expected_revision:'a'.repeat(64)})).rejects.toMatchObject({status:403});
+  await expect(a.dream({agent:'owner'})).rejects.toMatchObject({status:403});
   await expect(c.context()).rejects.toMatchObject({status:403});
   await expect(c.write({operation:'create',content:'No owner bypass'})).rejects.toMatchObject({status:403});
  }finally{server.closeAllConnections();await new Promise<void>((resolve,reject)=>server.close(error=>error?reject(error):resolve()));await index.close();await store.close();await rm(root,{recursive:true,force:true});}

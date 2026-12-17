@@ -44,7 +44,7 @@ interface FileDelta { path: string; operation: 'added'|'modified'|'deleted'; bef
 interface DreamRun { run_id: string; agent: string; trigger: 'scheduled'|'manual'; scheduled_at: string|null; started_at: string; completed_at: string; local_date: string; candidates: number; applied: number; degraded: number; file_count: number; files?: FileDelta[] }
 interface ChangeHistory { agent_id: string; date: string|null; dates: string[]; runs: DreamRun[]; files: FileDelta[] }
 interface ServiceStatus {
-  ready: boolean; agents: string[]; index: { ready?: boolean; documents?: number } | null; transcripts_url?: string|null;
+  ready: boolean; agents: string[]; owner_namespace?: string; index: { ready?: boolean; documents?: number } | null; transcripts_url?: string|null;
   dreaming: Record<string, { enabled?: boolean; running?: boolean }>;
   scheduler: { enabled?: boolean; last_error?: string|null } | null;
   snapshots: { enabled?: boolean; last_error?: string|null } | null;
@@ -114,7 +114,8 @@ function App() {
   const statusResource = useResource<ServiceStatus>('/status', signal => api('/status', { signal }), true);
   const status = statusResource.data;
   // Revocation removes context during render, not one effect/frame later.
-  const availableAgents = (status?.agents ?? []).filter(name => !accessError || name !== 'carlos');
+  const ownerNamespace = status?.owner_namespace ?? 'owner';
+  const availableAgents = (status?.agents ?? []).filter(name => !accessError || name !== ownerNamespace);
   const owner = availableAgents.includes(agent) ? agent : '';
   const base = owner ? '/agents/' + encodeURIComponent(owner) : '';
   const notesUrl = base ? base + '/notes' : null;
@@ -159,7 +160,7 @@ function App() {
   }, [statusResource.reload, jobsResource.reload, activityResource.reload, view]);
   useEffect(() => {
     const failure = [notesResource, noteResource, historyResource, dreamResource, activityResource].find(resource => resource.phase === 'error');
-    if (agent === 'carlos' && failure) {
+    if (agent === ownerNamespace && failure) {
       selectAgent(''); setAccessError(failure.error);
     }
   }, [agent, notesResource.error, noteResource.error, historyResource.error, dreamResource.error, activityResource.error]);
@@ -279,7 +280,7 @@ function App() {
     {status?.transcripts_url && <Link href={status.transcripts_url} target="_blank" rel="noreferrer">Session transcripts ↗</Link>}
   </VStack></LayoutContent>} />;
   const workspace = view === 'changes' ? [changeList, changeReader] : [noteList, reader];
-  const privateFailure = owner === 'carlos' && [notesResource, noteResource, historyResource, dreamResource, activityResource].some(resource => resource.phase === 'error');
+  const privateFailure = owner === ownerNamespace && [notesResource, noteResource, historyResource, dreamResource, activityResource].some(resource => resource.phase === 'error');
   const panel = view === 'operations' ? operations : !owner || privateFailure ? <Section padding={4}><EmptyState title={privateFailure ? 'Memory access unavailable' : 'Choose an agent'} description="Select an available memory namespace above; unavailable content is not retained." /></Section> : compact ? workspace[mobilePane === 'detail' ? 1 : 0] : <Layout height="fill" padding={0} start={<LayoutPanel width={view === 'changes' ? 380 : 340} padding={0} isScrollable={false} hasDivider label={view === 'changes' ? 'Change history' : 'Memory files'}>{workspace[0]}</LayoutPanel>} content={<LayoutContent padding={0} isScrollable={false} label={view === 'changes' ? 'Change reader' : 'Memory reader'}>{workspace[1]}</LayoutContent>} />;
   const serviceReady = status?.ready ?? false;
   return <Theme theme={neutralTheme} mode="system"><AppShell height="fill" variant="section" contentPadding={0} topNav={<TopNav label="Shared Memory navigation" heading={<TopNavHeading heading="Shared Memory" superheading={compact ? undefined : 'the host'} headingHref="/ui/" logo={<CircleStackIcon />} />} endContent={<StatusDot variant={serviceReady ? 'success' : 'warning'} label={serviceReady ? 'Service ready' : 'Service unavailable'} isPulsing={statusResource.phase === 'pending'} />} />}>
@@ -288,7 +289,7 @@ function App() {
         <Heading level={1}>Memory observatory</Heading><Text color="secondary">Curated memory and its change history.</Text>
       </VStack></StackItem><Selector label="Agent" options={availableAgents.map(name => ({value:name, label:name[0]!.toUpperCase() + name.slice(1)}))} value={owner} onChange={selectAgent} isDisabled={!status} placeholder="Choose an agent" presentation="adaptive" width={compact ? '100%' : 340} /></HStack></Section>
       {statusResource.phase !== 'success' && !status && <Section padding={3}><ResourceFeedback {...statusResource} label="service status" retry={statusResource.reload} /></Section>}
-      {accessError && <Section padding={3}><Banner status="error" title="Memory access unavailable" description={accessError} endContent={<Button label="Refresh access" onClick={() => { selectAgent('carlos'); setAccessError(''); statusResource.reload(); }} />} /></Section>}
+      {accessError && <Section padding={3}><Banner status="error" title="Memory access unavailable" description={accessError} endContent={<Button label="Refresh access" onClick={() => { selectAgent(ownerNamespace); setAccessError(''); statusResource.reload(); }} />} /></Section>}
       {(actionScope === 'service' || owner && !privateFailure) && actionError && <Section padding={3}><Banner status="error" title="Action failed" description={actionError} endContent={<Button label="Dismiss action error" onClick={() => setActionError('')} />} /></Section>}
       {(actionScope === 'service' || owner && !privateFailure) && message && <Section padding={3}><Banner status="success" title={message} isDismissable onDismiss={() => setMessage('')} /></Section>}
       <TabList value={view} onChange={next => { setView(next); setMobilePane('list'); }} role="tablist" hasDivider layout="fill" size={compact ? 'sm' : 'md'}>

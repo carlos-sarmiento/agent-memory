@@ -32,14 +32,14 @@ permits reads of your own and explicitly selected agents' notes, plus writes and
 deletes in your own namespace. Approval must be active before retrying a
 protected tool call; a pending request is not authorization.
 
-Carlos namespace operations require a separate live `memory.carlos` grant
-with payload `{ "resource": "carlos" }` and agent scope, including when the
-authenticated agent ID is `carlos`. That one grant covers context, reads,
+owner namespace operations require a separate live `memory.owner` grant
+with payload `{ "resource": "owner" }` and agent scope, including when the
+authenticated agent ID is `owner`. That one grant covers context, reads,
 search, fact creation, revision-checked deletion, and manual dreaming. Ask
-for it only when the task requires Carlos memory; an ordinary `memory.access`
-grant does not authorize Carlos. Revoked grants stop working on the next
-request. Without it, explicit Carlos targets fail closed, while `all` search
-narrows to non-Carlos agents.
+for it only when the task requires owner memory; an ordinary `memory.access`
+grant does not authorize owner. Revoked grants stop working on the next
+request. Without it, explicit owner targets fail closed, while `all` search
+narrows to non-owner agents.
 
 If authorization fails, inspect the returned error. A missing grant calls for
 the capability above. Attestation or service availability failures require
@@ -52,8 +52,8 @@ Nebartva service ID shown by service discovery.
 - `memory_identity` reports the agent bound to the request; `memory_agents`
   lists available names for explicit cross-agent reads.
 - `memory_context` returns bounded curated and recent context for your agent.
-  An optional `agent` targets the carlos namespace when your caller holds the
-  live `memory.carlos` grant.
+  An optional `agent` targets the owner namespace when your caller holds the
+  live `memory.owner` grant.
 - `memory_search` searches your notes by default. Set `agents` to `"all"` or a
   list of named agents for cross-agent search. Every supplied tag must match.
   Own-agent searches record recalls for dreaming.
@@ -65,15 +65,15 @@ Nebartva service ID shown by service discovery.
   `memory/YYYY-MM-DD.md`. Explicit daily writes remain untagged. The returned
   ID identifies the daily journal; repeated creates share that document ID.
   Append and replace require the current
-  `expected_revision` from `memory_get`. An optional `agent` targets the carlos
+  `expected_revision` from `memory_get`. An optional `agent` targets the owner
   namespace, where writes are fact-note creates only (no explicit
-  `path` or `id`) and require the live `memory.carlos` grant.
+  `path` or `id`) and require the live `memory.owner` grant.
 - `memory_delete` requires the note's `path` and current `expected_revision`.
   It deletes the whole document, including every fact in a daily journal, not
   one appended fact. Read the current document and confirm the intended scope.
-  An optional `agent` targets the carlos namespace for deletes authorized by `memory.carlos`.
-- `memory_dream` enqueues a manual dream run for your agent, or for the carlos
-  namespace when your caller holds the live `memory.carlos` grant. Supply a unique
+  An optional `agent` targets the owner namespace for deletes authorized by `memory.owner`.
+- `memory_dream` enqueues a manual dream run for your agent, or for the owner
+  namespace when your caller holds the live `memory.owner` grant. Supply a unique
   `request_id` for each new run; reuse it only to retry the same target.
   Concurrent retries and retries after restart return the original `{job_id}`.
   Reusing a key for another target fails with a conflict.
@@ -85,4 +85,4 @@ uncertain result. `memory_search` also accepts an optional `request_id`.
 
 The MCP exposes no operator maintenance or ingestion tools. Ordinary
 `memory.access` does not allow cross-namespace writes or deletes;
-`memory.carlos` permits only the documented Carlos operations.
+`memory.owner` permits only the documented owner operations.

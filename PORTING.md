@@ -37,7 +37,8 @@ wait; a fixed 2.2-second delay was insufficient on this filesystem.
 
 ## Extraction inventory
 
-The implementation plan and vendor manifest identify the selected source scope.
+`vendor-manifest.json` records the selected source scope: each imported file
+with its upstream path and source and port hashes.
 Search, dreaming phases, promotion, provenance, session ingestion, and controller
 adapters are imported. The complete phase and REM fixture adaptations are
 recorded below; live provider evidence remains a separate gate.
@@ -85,7 +86,8 @@ Hybrid merging and selection accept an explicit `preserveChunkIdentity` option.
 The service enables it to retain IDs across agents and same-line chunks; its
 default preserves every original caller/test. No score formula changes. MMR's
 upstream positional identity already distinguishes same-line chunks. Chunk IDs
-include the ordinal required by the amended implementation plan.
+include the chunk's ordinal within its note revision, so chunks that span the
+same lines still receive distinct IDs.
 
 Synthetic fixtures exercise 10 agents with 1,000 notes each, deterministic
 recorded vectors, sparse tag-AND matches, explicit scopes, curated entry tags,

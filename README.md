@@ -64,25 +64,27 @@ non-fast-forward rejection suspends pushing while local writes and snapshots
 continue. Never restore into an actively running checkout: stop the service,
 restore the desired Git snapshot, discard the disposable cache, and restart.
 
-## Carlos bucket
+## Owner namespace
 
-The `carlos` namespace holds the operator's personal memory. Access requires a live
-Nebartva grant for `memory.carlos` with canonical payload
-`{ "resource": "carlos" }`. The ordinary `memory.access` grant does **not**
-authorize this namespace, even when the caller's agent ID is `carlos`. The
+One protected namespace holds the operator's personal memory. It is named by
+`owner_namespace` (default `owner`; any agent ID) and the examples below use
+the default. Access requires a live
+Nebartva grant for `memory.owner` with canonical payload
+`{ "resource": "owner" }`. The ordinary `memory.access` grant does **not**
+authorize this namespace, even when the caller's agent ID is `owner`. The
 grant covers context, get, search, fact creation, revision-checked deletion,
-and manual dream triggers over REST and MCP. The `carlos` namespace is always
+and manual dream triggers over REST and MCP. The `owner` namespace is always
 registered, so it can be read and written before it holds any notes.
 
 Nebartva makes one decision per request attestation; asking again for a second
 capability is a replay conflict. The service therefore classifies each request
 before authorizing it, from the request itself and never from the attestation.
-A request that explicitly targets `carlos` asks only for `memory.carlos`; every
+A request that explicitly targets `owner` asks only for `memory.owner`; every
 other request asks only for `memory.access`. A caller whose verified identity
-is `carlos` must therefore name `carlos` explicitly; its implicit self requests
+is `owner` must therefore name `owner` explicitly; its implicit self requests
 are refused.
 
-Every Carlos write must be a fact-note create without an explicit path or ID;
+Every owner namespace write must be a fact-note create without an explicit path or ID;
 append, replace, and targeted create remain forbidden. Pathless creates append
 service-owned entries to one `memory/YYYY-MM-DD.md` journal per local day, with
 independent tags and provenance. The receipt identifies the daily document, not
@@ -91,94 +93,120 @@ it removes the entire daily journal, not just the last appended entry. Existing
 UUID-suffixed fact files are not renamed or deleted and remain readable,
 searchable, and included in recent context within its existing budget.
 
-Explicit Carlos targets fail with `403 forbidden` and the message
-`Nebartva memory.carlos grant required` without the grant. An `all` search
-never includes Carlos; it narrows to registered non-Carlos agents, and when
-none remain it fails closed. Search Carlos explicitly with
-`agents: ["carlos"]`. Nebartva authority failures and malformed decisions fail
+Explicit owner targets fail with `403 forbidden` and the message
+`Nebartva memory.owner grant required` without the grant. An `all` search
+never includes the owner namespace; it narrows to registered non-owner agents, and when
+none remain it fails closed. Search the owner namespace explicitly with
+`agents: ["owner"]`. Nebartva authority failures and malformed decisions fail
 closed rather than silently narrowing. Revocation applies on the next request.
 Local `buckets`, `grants`, and `readers` config settings are removed and
 rejected by strict configuration validation. Bearer-only service mode cannot
-access the `carlos` namespace.
+access the `owner` namespace.
 
-The human operator dashboard is a separate authorization surface behind
-the forward-auth gateway's OIDC browser contract (on the `/ui`
-router). The gateway authenticates the human with the OIDC provider and forwards
-verified `Remote-*` identity headers; the reverse proxy strips client-supplied copies.
-The dashboard has no users of its own, so it admits a human only when every
-check passes on each request:
+### Dashboard authentication
+
+The human operator dashboard (`/ui`) is a separate authorization surface. It
+has no login of its own: put it behind a reverse proxy with a forward-auth
+gateway (Authelia, Authentik, oauth2-proxy and similar) that signs people in
+and passes their identity in request headers. Configure:
+
+```yaml
+browser:
+  host: memory.example.com          # public host: forms the write Origin, never compared to the request Host header
+  trusted_proxy_ips: [192.0.2.10]   # the reverse proxy's socket peer, never a forwarded IP (no CIDRs or names)
+  allowed_groups: [admins]          # exact group names; empty admits nobody
+  headers:                          # optional; these are the defaults
+    user: Remote-User
+    email: Remote-Email             # or none
+    name: Remote-Name               # or none
+    groups: Remote-Groups
+    group_separator: ","            # one of , | ; or a space
+```
+
+| Header (default) | Required | Use                                                                          |
+| ---------------- | -------- | ---------------------------------------------------------------------------- |
+| `Remote-User`    | yes      | The user ID; dashboard jobs are attributed to `human:<user>`                 |
+| `Remote-Groups`  | yes      | Groups, split on `group_separator`; admission needs one in `allowed_groups` |
+| `Remote-Name`    | no       | Display name, shown beside the user ID; `none` ignores it                     |
+| `Remote-Email`   | no       | Unverified email, never used for access or recorded; `none` ignores it        |
+
+**The proxy must strip or overwrite client-sent copies of every configured
+header** before it forwards a request; otherwise a client can claim any
+identity. The service trusts the headers only from a socket peer in
+`trusted_proxy_ips`, and admits a human only when every check passes on each
+request:
 
 - the TCP socket peer is one of `trusted_proxy_ips` (never a forwarded IP);
-- it carries exactly one each of `Remote-Kind: human`, `Remote-Issuer` equal to
-  `issuer`, a nonempty `Remote-User`, and a nonempty `Remote-Session`;
-- exactly one well-formed `Remote-Groups` header lists a group in
-  `allowed_groups`, matched exactly and case-sensitively.
+- exactly one user header of 1–256 visible ASCII characters;
+- exactly one groups header of at most 4096 bytes and 32 names that lists a
+  group in `allowed_groups`, matched exactly and case-sensitively. Entries are
+  trimmed and repeats dropped; each must match `^[A-Za-z0-9._:-]{1,64}$`. An
+  empty value is an empty list.
 
 The request `Host` header is **not** checked. The service is reachable only
 through the reverse proxy, which has already routed on `Host`, so the exact proxy socket
-peer is the whole trust boundary; comparing `Host` again only added rejections
-for aliases, internal names and ports without adding any trust. Because that
-peer check is now the entire boundary, the listener is plain `node:http` with no
-ProxyFix, RealIP or trust-proxy rewriting anywhere in the start-up path or the
-container entrypoint: `X-Forwarded-For`, `X-Real-IP` and `Forwarded` are never
-consulted, so only the real socket peer can be the proxy. `ui.host` is still
-required: it names the public host whose `https://<host>` Origin dashboard
-writes must carry (see below).
-
-```yaml
-ui:
-  host: memory.example.com # public host: forms the write Origin, never compared to the request Host header
-  issuer: https://id.example.com
-  # Exact proxy socket addresses on the shared Docker network (no CIDRs or names).
-  trusted_proxy_ips: [192.0.2.10]
-  allowed_groups: ['admins'] # exact OIDC group names; empty admits nobody
-```
+peer is the whole trust boundary; comparing `Host` again would only add rejections
+for aliases, internal names and ports without adding any trust. The listener is
+plain `node:http` with no ProxyFix, RealIP or trust-proxy rewriting anywhere in
+the start-up path or the container entrypoint: `X-Forwarded-For`, `X-Real-IP`
+and `Forwarded` are never consulted, so only the real socket peer can be the
+proxy.
 
 A request that fails the identity checks, or whose groups header is missing,
 repeated, or malformed, receives `401 authentication_required`. A well-formed
 group list without an allowed group receives `403 group_not_allowed`. Omitting
-`ui`, or leaving `allowed_groups` empty, admits nobody: the dashboard never
+`browser`, or leaving `allowed_groups` empty, admits nobody: the dashboard never
 falls back to admitting any authenticated human or to an email or subject list.
-Every admitted operator sees every namespace, including the protected `carlos` namespace. The strict
-schema rejects the removed `carlos_operator_email` key, and `X-Forwarded-User`
-is no longer read.
+Every admitted operator sees every namespace, including the protected owner
+namespace.
 
-Attribution uses the principal `human:<subject>`. Dashboard jobs record it as
-`requested_by`, beside the strictly percent-decoded `Remote-Name` as display
-text only; `/ui/api/status` reports the same `viewer`. The unverified
-`Remote-Email` is never used to authorize, key, or record anything. Do not
-expose the service listener directly to untrusted clients.
+Agents never use the browser path. They authenticate to REST and MCP with
+Nebartva attestations (or bearer tokens in bearer mode), so **route these paths
+past the gateway's interactive login** to the service's own authentication:
+`/mcp`, `/v1/`, and `/.well-known/nebartva/` (the validation and revocation
+callbacks). Leave `/.well-known/openapi.json`, `/health` and `/ready` public.
+Protect `/ui` with the gateway. Do not expose the service listener directly to
+untrusted clients.
 
-Dashboard writes (`POST /ui/api/actions`) require a session-bound CSRF token.
+Attribution uses the principal `human:<user>`. Dashboard jobs record it as
+`requested_by`, beside the display name as display text only;
+`/ui/api/status` reports the same `viewer`. The display name may be plain
+UTF-8 or percent-encoded; it is decoded only when it contains `%`, and ignored
+when repeated, over 256 bytes, or containing control characters.
+
+Dashboard writes (`POST /ui/api/actions`) require a CSRF token.
 `GET /ui/api/csrf` issues one behind the same operator admission: an expiry
-about one hour away plus an HMAC-SHA256 over the dashboard origin, issuer,
-subject, `Remote-Session`, and that expiry. The HMAC key is 32 random bytes
+about one hour away plus `HMAC-SHA256(key, "agent-memory-csrf/v2", origin, user,
+expiry)`. The HMAC key is 32 random bytes
 held only in process memory and never configured, logged, or persisted, so a
 restart invalidates every token. The UI fetches a fresh token before each
 write, sends it as `X-CSRF-Token`, and never retries a failed write
 automatically. A missing, malformed, expired, or tampered token, or one issued
-to another login session, subject, origin, or issuer, receives
+for another user or origin, receives
 `403 csrf_token_invalid` without changing state. Writes also require JSON, the
 exact `https://<host>` `Origin`, and same-origin Fetch Metadata when supplied.
 Dashboard API reads reject cross-site and same-site Fetch Metadata, and every
 dashboard API response is `Cache-Control: no-store`.
+
+### Owner namespace dreaming
+
 Dashboard access does not issue a Nebartva agent grant; REST/MCP still require
-`memory.carlos`. In Nebartva mode, enabled dreaming includes Carlos as a
+`memory.owner`. In Nebartva mode, enabled dreaming includes the owner namespace as a
 protected saved-fact source: it does not use an AgentsView identity or machine.
-Carlos uses the service dreaming timezone unless explicitly configured
+It uses the service dreaming timezone unless explicitly configured
 otherwise. Existing UUID-suffixed notes are not renamed or deleted. Personal
 dreaming can backfill their trusted saved facts into `MEMORY.md` in bounded
 batches (ten facts per run by default); the originals remain authoritative
 source records. Imported, unattested, or externally tampered notes remain
-quarantined, never automatically trusted to make a backfill succeed. After
-an approved deployment, snapshot first, run the protected Carlos dream,
+quarantined, never automatically trusted to make a backfill succeed. Before the
+first run on existing data, snapshot first, run the protected owner dream,
 inspect its manifest and backlog reason, and verify original hashes before
 continuing the backlog. Any historical note lacking verifiable write
-provenance requires separate owner review and attestation.
+provenance requires separate review and attestation by the operator.
 
-An admitted operator can run a Carlos dream through the dashboard;
-the scheduler also targets the bucket. Ordinary REST/MCP writers still cannot
-rewrite Carlos `MEMORY.md`. Dreaming owns cumulative curation, and deferred or
+An admitted operator can run an owner dream through the dashboard;
+the scheduler also targets the namespace. Ordinary REST/MCP writers still cannot
+rewrite the owner `MEMORY.md`. Dreaming owns cumulative curation, and deferred or
 failed runs are not reported as successful jobs. Recent dream operations are
 scoped to the selected namespace rather than displayed as another agent's work.
 
@@ -295,14 +323,14 @@ run and before the `404 not_found` for an unknown route: a request with a
 perfectly acceptable `Origin` but no valid credential gets 401, not 403.
 Discovery (`initialize`, `ping`, `tools/list`, `resources/list`,
 `server/discover`, `skills/list`, `notifications/initialized`) needs
-authentication only, for every agent including `carlos`. The
-`memory.carlos` grant applies only to protected operations: any
-non-discovery call made as `carlos`, and a `tools/call` that targets the
-`carlos` namespace. Without a live grant, a call made as `carlos` is
+authentication only, for every agent including `owner`. The
+`memory.owner` grant applies only to protected operations: any
+non-discovery call made as `owner`, and a `tools/call` that targets the
+`owner` namespace. Without a live grant, a call made as `owner` is
 `403 forbidden` before the `Origin` check, and so is a Nebartva-attested
-call that targets `carlos`, because that request's single Nebartva decision
-asks for `memory.carlos`. With a static bearer token, a call targeting
-`carlos` is refused with `forbidden` by the tool itself, after the `Origin`
+call that targets `owner`, because that request's single Nebartva decision
+asks for `memory.owner`. With a static bearer token, a call targeting
+`owner` is refused with `forbidden` by the tool itself, after the `Origin`
 check. Only an authenticated request then reaches the
 `403 authorization` for a disallowed `Origin`, the `405` for a non-`POST`,
 the `400 validation` for a non-JSON body, and the `404` for `/mcp/`.
@@ -371,6 +399,12 @@ cache locations. Mount the YAML at `/config/memory.yaml` and credentials at the
 paths named by that YAML. Mount data at `/var/lib/memory` and cache at
 `/var/cache/memory`; bind-mounted directories must be writable by the runtime
 identity.
+
+Snapshot pushes connect over SSH with strict host key checking, using
+`/etc/ssh/ssh_known_hosts`. The shipped `scripts/ssh_known_hosts` is an empty
+placeholder: put the remote's host keys there before building (for example the
+output of `ssh-keyscan git.example.com`), or mount your own file read-only over
+`/etc/ssh/ssh_known_hosts`. Without a configured remote, it is not used.
 
 ```sh
 docker build -t shared-memory:validation .
@@ -481,7 +515,7 @@ changes take effect on restart.
 
 Nebartva mode uses exact-request attestations for both REST and MCP, through
 the shared
-[`@oripoto/nebartva-resource`](https://github.com/carlos-sarmiento/nebartva/src/branch/main/typescript/resource/README.md)
+[`@oripoto/nebartva-resource`](https://github.com/carlos-sarmiento/nebartva/blob/main/typescript/resource/README.md)
 package, which parses the configuration, authorizes each request, classifies
 discovery, and answers both callbacks. Configure the standard `nebartva` block:
 `authority_url` (HTTPS), `service_id` (`agent-memory`), `service_token_file`
@@ -544,3 +578,9 @@ idempotency and revision requirements. Local policy still forbids foreign writes
 Enabling this mode requires a deployed authority, signer registration, service
 credentials and approved grants. A deployment using only bearer credentials is
 not Nebartva-integrated merely because the image supports the mode.
+
+## License
+
+AGPL-3.0-or-later; see [LICENSE](LICENSE). Files ported from OpenClaw
+under `packages/memory-core/src/upstream` keep their MIT license
+([LICENSE.openclaw](LICENSE.openclaw)); see [PORTING.md].

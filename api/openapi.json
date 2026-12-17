@@ -233,7 +233,7 @@
     "/v1/context": {
       "get": {
         "operationId": "context",
-        "description": "Bounded curated and recent context for the authenticated agent by default. Set agent=carlos to read the protected carlos namespace with a read grant.",
+        "description": "Bounded curated and recent context for the authenticated agent by default. Set agent=owner to read the protected owner namespace with a read grant.",
         "security": [
           {
             "AgentBearer": []
@@ -244,7 +244,7 @@
             "name": "agent",
             "in": "query",
             "required": false,
-            "description": "Target agent namespace. Only self or a granted carlos read is accepted.",
+            "description": "Target agent namespace. Only self or a granted owner read is accepted.",
             "schema": {
               "$schema": "https://json-schema.org/draft/2020-12/schema",
               "type": "string",
@@ -997,7 +997,7 @@
     "/v1/dream": {
       "post": {
         "operationId": "dream",
-        "description": "Enqueues a manual dream (offline consolidation) for the authenticated agent namespace, or the protected carlos namespace with a dream grant. Returns the shared admin job id.",
+        "description": "Enqueues a manual dream (offline consolidation) for the authenticated agent namespace, or the protected owner namespace with a dream grant. Returns the shared admin job id.",
         "security": [
           {
             "AgentBearer": []

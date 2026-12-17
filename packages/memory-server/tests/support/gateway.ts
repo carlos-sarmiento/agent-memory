@@ -5,20 +5,18 @@ import type { BrowserIdentityConfig } from '../../src/browser-identity.js';
 /** Synthetic forward-auth gateway identity used by dashboard validation tests. */
 export const DASHBOARD_HOST = 'memory.example.test';
 export const DASHBOARD_ORIGIN = `https://${DASHBOARD_HOST}`;
-export const ISSUER = 'https://id.example.test';
 export const OPERATOR_SUBJECT = '00000000-0000-4000-8000-000000000001';
 
 export function gatewayIdentity(overrides: Partial<BrowserIdentityConfig> = {}): BrowserIdentityConfig {
-  return { host: DASHBOARD_HOST, issuer: ISSUER, trustedProxyIps: ['127.0.0.1'], allowedGroups: ['admins'], ...overrides };
+  return { host: DASHBOARD_HOST, trustedProxyIps: ['127.0.0.1'], allowedGroups: ['admins'], ...overrides };
 }
 
 export type HeaderValues = Record<string, string | string[] | undefined>;
 
-/** Headers forward-auth gateway sends for a verified admin; an undefined override removes a header. */
+/** Default forward-auth headers for a verified admin; an undefined override removes a header. */
 export function operatorHeaders(overrides: HeaderValues = {}): HeaderValues {
   return {
-    host: DASHBOARD_HOST, 'remote-kind': 'human', 'remote-issuer': ISSUER, 'remote-user': OPERATOR_SUBJECT,
-    'remote-session': 'session-fingerprint-1', 'remote-groups': 'admins,superusers', ...overrides,
+    host: DASHBOARD_HOST, 'remote-user': OPERATOR_SUBJECT, 'remote-groups': 'admins,superusers', ...overrides,
   };
 }
 

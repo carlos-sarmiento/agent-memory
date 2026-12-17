@@ -40,13 +40,13 @@ it('does not label a returned failed or deferred dream outcome as successful', a
   const root = await mkdtemp(join(tmpdir(), 'memory-dream-outcome-')); const store = await MarkdownStore.open(root); const jobs = new AdminJobs(store);
   try {
     for (const state of ['failed', 'deferred'] as const) {
-      const result = { agent: 'carlos', state, reason: 'Dream did not complete', candidates: 0, applied: 0 };
-      const { job_id } = await jobs.enqueue('dream', async () => result, 'carlos');
+      const result = { agent: 'owner', state, reason: 'Dream did not complete', candidates: 0, applied: 0 };
+      const { job_id } = await jobs.enqueue('dream', async () => result, 'owner');
       await jobs.settled();
       expect(jobs.get(job_id)).toMatchObject({ state: 'failed', result, error: 'Dream did not complete' });
     }
-    const result = { agent: 'carlos', state: 'succeeded', candidates: 0, applied: 0 };
-    const { job_id } = await jobs.enqueue('dream', async () => result, 'carlos');
+    const result = { agent: 'owner', state: 'succeeded', candidates: 0, applied: 0 };
+    const { job_id } = await jobs.enqueue('dream', async () => result, 'owner');
     await jobs.settled();
     expect(jobs.get(job_id)).toMatchObject({ state: 'succeeded', result });
   } finally { jobs.stop(); await jobs.settled(); await store.close(); await rm(root, { recursive: true, force: true }); }
@@ -57,14 +57,14 @@ it('persists manual dream retry receipts across restarts and concurrent requests
   let store = await MarkdownStore.open(root); let jobs = new AdminJobs(store); let invoked = 0;
   const work = async () => { invoked++; return { ready: true }; };
   try {
-    const first = await Promise.all(Array.from({ length: 5 }, () => jobs.enqueueIdempotentDream('a', 'carlos', 'same-key', work)));
+    const first = await Promise.all(Array.from({ length: 5 }, () => jobs.enqueueIdempotentDream('a', 'owner', 'same-key', work)));
     expect(new Set(first.map(value => value.job_id)).size).toBe(1);
     await expect(jobs.enqueueIdempotentDream('a', 'a', 'same-key', work)).rejects.toMatchObject({ code: 'conflict' });
-    const otherCaller = await jobs.enqueueIdempotentDream('b', 'carlos', 'same-key', work);
+    const otherCaller = await jobs.enqueueIdempotentDream('b', 'owner', 'same-key', work);
     expect(otherCaller.job_id).not.toBe(first[0]!.job_id);
     await jobs.settled(); expect(invoked).toBe(2);
     jobs.stop(); await store.close(); store = await MarkdownStore.open(root); jobs = new AdminJobs(store);
-    expect(await jobs.enqueueIdempotentDream('a', 'carlos', 'same-key', work)).toEqual(first[0]);
+    expect(await jobs.enqueueIdempotentDream('a', 'owner', 'same-key', work)).toEqual(first[0]);
     expect(invoked).toBe(2);
   } finally { jobs.stop(); await jobs.settled(); await store.close(); await rm(root, { recursive: true, force: true }); }
 });

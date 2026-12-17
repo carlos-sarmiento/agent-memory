@@ -23,7 +23,7 @@ describe('dashboard dream activity route', () => {
     const jobs = new AdminJobs(store);
     const token = randomBytes(32).toString('base64url');
     await notes.write('nova', { operation: 'create', path: 'MEMORY.md', content: '- Remembers the orchard.\n' }, 'dashboard-fixture');
-    await notes.write('carlos', { operation: 'create', path: 'MEMORY.md', content: '- A private Carlos fact.\n' }, 'dashboard-fixture');
+    await notes.write('owner', { operation: 'create', path: 'MEMORY.md', content: '- A private owner fact.\n' }, 'dashboard-fixture');
     const manifest: DreamManifest = {
       version: 1, run_id: '12345678-1234-4234-8234-123456789abc', agent: 'nova', trigger: 'scheduled', scheduled_at: '2026-09-15T08:00:00.000Z',
       started_at: '2026-09-15T08:00:00.000Z', completed_at: '2026-09-15T08:01:00.000Z', local_date: '2026-09-15', candidates: 1, applied: 1, degraded: 0,
@@ -53,17 +53,17 @@ describe('dashboard dream activity route', () => {
     const { base } = await fixture();
     const get = (path: string, headers = operatorHeaders()) => call(base, path, { headers });
     expect((await get('/ui/api/agents/unknown/activity')).status).toBe(400);
-    expect((await get('/ui/api/agents/carlos/activity', {})).status).toBe(401);
+    expect((await get('/ui/api/agents/owner/activity', {})).status).toBe(401);
     expect((await get('/ui/api/agents/nova/activity', {})).status).toBe(401);
-    expect((await get('/ui/api/agents/carlos/activity', operatorHeaders({ 'remote-groups': 'users' }))).status).toBe(403);
+    expect((await get('/ui/api/agents/owner/activity', operatorHeaders({ 'remote-groups': 'users' }))).status).toBe(403);
     expect((await call(base, '/ui/api/agents/nova/activity', { method: 'POST', headers: operatorHeaders() })).status).toBe(404);
     expect((await get('/ui/api/agents/nova/activity')).json().agent_id).toBe('nova');
-    const carlos = (await get('/ui/api/agents/carlos/activity')).json() as { agent_id: string; runs: unknown[]; latest_occurrence: unknown; last_run: unknown; schedule: { enabled: boolean; frequency: string | null } };
-    expect(carlos.agent_id).toBe('carlos');
-    expect(carlos.runs).toEqual([]);
-    expect(carlos.latest_occurrence).toBeNull();
-    expect(carlos.last_run).toBeNull();
-    expect(carlos.schedule).toMatchObject({ enabled: false, frequency: null });
+    const owner = (await get('/ui/api/agents/owner/activity')).json() as { agent_id: string; runs: unknown[]; latest_occurrence: unknown; last_run: unknown; schedule: { enabled: boolean; frequency: string | null } };
+    expect(owner.agent_id).toBe('owner');
+    expect(owner.runs).toEqual([]);
+    expect(owner.latest_occurrence).toBeNull();
+    expect(owner.last_run).toBeNull();
+    expect(owner.schedule).toMatchObject({ enabled: false, frequency: null });
   });
 
   it('combines live, scheduler, attempt records and legacy manifests into bounded descending activity', async () => {

@@ -10,13 +10,13 @@ import { createMemoryHttpServer } from '../src/http.js';
 import { encodeDreamManifest, manifestPath, type DreamManifest } from '../src/dream-history.js';
 import type { BrowserIdentityConfig } from '../src/browser-identity.js';
 import { createCsrfTokens, type CsrfTokens } from '../src/csrf.js';
-import { DASHBOARD_HOST, DASHBOARD_ORIGIN, ISSUER, OPERATOR_SUBJECT, call, gatewayIdentity, operatorHeaders, rawStatus, type HeaderValues } from './support/gateway.js';
+import { DASHBOARD_HOST, DASHBOARD_ORIGIN, OPERATOR_SUBJECT, call, gatewayIdentity, operatorHeaders, rawStatus, type HeaderValues } from './support/gateway.js';
 
 describe('shared memory dashboard', () => {
   const cleanups: Array<() => Promise<void>> = [];
   afterEach(async () => { while (cleanups.length) await cleanups.pop()!(); });
 
-  async function fixture(identity: BrowserIdentityConfig | null = gatewayIdentity(), carlosDreaming = false, csrf?: CsrfTokens) {
+  async function fixture(identity: BrowserIdentityConfig | null = gatewayIdentity(), ownerDreaming = false, csrf?: CsrfTokens) {
     const root = await mkdtemp(join(tmpdir(), 'memory-dashboard-'));
     const store = await MarkdownStore.open(join(root, 'repo'));
     const notes = new NoteRepository(store);
@@ -24,7 +24,7 @@ describe('shared memory dashboard', () => {
     const jobs = new AdminJobs(store);
     const token = randomBytes(32).toString('base64url');
     await notes.write('nova', { operation: 'create', path: 'MEMORY.md', content: '- Remembers the orchard.\n' }, 'dashboard-fixture');
-    await notes.write('carlos', { operation: 'create', path: 'MEMORY.md', content: '- A private Carlos fact.\n' }, 'dashboard-fixture');
+    await notes.write('owner', { operation: 'create', path: 'MEMORY.md', content: '- A private owner fact.\n' }, 'dashboard-fixture');
     const manifest: DreamManifest = {
       version: 1, run_id: '12345678-1234-4234-8234-123456789abc', agent: 'nova', trigger: 'scheduled', scheduled_at: '2026-09-15T08:00:00.000Z',
       started_at: '2026-09-15T08:00:00.000Z', completed_at: '2026-09-15T08:01:00.000Z', local_date: '2026-09-15', candidates: 1, applied: 1, degraded: 0,
@@ -35,8 +35,8 @@ describe('shared memory dashboard', () => {
     const server = createMemoryHttpServer({
       notes, index, agents: { nova: { token } }, ready: () => true,
       dashboard: {
-        agents: () => visibleAgents, identity: identity ?? undefined, csrf, carlosDreaming, notes, store, jobs, ready: () => true,
-        status: () => ({ ready: true, index: { ready: true }, dreaming: { nova: { enabled: true } }, scheduler: { enabled: true }, snapshots: { enabled: true }, reconciliation: { last_error: 'agents/carlos/private.md', diagnostics: [{ path: 'agents/carlos/private.md', message: 'private' }, { path: 'agents/nova/MEMORY.md', message: 'public' }] } }),
+        agents: () => visibleAgents, identity: identity ?? undefined, csrf, ownerDreaming, notes, store, jobs, ready: () => true,
+        status: () => ({ ready: true, index: { ready: true }, dreaming: { nova: { enabled: true } }, scheduler: { enabled: true }, snapshots: { enabled: true }, reconciliation: { last_error: 'agents/owner/private.md', diagnostics: [{ path: 'agents/owner/private.md', message: 'private' }, { path: 'agents/nova/MEMORY.md', message: 'public' }] } }),
         reindex: async () => ({ indexed: true }), dream: async agent => ({ agent }), snapshot: async () => ({ snapshot: true }),
       },
     });
@@ -84,7 +84,7 @@ describe('shared memory dashboard', () => {
   it('reports service state and provides a bounded read-only memory browser', async () => {
     const { base } = await fixture();
     const status = (await get(base, '/ui/api/status')).json() as Record<string, unknown>;
-    expect(status).toMatchObject({ ready: true, agents: ['nova', 'carlos'], ingestion: { source: 'history-server', stores_conversations: false }, transcripts_url: null, viewer: { principal: `human:${OPERATOR_SUBJECT}`, name: null } });
+    expect(status).toMatchObject({ ready: true, agents: ['nova', 'owner'], ingestion: { source: 'history-server', stores_conversations: false }, transcripts_url: null, viewer: { principal: `human:${OPERATOR_SUBJECT}`, name: null } });
     const listing = (await get(base, '/ui/api/agents/nova/notes')).json() as { notes: Array<{ path: string }> };
     expect(listing.notes.map(note => note.path)).toEqual(['MEMORY.md']);
     const encoded = Buffer.from('MEMORY.md').toString('base64url');
@@ -102,7 +102,7 @@ describe('shared memory dashboard', () => {
 
   it('queues only validated same-origin actions attributed to the human principal', async () => {
     const { base, jobs } = await fixture();
-    const name = 'Carlos Sarmiento Ñandú 漢字';
+    const name = 'Ada Lovelace Ñandú 漢字';
     const named = { 'remote-name': encodeURIComponent(name), 'remote-email': 'unverified@example.test' };
     expect((await post(base, { operation: 'dream', agent: 'nova' }, named)).status).toBe(202);
     expect((await post(base, { operation: 'reindex' })).status).toBe(202);
@@ -132,43 +132,43 @@ describe('shared memory dashboard', () => {
     expect((await get(base, '/ui/api/status', operatorHeaders(named))).json().viewer).toEqual({ principal: `human:${OPERATOR_SUBJECT}`, name });
   });
 
-  it('shows Carlos to admitted operators and re-verifies identity on every request', async () => {
+  it('shows owner to admitted operators and re-verifies identity on every request', async () => {
     const { base, visibleAgents } = await fixture();
     const notePath = Buffer.from('MEMORY.md').toString('base64url');
     const status = (await get(base, '/ui/api/status')).json() as { agents: string[]; reconciliation: { last_error: string | null; diagnostics: Array<{ path: string }> } };
-    expect(status.agents).toEqual(['nova', 'carlos']);
-    expect(status.reconciliation.diagnostics.map(value => value.path)).toContain('agents/carlos/private.md');
+    expect(status.agents).toEqual(['nova', 'owner']);
+    expect(status.reconciliation.diagnostics.map(value => value.path)).toContain('agents/owner/private.md');
     visibleAgents.push('newagent');
-    expect((await get(base, '/ui/api/status')).json().agents).toEqual(['nova', 'newagent', 'carlos']);
-    expect((await get(base, '/ui/api/agents/carlos/notes')).json().notes.map((value: { path: string }) => value.path)).toEqual(['MEMORY.md']);
-    expect((await get(base, '/ui/api/agents/carlos/notes/' + notePath)).json().content).toContain('A private Carlos fact');
-    expect((await post(base, { operation: 'dream', agent: 'carlos' })).status).toBe(503);
-    for (const path of ['/ui/api/agents/carlos/notes', '/ui/api/agents/carlos/notes/' + notePath, '/ui/api/agents/carlos/changes', '/ui/api/agents/carlos/dreams/12345678-1234-4234-8234-123456789abc', '/ui/api/jobs']) {
+    expect((await get(base, '/ui/api/status')).json().agents).toEqual(['nova', 'newagent', 'owner']);
+    expect((await get(base, '/ui/api/agents/owner/notes')).json().notes.map((value: { path: string }) => value.path)).toEqual(['MEMORY.md']);
+    expect((await get(base, '/ui/api/agents/owner/notes/' + notePath)).json().content).toContain('A private owner fact');
+    expect((await post(base, { operation: 'dream', agent: 'owner' })).status).toBe(503);
+    for (const path of ['/ui/api/agents/owner/notes', '/ui/api/agents/owner/notes/' + notePath, '/ui/api/agents/owner/changes', '/ui/api/agents/owner/dreams/12345678-1234-4234-8234-123456789abc', '/ui/api/jobs']) {
       expect((await get(base, path, {})).status, path).toBe(401); // No cached authorization from a previous request.
       expect((await get(base, path, operatorHeaders({ 'remote-groups': 'users' }))).status, path).toBe(403);
     }
-    expect((await post(base, { operation: 'dream', agent: 'carlos' }, { 'remote-groups': '' })).status).toBe(403);
+    expect((await post(base, { operation: 'dream', agent: 'owner' }, { 'remote-groups': '' })).status).toBe(403);
   });
 
-  it('allows an admitted operator to run a configured Carlos dream', async () => {
+  it('allows an admitted operator to run a configured owner dream', async () => {
     const { base, jobs } = await fixture(gatewayIdentity(), true);
-    const response = await post(base, { operation: 'dream', agent: 'carlos' });
+    const response = await post(base, { operation: 'dream', agent: 'owner' });
     expect(response.status).toBe(202); const { job_id } = response.json() as { job_id: string };
-    await jobs.settled(); expect(jobs.get(job_id)).toMatchObject({ target: 'carlos', state: 'succeeded', result: { agent: 'carlos' }, requested_by: { principal: `human:${OPERATOR_SUBJECT}` } });
+    await jobs.settled(); expect(jobs.get(job_id)).toMatchObject({ target: 'owner', state: 'succeeded', result: { agent: 'owner' }, requested_by: { principal: `human:${OPERATOR_SUBJECT}` } });
   });
 
-  it('does not show another namespace dream as a Carlos operation', async () => {
+  it('does not show another namespace dream as an owner operation', async () => {
     const { base, jobs } = await fixture();
-    const carlos = await jobs.enqueue('dream', async () => ({ agent: 'carlos', state: 'succeeded' }), 'carlos');
+    const owner = await jobs.enqueue('dream', async () => ({ agent: 'owner', state: 'succeeded' }), 'owner');
     const legacyOri = await jobs.enqueue('dream', async () => ({ agent: 'nova', state: 'succeeded' }));
     const nova = await jobs.enqueue('dream', async () => ({ agent: 'nova', state: 'succeeded' }), 'nova');
     const global = await jobs.enqueue('snapshot', async () => ({ ready: true }));
     await jobs.settled();
     const list = async (agent: string) => { const response = await get(base, '/ui/api/jobs?agent=' + agent); expect(response.status, response.text).toBe(200); return (response.json() as { jobs: Array<{ id: string }> }).jobs.map(job => job.id); };
-    expect(await list('carlos')).toEqual([global.job_id, carlos.job_id]);
+    expect(await list('owner')).toEqual([global.job_id, owner.job_id]);
     expect(await list('nova')).toEqual([global.job_id, nova.job_id, legacyOri.job_id]);
     expect((await get(base, '/ui/api/jobs?agent=unknown')).status).toBe(400);
-    expect((await get(base, '/ui/api/jobs/' + carlos.job_id)).json().result).toEqual({ agent: 'carlos', state: 'succeeded' });
+    expect((await get(base, '/ui/api/jobs/' + owner.job_id)).json().result).toEqual({ agent: 'owner', state: 'succeeded' });
   });
 
   describe('forward-auth gateway admission', () => {
@@ -196,24 +196,35 @@ describe('shared memory dashboard', () => {
       const { base } = await fixture();
       const tooMany = Array.from({ length: 32 }, (_, index) => `g${String(index).padStart(2, '0')}`);
       expect((await get(base, '/ui/api/status', operatorHeaders({ 'remote-groups': [...tooMany.slice(1), 'admins'].join(',') }))).status).toBe(200);
-      for (const groups of [undefined, ['admins', 'admins'], ['admins', ''], 'admins,', ',admins', 'admins,,users', 'admins, users', 'admins,admins', 'admins,users,admins', 'bad group', 'admins;users', 'grüppe', 'a'.repeat(65), [...tooMany, 'admins'].join(',')]) {
+      // Entries are trimmed and repeats dropped.
+      for (const groups of ['admins, users', ' admins ', 'admins,admins', 'admins,users,admins']) expect((await get(base, '/ui/api/status', operatorHeaders({ 'remote-groups': groups }))).status, groups).toBe(200);
+      for (const groups of [undefined, ['admins', 'admins'], ['admins', ''], 'admins,', ',admins', 'admins,,users', 'bad group', 'admins;users', 'grüppe', 'a'.repeat(65), [...tooMany, 'admins'].join(',')]) {
         await expectStatus(base, operatorHeaders({ 'remote-groups': groups }), 401, 'authentication_required');
       }
     });
 
-    it('requires exactly one human kind, configured issuer, subject and session', async () => {
+    it('requires exactly one well-formed user header', async () => {
       const { base } = await fixture();
       for (const overrides of [
-        { 'remote-kind': undefined }, { 'remote-kind': 'agent' }, { 'remote-kind': 'service' }, { 'remote-kind': 'Human' }, { 'remote-kind': ['human', 'human'] },
-        { 'remote-issuer': undefined }, { 'remote-issuer': 'https://evil.example.test' }, { 'remote-issuer': 'https://id.example.test/' }, { 'remote-issuer': ['https://id.example.test', 'https://id.example.test'] },
         { 'remote-user': undefined }, { 'remote-user': '' }, { 'remote-user': [OPERATOR_SUBJECT, OPERATOR_SUBJECT] },
-        { 'remote-session': undefined }, { 'remote-session': '' }, { 'remote-session': ['a', 'b'] },
+        { 'remote-user': 'two words' }, { 'remote-user': 'a'.repeat(257) },
       ] satisfies HeaderValues[]) await expectStatus(base, operatorHeaders(overrides), 401, 'authentication_required');
       const lines = Object.entries(operatorHeaders()).map(([name, value]) => `${name}: ${value}`);
       expect(await rawStatus(base, lines)).toBe(200);
-      // The legacy OIDC forward-auth identity no longer authenticates anyone.
-      await expectStatus(base, { host: 'memory.example.test', 'x-forwarded-user': 'operator@example.com' }, 401, 'authentication_required');
-      await expectStatus(base, { host: 'memory.example.test', 'x-forwarded-user': `human:${OPERATOR_SUBJECT}`, 'remote-email': 'operator@example.com' }, 401, 'authentication_required');
+      // Other identity header conventions authenticate nobody unless configured.
+      await expectStatus(base, { host: 'memory.example.test', 'x-forwarded-user': 'operator@example.com', 'x-forwarded-groups': 'admins' }, 401, 'authentication_required');
+      await expectStatus(base, { host: 'memory.example.test', 'remote-email': 'operator@example.com', 'remote-groups': 'admins' }, 401, 'authentication_required');
+    });
+
+    it('reads the configured header names and group separator', async () => {
+      const { base } = await fixture(gatewayIdentity({ headers: { user: 'X-Forwarded-User', groups: 'X-Forwarded-Groups', name: 'none', email: 'none', group_separator: '|' } }));
+      const headers = { host: DASHBOARD_HOST, 'x-forwarded-user': 'ada', 'x-forwarded-groups': 'users|admins', 'remote-name': 'Ignored' };
+      const status = await get(base, '/ui/api/status', headers);
+      expect(status.status).toBe(200);
+      expect(status.json().viewer).toEqual({ principal: 'human:ada', name: null });
+      // The default names mean nothing once others are configured.
+      await expectStatus(base, operatorHeaders(), 401, 'authentication_required');
+      await expectStatus(base, { ...headers, 'x-forwarded-groups': 'users,admins' }, 401, 'authentication_required');
     });
 
     it('admits a verified operator behind the proxy whatever the Host header says', async () => {
@@ -271,15 +282,14 @@ describe('shared memory dashboard', () => {
     it('ignores identity headers from any socket peer other than the trusted proxy', async () => {
       const { base } = await fixture(gatewayIdentity({ trustedProxyIps: ['192.0.2.1'] }));
       await expectStatus(base, operatorHeaders({ 'x-forwarded-for': '192.0.2.1', 'x-real-ip': '192.0.2.1', forwarded: 'for=192.0.2.1' }), 401, 'authentication_required');
-      expect((await get(base, '/ui/api/agents/carlos/notes')).status).toBe(401);
+      expect((await get(base, '/ui/api/agents/owner/notes')).status).toBe(401);
       const mapped = await fixture(gatewayIdentity({ trustedProxyIps: ['::ffff:127.0.0.1'] }));
       expect((await get(mapped.base, '/ui/api/status')).status).toBe(200);
     });
   });
-  describe('session-bound CSRF tokens', () => {
-    const otherSession = operatorHeaders({ 'remote-session': 'session-fingerprint-2' });
+  describe('origin- and user-bound CSRF tokens', () => {
     const otherSubject = operatorHeaders({ 'remote-user': '11111111-2222-4333-8444-555555555555' });
-    const binding = { origin: DASHBOARD_ORIGIN, issuer: ISSUER, subject: OPERATOR_SUBJECT, session: 'session-fingerprint-1' };
+    const binding = { origin: DASHBOARD_ORIGIN, subject: OPERATOR_SUBJECT };
     const write = (base: string, token: string | string[] | undefined, headers: HeaderValues = owner) => call(base, '/ui/api/actions', {
       method: 'POST', headers: { ...headers, 'content-type': 'application/json', origin: DASHBOARD_ORIGIN, 'x-csrf-token': token }, body: JSON.stringify({ operation: 'snapshot' }),
     });
@@ -289,7 +299,7 @@ describe('shared memory dashboard', () => {
       expect(response.headers['cache-control']).toBe('no-store');
     };
 
-    it('issues a no-store token that authorizes a write only in the session it was issued for', async () => {
+    it('issues a no-store token that authorizes a write only for the user it was issued to', async () => {
       let clock = Date.parse('2026-11-09T12:00:00Z');
       const key = Buffer.alloc(32, 7);
       const { base, jobs } = await fixture(gatewayIdentity(), false, createCsrfTokens({ key, now: () => clock }));
@@ -297,7 +307,7 @@ describe('shared memory dashboard', () => {
       expect(issued.status).toBe(200);
       expect(issued.headers['cache-control']).toBe('no-store');
       const { token, expires_at } = issued.json() as { token: string; expires_at: string };
-      expect(token).toMatch(/^v1\.\d+\.[A-Za-z0-9_-]{43}$/);
+      expect(token).toMatch(/^v2\.\d+\.[A-Za-z0-9_-]{43}$/);
       expect(expires_at).toBe('2026-11-09T13:00:00.000Z');
       expect((await get(base, '/ui/api/csrf', {})).status).toBe(401);
       expect((await get(base, '/ui/api/csrf', operatorHeaders({ 'remote-groups': 'users' }))).status).toBe(403);
@@ -306,21 +316,21 @@ describe('shared memory dashboard', () => {
       const flipped = mac.slice(0, -2) + (mac.at(-2) === 'A' ? 'B' : 'A') + mac.at(-1);
       const rejected: Array<[string | string[] | undefined, HeaderValues]> = [
         [undefined, owner], ['', owner], ['not-a-token', owner], [[token, token], owner],
-        [`v1.${expiry}.${flipped}`, owner], [`v1.${Number(expiry) + 3600}.${mac}`, owner], [`v2.${expiry}.${mac}`, owner], [`v1.${expiry}.${mac}=`, owner],
-        [token, otherSession], [token, otherSubject],
-        // Same key, but bound to another origin or issuer.
+        [`v2.${expiry}.${flipped}`, owner], [`v2.${Number(expiry) + 3600}.${mac}`, owner], [`v1.${expiry}.${mac}`, owner], [`v2.${expiry}.${mac}=`, owner],
+        [token, otherSubject],
+        // Same key, but bound to another origin or user.
         [createCsrfTokens({ key, now: () => clock }).issue({ ...binding, origin: 'https://evil.example.test' }).token, owner],
-        [createCsrfTokens({ key, now: () => clock }).issue({ ...binding, issuer: 'https://evil.example.test' }).token, owner],
+        [createCsrfTokens({ key, now: () => clock }).issue({ ...binding, subject: 'someone-else' }).token, owner],
         // A different key, as after a restart.
         [createCsrfTokens({ now: () => clock }).issue(binding).token, owner],
       ];
       for (const [candidate, headers] of rejected) await expectRejected(await write(base, candidate, headers));
       expect(jobs.list(100)).toHaveLength(0); // No rejected write changed state.
 
-      // The other session gets its own token, which works there and not in the first session.
-      const second = (await csrfToken(base, otherSession))!;
+      // Another user gets their own token, which works for them and not for the first user.
+      const second = (await csrfToken(base, otherSubject))!;
       await expectRejected(await write(base, second, owner));
-      expect((await write(base, second, otherSession)).status).toBe(202);
+      expect((await write(base, second, otherSubject)).status).toBe(202);
       expect((await write(base, token, owner)).status).toBe(202);
       await jobs.settled(); expect(jobs.list(100)).toHaveLength(2);
 

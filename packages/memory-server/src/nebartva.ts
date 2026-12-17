@@ -17,8 +17,8 @@ import { agentId } from '@oripoto/memory-client';
 
 /** The standard capability: own and selected memories, sessions, dreaming. */
 export const memoryCapability: Capability = { type: 'memory.access', payload: { resource: 'memory' } };
-/** The operator's protected personal bucket. */
-export const carlosCapability: Capability = { type: 'memory.carlos', payload: { resource: 'carlos' } };
+/** The operator's protected personal namespace (`owner_namespace`). */
+export const ownerCapability: Capability = { type: 'memory.owner', payload: { resource: 'owner' } };
 /** `resources/list` is grant-free discovery here, in addition to the package's base methods. */
 export const discoveryOptions: DiscoveryOptions = { extraMethods: ['resources/list'] };
 /** Request bodies are buffered up to 2 MiB, as before. */
@@ -35,8 +35,8 @@ const grant = (capability: Capability, title: string, summary: string): GrantPol
 export const memoryGrantPolicy = grantTablePolicy({
   [memoryCapability.type]: grant(memoryCapability, 'Shared agent memory',
     'Read own and explicitly selected other agents’ memories; write and delete only your own memories. Includes session ingestion and recall for dreaming.'),
-  [carlosCapability.type]: grant(carlosCapability, 'Carlos bucket',
-    'Full access to the operator’s personal memory bucket: read, write, forget, and dream.'),
+  [ownerCapability.type]: grant(ownerCapability, 'Owner namespace',
+    'Full access to the operator’s personal memory namespace: read, write, forget, and dream.'),
 });
 
 /** Load the Nebartva config block (token files are read once). Throws the package's `config_invalid`. */
@@ -75,8 +75,8 @@ export interface MemoryVerification {
   body: Buffer;
   /** Grant-free discovery (identity only). */
   discovery: boolean;
-  /** This request's one decision authorized `memory.carlos`. */
-  carlosGranted: boolean;
+  /** This request's one decision authorized `memory.owner`. */
+  ownerGranted: boolean;
 }
 
 export interface NebartvaOptions {
@@ -99,12 +99,12 @@ export function createNebartva(config: ResourceConfig, options: NebartvaOptions 
     callbacks(request: IncomingMessage, response: ServerResponse): Promise<boolean> { return callbacks(request, response); },
     /**
      * Make the request's single Nebartva decision. Requests that target the
-     * carlos namespace (classified from the body before the decision) ask for
-     * `memory.carlos`; discovery only authenticates; everything else asks for
+     * owner namespace (classified from the body before the decision) ask for
+     * `memory.owner`; discovery only authenticates; everything else asks for
      * `memory.access`. A second decision on the same attestation would be a
      * replay conflict, so this is called exactly once per request.
      */
-    async verify(request: IncomingMessage, targetsCarlos: (body: Buffer) => boolean): Promise<MemoryVerification> {
+    async verify(request: IncomingMessage, targetsOwner: (body: Buffer) => boolean): Promise<MemoryVerification> {
       try {
         const { verified, body } = await verifyNodeRequest(authorizer, request, {
           bodyLimit: BODY_LIMIT,
@@ -112,7 +112,7 @@ export function createNebartva(config: ResourceConfig, options: NebartvaOptions 
           resolve: ({ facts, path }) => {
             const bytes = facts.body ?? new Uint8Array(0);
             if (isDiscovery(facts.method, path, bytes, discoveryOptions)) return undefined;
-            return targetsCarlos(Buffer.from(bytes)) ? { capability: carlosCapability } : undefined;
+            return targetsOwner(Buffer.from(bytes)) ? { capability: ownerCapability } : undefined;
           },
         });
         const agent = agentId.safeParse(verified.agentId);
@@ -121,7 +121,7 @@ export function createNebartva(config: ResourceConfig, options: NebartvaOptions 
           agent: agent.data,
           body: Buffer.from(body ?? new Uint8Array(0)),
           discovery: verified.kind === 'authentication',
-          carlosGranted: verified.kind === 'authorization' && verified.capability.type === carlosCapability.type,
+          ownerGranted: verified.kind === 'authorization' && verified.capability.type === ownerCapability.type,
         };
       } catch (error) { throw memoryError(error); }
     },
