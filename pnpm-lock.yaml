@@ -712,10 +712,16 @@ packages:
     engines: {node: '>=22'}
 
   '@oripoto/nebartva-resource@1.6.0':
-    resolution: {integrity: sha512-eX6DjKZ1BagBLNrMpOjFC06o+An7Vfh1lJobTVU2FIGF7sG/jZZRiDezLw84cddbbfn1PLyUXsFrobc12pWXIA==}
+    resolution: {integrity: sha512-vKCXPS3KuwN/IbkbYcwNFLwhqRJABYHKRBldUOzYbOWfd0vR6YPVYzA4qW/aikuCo6ZSzY8NTl6tUH8huCscGw==}
+    engines: {node: '>=22.12'}
     peerDependencies:
       hono: ^4.0.0
       zod: ^4.0.0
+    peerDependenciesMeta:
+      hono:
+        optional: true
+      zod:
+        optional: true
 
   '@oxc-project/types@0.162.0':
     resolution: {integrity: sha512-SVukuGasuFVkkizEZzNKauDslMfxkN7zxH/62XF81EBwOutSbuiR+ZfhUNB5ub3qPou2Wdr0Pho2Q5fGal2hLQ==}
@@ -2840,7 +2846,7 @@ snapshots:
       tar: 7.5.22
 
   '@oripoto/nebartva-resource@1.6.0(hono@4.13.7)(zod@4.6.6)':
-    dependencies:
+    optionalDependencies:
       hono: 4.13.7
       zod: 4.6.6
 
