@@ -3597,7 +3597,7 @@
       "source": "extensions/memory-core/src/short-term-promotion.test.ts",
       "destination": "packages/memory-core/src/upstream/short-term-promotion.test.ts",
       "source_sha256": "c2f21a4481ca323975caa83d5970f705bdcca598ce0b337faa529b43363d9e18",
-      "port_sha256": "26fb95bb1049efcae545b02622af3340e45ae0b6d6db66a49a21eedc2e17961c",
+      "port_sha256": "1513fd25e000a03bcf801408d6597926e1596ea6eecc68d0ee9c24ee81d9151d",
       "changes": [
         {
           "from": "await Promise.all([\n    writeMemoryCoreWorkspaceEntries",
@@ -3750,6 +3750,10 @@
         {
           "from": "    } finally {\n      }",
           "to": "    } finally {\n      faultSpy.mockRestore();\n    }"
+        },
+        {
+          "from": "baseIt(title, async () => {",
+          "to": "baseIt(title, async () => {...}, timeout) with a 60 s timeout for the oversized recall store test"
         }
       ]
     },

@@ -204,12 +204,20 @@ describe("short-term promotion", () => {
     try { await run(workspaceDir); } finally { release(); }
   }
 
-  type WorkspaceTest = (title: string, run: (workspaceDir: string) => Promise<void>) => void;
+  type WorkspaceTest = (
+    title: string,
+    run: (workspaceDir: string) => Promise<void>,
+    timeout?: number,
+  ) => void;
   const it: WorkspaceTest & Pick<typeof baseIt, "runIf"> = Object.assign(
-    (title: string, run: (workspaceDir: string) => Promise<void>) =>
-      baseIt(title, async () => {
-        await withTempWorkspace(run);
-      }),
+    (title: string, run: (workspaceDir: string) => Promise<void>, timeout?: number) =>
+      baseIt(
+        title,
+        async () => {
+          await withTempWorkspace(run);
+        },
+        timeout,
+      ),
     { runIf: baseIt.runIf },
   );
 
@@ -2444,7 +2452,9 @@ describe("short-term promotion", () => {
     expect(entries.some((entry) => readEntrySnippet(entry).startsWith("Oversized recall 0 "))).toBe(
       false,
     );
-  });
+    // Writes and repairs a ~500 KB recall store twice. That takes about 4 s on an
+    // idle machine and can pass the default 15 s timeout on a busy one.
+  }, 60_000);
 
   it("lets new trusted evidence classify legacy entries without provenance", async (workspaceDir) => {
     const key = "memory:memory/2026-04-01.md:1:1";
